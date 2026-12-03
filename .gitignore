@@ -1,0 +1,8 @@
+.venv/
+node_modules/
+dist/
+logs/
+wandb/
+*.pt
+__pycache__/
+.DS_Store
