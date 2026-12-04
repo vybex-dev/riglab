@@ -107,7 +107,7 @@ def riglab_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     cfg.rewards["upright"].params["asset_cfg"].body_names = ("torso",)
     cfg.rewards["body_ang_vel"].params["asset_cfg"].body_names = ("torso",)
     cfg.rewards["body_ang_vel"].weight = -0.05
-    cfg.rewards["air_time"].weight = 0.0
+    cfg.rewards["air_time"].weight = 0.5  # TUNE: small step-rhythm reward, like the Walking clip
     for name in ("foot_clearance", "foot_slip"):
         cfg.rewards[name].params["asset_cfg"].site_names = FOOT_SITES
     # The G1 lifts its feet 10 cm. Our legs are about half as long.   TUNE
