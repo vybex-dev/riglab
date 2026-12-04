@@ -1,26 +1,40 @@
 """Generate body/riglab.xml (the MuJoCo physics body) from body/measurements.json.
 
-Phase 1, step 2 of the riglab build guide.
+Phase 1, steps 2 and 3 of the riglab build guide.
 
 Run from the repo root:
     uv run python body/measure_model.py     # step 1 (only if the model changed)
-    uv run python body/generate_body.py     # step 2: writes body/riglab.xml and checks it
+    uv run python body/generate_body.py     # steps 2 and 3: writes body/riglab.xml and checks it
 
 Do not edit body/riglab.xml by hand. Change this script and run it again.
 
-What this step builds
----------------------
-A body made of simple boxes and capsules, shaped from the measurements:
+What this builds
+----------------
+A body made of simple boxes and capsules, shaped from the measurements (step 2),
+with 6 joints in each leg (step 3):
 
     torso (root, can fall freely)
-     |- head                       box
-     |- upper_arm_L/R -> forearm_L/R   capsules   (welded, no joints)
-     |- thigh_L/R -> shin_L/R -> foot_L/R   capsule, capsule, box
+     |- head                       box                    no joints (fixed)
+     |- upper_arm_L/R -> forearm_L/R   capsules          no joints (fixed)
+     |- thigh_L/R   capsule   hip pitch, hip roll, hip yaw
+         |- shin_L/R    capsule   knee
+             |- foot_L/R    box       ankle pitch, ankle roll
 
-There are NO joints yet except the free "root" joint that lets the whole body
-move around. Hip, knee and ankle joints are step 3. Masses and the feet-to-shin
-details are step 4. So right now the robot is a rigid statue in the model's own
-pose (knees slightly bent, arms forward), standing exactly on the floor.
+Joint names, axes and order copy the Unitree G1 in mjlab, so mjlab's settings that
+pick joints by name (".*_hip_pitch_joint" and so on) can be reused later.
+
+Every joint is at angle 0 in the model's own pose (knees slightly bent). So the
+zero pose looks exactly like the cartoon, and "no action" means "stay as drawn".
+
+Sign rules, all by the right-hand rule on the MuJoCo axes (x forward, y left, z up):
+    hip pitch   +  foot swings backward          (leg goes forward when negative)
+    hip roll    +  foot moves toward the robot's left
+    hip yaw     +  toes turn toward the robot's left
+    knee        +  heel swings backward          (the knee bends more)
+    ankle pitch +  toes point down
+    ankle roll  +  left edge of the foot goes up
+
+Masses, joint limits and motor strengths are step 4.
 
 Axes: MuJoCo uses x = forward, y = left, z = up. The measurements file uses the
 three.js axes (x = left, y = up, z = forward), so we convert with mj().
@@ -63,6 +77,25 @@ ARMS = {
 HEAD_BONE = "12:Head"
 TORSO_MESH = "7:Torso"
 HEAD_MESH = "13:Head"
+
+# Joints in tree order: (name, axis). Hip joints sit on the thigh body, the knee on the
+# shin body, ankle joints on the foot body. Pitch is listed first at the hip, like the G1.
+HIP_JOINTS = [("hip_pitch", "0 1 0"), ("hip_roll", "1 0 0"), ("hip_yaw", "0 0 1")]
+KNEE_JOINTS = [("knee", "0 1 0")]
+ANKLE_JOINTS = [("ankle_pitch", "0 1 0"), ("ankle_roll", "1 0 0")]
+SIDE_NAME = {"L": "left", "R": "right"}
+
+
+def joint_name(side, short):
+    return f"{SIDE_NAME[side]}_{short}_joint"
+
+
+# The order MuJoCo will number the 12 leg joints, and the order the policy will use.
+JOINT_ORDER = [
+    joint_name(side, short)
+    for side in ("L", "R")
+    for short, _ in HIP_JOINTS + KNEE_JOINTS + ANKLE_JOINTS
+]
 
 
 # ------------------------------------------------------------------ helpers
@@ -119,12 +152,18 @@ def leg_xml(side, torso_origin, bones, meshes, ind):
     f = (knee[2] - stop_z) / (knee[2] - ankle[2])  # 0 = at knee, 1 = at ankle
     shin_end = tuple(k + f * (a - k) for k, a in zip(knee, ankle))
 
+    def joints(group, pad):
+        return [f'{pad}<joint name="{joint_name(side, short)}" axis="{axis}"/>' for short, axis in group]
+
     L = []
     L.append(f'{ind}<body name="thigh_{side}" pos="{fmt(sub(hip, torso_origin))}">')
+    L.extend(joints(HIP_JOINTS, ind + "  "))
     L.append(capsule(f"thigh_{side}_geom", "leg", hip, knee, R_THIGH, hip, ind + "  "))
     L.append(f'{ind}  <body name="shin_{side}" pos="{fmt(sub(knee, hip))}">')
+    L.extend(joints(KNEE_JOINTS, ind + "    "))
     L.append(capsule(f"shin_{side}_geom", "leg", knee, shin_end, R_SHIN, knee, ind + "    "))
     L.append(f'{ind}    <body name="foot_{side}" pos="{fmt(sub(ankle, knee))}">')
+    L.extend(joints(ANKLE_JOINTS, ind + "      "))
     L.append(box(f"foot_{side}_geom", "foot", foot, ankle, ind + "      "))
     L.append(f"{ind}    </body>")
     L.append(f"{ind}  </body>")
@@ -207,8 +246,15 @@ def verify():
     model = mujoco.MjModel.from_xml_path(str(OUT))
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
+    measured = json.loads(MEASUREMENTS.read_text())["key_numbers"]
 
-    # Lowest and highest point of every solid shape (the floor is skipped).
+    def bid(name):
+        return mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name)
+
+    def jid(name):
+        return mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
+
+    # ---- step 2 checks: shape, size, placement (at the zero pose)
     z_lo, z_hi = float("inf"), float("-inf")
     for g in range(model.ngeom):
         kind = model.geom_type[g]
@@ -226,25 +272,73 @@ def verify():
             raise SystemExit(f"Unexpected shape type {kind}")
         z_lo, z_hi = min(z_lo, *zs), max(z_hi, *zs)
 
-    def pos_of(body):
-        return data.xpos[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, body)]
-
     foot_geom = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "foot_L_geom")
     checks = [
         ("loads in MuJoCo", True, ""),
         ("13 bodies (world + torso + head + 4 arm + 6 leg)", model.nbody == 13, f"got {model.nbody}"),
-        ("only one joint (the free root)", model.njnt == 1, f"got {model.njnt}"),
         ("soles touch the floor (lowest point = 0 m)", abs(z_lo) < 0.002, f"{z_lo:.4f} m"),
         ("robot is 1.2 m tall", abs(z_hi - 1.2) < 0.005, f"{z_hi:.4f} m"),
-        ("left side is +y", pos_of("thigh_L")[1] > 0 > pos_of("thigh_R")[1], ""),
-        ("feet point forward (+x)", data.geom_xpos[foot_geom][0] > pos_of("foot_L")[0], ""),
-        ("hips near 0.40 m", abs(pos_of("thigh_L")[2] - 0.40) < 0.02, f"{pos_of('thigh_L')[2]:.4f} m"),
+        ("left side is +y", data.xpos[bid("thigh_L")][1] > 0 > data.xpos[bid("thigh_R")][1], ""),
+        ("feet point forward (+x)", data.geom_xpos[foot_geom][0] > data.xpos[bid("foot_L")][0], ""),
     ]
+
+    # ---- step 3 checks: joints
+    names = [mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, j) for j in range(1, model.njnt)]
+    on_bodies = {mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, model.jnt_bodyid[j]) for j in range(model.njnt)}
+    expected_axes = {joint_name(sd, sh): ax for sd in ("L", "R") for sh, ax in HIP_JOINTS + KNEE_JOINTS + ANKLE_JOINTS}
+    axes_ok = all(
+        list(model.jnt_axis[jid(n)]) == [float(v) for v in expected_axes[n].split()] for n in JOINT_ORDER
+    )
+    anchor_z = {
+        "hip": data.xanchor[jid("left_hip_pitch_joint")][2],
+        "knee": data.xanchor[jid("left_knee_joint")][2],
+        "ankle": data.xanchor[jid("left_ankle_pitch_joint")][2],
+    }
+    anchors_ok = (
+        abs(anchor_z["hip"] - measured["hip_height_m"]) < 0.002
+        and abs(anchor_z["knee"] - measured["knee_height_m"]) < 0.002
+        and abs(anchor_z["ankle"] - measured["ankle_height_m"]) < 0.002
+    )
+    checks += [
+        ("12 leg joints in the planned order", names == JOINT_ORDER, ""),
+        ("18 degrees of freedom (6 root + 12 legs)", model.nv == 18, f"got {model.nv}"),
+        ("joints only on torso root, thighs, shins, feet (arms and head fixed)",
+         on_bodies == {"torso", "thigh_L", "thigh_R", "shin_L", "shin_R", "foot_L", "foot_R"}, ""),
+        ("joint axes are the planned ones", axes_ok, ""),
+        ("hip, knee, ankle joints sit at the measured heights", anchors_ok,
+         f"{anchor_z['hip']:.3f} / {anchor_z['knee']:.3f} / {anchor_z['ankle']:.3f} m"),
+    ]
+
+    # ---- sign checks: turn one joint by +0.3 rad and see which way things move
+    def moved(joint):
+        d = mujoco.MjData(model)
+        d.qpos[:] = data.qpos
+        d.qpos[model.jnt_qposadr[jid(joint)]] = 0.3
+        mujoco.mj_forward(model, d)
+        return d
+
+    for side in ("L", "R"):
+        f = bid(f"foot_{side}")
+        foot0 = data.xpos[f]
+        j = lambda short: joint_name(side, short)  # noqa: E731
+        checks += [
+            (f"{side}: hip pitch + swings the foot backward", moved(j("hip_pitch")).xpos[f][0] < foot0[0] - 0.01, ""),
+            (f"{side}: hip roll + moves the foot toward the left", moved(j("hip_roll")).xpos[f][1] > foot0[1] + 0.01, ""),
+            (f"{side}: hip yaw + turns the toes toward the left", moved(j("hip_yaw")).xmat[f].reshape(3, 3)[1, 0] > 0.2, ""),
+            (f"{side}: knee + swings the heel backward", moved(j("knee")).xpos[f][0] < foot0[0] - 0.01, ""),
+            (f"{side}: ankle pitch + points the toes down", moved(j("ankle_pitch")).xmat[f].reshape(3, 3)[2, 0] < -0.2, ""),
+            (f"{side}: ankle roll + lifts the left edge of the foot", moved(j("ankle_roll")).xmat[f].reshape(3, 3)[2, 1] > 0.2, ""),
+        ]
+
     print(f"\nChecks on {OUT.relative_to(ROOT)}:")
     ok = True
     for label, passed, note in checks:
         ok &= bool(passed)
         print(f"  [{'OK' if passed else 'FAIL'}] {label} {note}")
+
+    print("\n  Joint order (this is the order the policy will use):")
+    for i, n in enumerate(JOINT_ORDER):
+        print(f"    {i:2d}  {n:26s} axis {expected_axes[n]}")
     print(f"\n  shapes: {model.ngeom - 1} + floor, bodies: {model.nbody - 1}, "
           f"total mass: {model.body_subtreemass[1]:.1f} kg (meaningless until step 4)")
     if not ok:

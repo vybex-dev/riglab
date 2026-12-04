@@ -45,20 +45,32 @@
       </body>
 
       <body name="thigh_L" pos="0.0000 0.1713 0.0000">
+        <joint name="left_hip_pitch_joint" axis="0 1 0"/>
+        <joint name="left_hip_roll_joint" axis="1 0 0"/>
+        <joint name="left_hip_yaw_joint" axis="0 0 1"/>
         <geom name="thigh_L_geom" class="leg" type="capsule" fromto="0.0000 0.0000 0.0000 0.0611 0.0123 -0.1521" size="0.0350"/>
         <body name="shin_L" pos="0.0611 0.0123 -0.1521">
+          <joint name="left_knee_joint" axis="0 1 0"/>
           <geom name="shin_L_geom" class="leg" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0457 -0.0066 -0.1361" size="0.0450"/>
           <body name="foot_L" pos="-0.0794 -0.0114 -0.2363">
+            <joint name="left_ankle_pitch_joint" axis="0 1 0"/>
+            <joint name="left_ankle_roll_joint" axis="1 0 0"/>
             <geom name="foot_L_geom" class="foot" type="box" pos="0.0974 -0.0026 0.0215" size="0.1275 0.0667 0.0336"/>
           </body>
         </body>
       </body>
 
       <body name="thigh_R" pos="0.0000 -0.1713 0.0000">
+        <joint name="right_hip_pitch_joint" axis="0 1 0"/>
+        <joint name="right_hip_roll_joint" axis="1 0 0"/>
+        <joint name="right_hip_yaw_joint" axis="0 0 1"/>
         <geom name="thigh_R_geom" class="leg" type="capsule" fromto="0.0000 0.0000 0.0000 0.0594 -0.0189 -0.1521" size="0.0350"/>
         <body name="shin_R" pos="0.0594 -0.0189 -0.1521">
+          <joint name="right_knee_joint" axis="0 1 0"/>
           <geom name="shin_R_geom" class="leg" type="capsule" fromto="0.0000 0.0000 0.0000 -0.0448 0.0113 -0.1361" size="0.0450"/>
           <body name="foot_R" pos="-0.0777 0.0197 -0.2363">
+            <joint name="right_ankle_pitch_joint" axis="0 1 0"/>
+            <joint name="right_ankle_roll_joint" axis="1 0 0"/>
             <geom name="foot_R_geom" class="foot" type="box" pos="0.0974 0.0006 0.0215" size="0.1275 0.0667 0.0336"/>
           </body>
         </body>
