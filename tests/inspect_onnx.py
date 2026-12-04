@@ -1,6 +1,9 @@
+import sys
+
 import onnx
 
-m = onnx.load("policies/riglab_rough_500.onnx")
+path = sys.argv[1] if len(sys.argv) > 1 else "policies/riglab_walk_2500.onnx"
+m = onnx.load(path)
 for i in m.graph.input:
     print("input ", i.name, [d.dim_value for d in i.type.tensor_type.shape.dim])
 for o in m.graph.output:

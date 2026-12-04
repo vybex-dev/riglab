@@ -119,11 +119,11 @@ def main():
     alive_steps = torch.zeros(n, device=device)
 
     # ---- run all cases at once -------------------------------------------------
+    term.vel_command_b[:] = cmd
+    assert torch.allclose(term.command, cmd), "could not set the speed command"
     obs = env.get_observations()
     for t in range(steps):
         term.vel_command_b[:] = cmd
-        if t == 0:  # make sure our write really reached the command the policy reads
-            assert torch.allclose(term.command, cmd), "could not set the speed command"
         if t in shove_plan:
             items = shove_plan[t]
             ids = torch.tensor([k[0] for k in items], device=device, dtype=torch.long)

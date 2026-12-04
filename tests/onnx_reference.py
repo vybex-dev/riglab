@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "body"))
 import ground_samples  # noqa: E402
 import print_policy_inputs as pi  # noqa: E402
 
-ONNX_FILE = ROOT / "policies" / "riglab_rough_500.onnx"
+ONNX_FILE = ROOT / "policies" / "riglab_walk_2500.onnx"
 OUT_FILE = ROOT / "web" / "public" / "models" / "onnx_reference.json"
 
 sess = ort.InferenceSession(str(ONNX_FILE), providers=["CPUExecutionProvider"])

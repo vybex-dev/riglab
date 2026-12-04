@@ -32,6 +32,7 @@ from mjlab.managers.event_manager import EventTermCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 
 TASK_ID = "Riglab-Velocity-Flat"
+RUN_TASK_ID = "Riglab-Velocity-Flat-Run"
 FOOT_SITES = ("left_foot", "right_foot")
 FOOT_GEOMS = ("foot_L_geom", "foot_R_geom")
 
@@ -146,6 +147,15 @@ def riglab_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     return cfg
 
 
+def riglab_flat_run_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Phase 2, step 5: flat walking + running up to 2.0 m/s (resumed from walking)."""
+    cfg = riglab_flat_env_cfg(play=play)
+    twist = cfg.commands["twist"]
+    assert isinstance(twist, UniformVelocityCommandCfg)
+    twist.ranges.lin_vel_x = (-0.5, 2.0)
+    return cfg
+
+
 def riglab_ppo_runner_cfg():
     cfg = unitree_g1_ppo_runner_cfg()  # same PPO settings that work for the G1
     cfg.experiment_name = "riglab_velocity"
@@ -156,6 +166,14 @@ register_mjlab_task(
     task_id=TASK_ID,
     env_cfg=riglab_flat_env_cfg(),
     play_env_cfg=riglab_flat_env_cfg(play=True),
+    rl_cfg=riglab_ppo_runner_cfg(),
+    runner_cls=VelocityOnPolicyRunner,
+)
+
+register_mjlab_task(
+    task_id=RUN_TASK_ID,
+    env_cfg=riglab_flat_run_env_cfg(),
+    play_env_cfg=riglab_flat_run_env_cfg(play=True),
     rl_cfg=riglab_ppo_runner_cfg(),
     runner_cls=VelocityOnPolicyRunner,
 )

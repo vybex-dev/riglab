@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "sync-body": "cp ../body/riglab.xml public/models/riglab.xml",
-    "sync-policy": "mkdir -p public/models && cp ../policies/riglab_rough_500.onnx public/models/policy.onnx",
+    "sync-policy": "mkdir -p public/models && cp ../policies/riglab_walk_2500.onnx public/models/policy.onnx",
     "sync-ort": "mkdir -p public/ort && cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs public/ort/",
     "predev": "npm run sync-body && npm run sync-policy && npm run sync-ort",
     "prebuild": "npm run sync-body && npm run sync-policy && npm run sync-ort",
