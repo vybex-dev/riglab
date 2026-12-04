@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 
-// The MuJoCo package loads its own .wasm file at runtime. If Vite "pre-bundles" the package,
-// it loses track of that file, so we tell Vite to leave it alone.
+// The MuJoCo and onnxruntime packages load their own .wasm files at runtime. If Vite
+// "pre-bundles" a package, it loses track of that file, so we tell Vite to leave them alone.
 export default defineConfig({
-  optimizeDeps: { exclude: ["@mujoco/mujoco"] },
+  optimizeDeps: { exclude: ["@mujoco/mujoco", "onnxruntime-web"] },
 });

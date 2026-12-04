@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "sync-body": "cp ../body/riglab.xml public/models/riglab.xml",
-    "predev": "npm run sync-body",
-    "prebuild": "npm run sync-body",
+    "sync-policy": "mkdir -p public/models && cp ../policies/riglab_rough_500.onnx public/models/policy.onnx",
+    "sync-ort": "mkdir -p public/ort && cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs public/ort/",
+    "predev": "npm run sync-body && npm run sync-policy && npm run sync-ort",
+    "prebuild": "npm run sync-body && npm run sync-policy && npm run sync-ort",
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview"
@@ -18,6 +20,7 @@
   },
   "dependencies": {
     "@mujoco/mujoco": "3.11.0",
+    "onnxruntime-web": "1.31.1",
     "three": "^0.187.0"
   }
 }
