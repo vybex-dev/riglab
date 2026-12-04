@@ -34,13 +34,15 @@ Sign rules, all by the right-hand rule on the MuJoCo axes (x forward, y left, z 
     ankle pitch +  toes point down
     ankle roll  +  left edge of the foot goes up
 
-Masses, joint limits and motor strengths are step 4.
+Step 4a (masses) is MASS_KG below. Step 4b (joint limits) is LIMITS_ANATOMICAL below.
+Step 4c (motors) is MOTORS below.
 
 Axes: MuJoCo uses x = forward, y = left, z = up. The measurements file uses the
 three.js axes (x = left, y = up, z = forward), so we convert with mj().
 """
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -55,6 +57,24 @@ R_THIGH = 0.035
 R_SHIN = 0.045
 R_UPPER_ARM = 0.040
 R_FOREARM = 0.035
+
+# Step 4a: how heavy each piece is, in kilograms (my suggestions, tune later).
+# Real robots are not solid: the head is a light shell, the heavy battery and computer
+# sit in the torso, and the leg motors sit up near the hips. We give every shape an
+# explicit mass; MuJoCo works out how hard it is to spin from the shape's size.
+MASS_KG = dict(
+    torso=10.0,
+    head=1.5,       # light on purpose: it is huge but must not tip the robot over
+    upper_arm=0.9,  # each
+    forearm=0.7,    # each
+    thigh=2.5,      # each
+    shin=1.5,       # each
+    foot=0.8,       # each
+)
+TOTAL_MASS_KG = (
+    MASS_KG["torso"] + MASS_KG["head"]
+    + 2 * (MASS_KG["upper_arm"] + MASS_KG["forearm"] + MASS_KG["thigh"] + MASS_KG["shin"] + MASS_KG["foot"])
+)
 
 # Which measured bones/meshes make each limb. Keys are "<node index>:<name>"
 # exactly as written in measurements.json.
@@ -77,6 +97,66 @@ ARMS = {
 HEAD_BONE = "12:Head"
 TORSO_MESH = "7:Torso"
 HEAD_MESH = "13:Head"
+
+# Step 4b: joint limits, in radians, measured from the NEUTRAL pose: legs straight, thighs
+# vertical, feet flat, ankles at right angles to the shins (this is also how the Unitree G1
+# measures its joints). Written as (lowest, highest). My suggestions, tune later.
+#   hip pitch  : negative = leg swings forward, positive = backward
+#   hip roll   : positive = leg moves toward the robot's left (so the sides are mirrored)
+#   hip yaw    : toes turn left (+) or right (-)
+#   knee       : 0 = straight, positive = bent. A hair below 0 so the knee is not rigid.
+#   ankle pitch: positive = toes down
+#   ankle roll : positive = left edge of the foot goes up
+# The G1 allows far bigger hip ranges (it can dance and kick). We only need to walk and
+# climb, and tight limits stop the learner from trying silly poses.
+LIMITS_ANATOMICAL = {
+    ("L", "hip_pitch"): (-1.8, 0.9),
+    ("R", "hip_pitch"): (-1.8, 0.9),
+    ("L", "hip_roll"): (-0.4, 0.8),
+    ("R", "hip_roll"): (-0.8, 0.4),
+    ("L", "hip_yaw"): (-0.7, 0.7),
+    ("R", "hip_yaw"): (-0.7, 0.7),
+    ("L", "knee"): (-0.087, 2.6),
+    ("R", "knee"): (-0.087, 2.6),
+    ("L", "ankle_pitch"): (-0.87, 0.52),
+    ("R", "ankle_pitch"): (-0.87, 0.52),
+    ("L", "ankle_roll"): (-0.26, 0.26),
+    ("R", "ankle_roll"): (-0.26, 0.26),
+}
+
+# Step 4c: motor strengths. Each leg joint gets one motor that works like a spring with a
+# shock absorber ("PD control"): the policy says "go to this angle" and the motor pushes
+# toward it, harder the further away it is.
+#   effort   = the most torque the motor can ever give, in newton-metres (Nm)
+#   armature = how much the spinning motor and gearbox resist a change of speed (kg m^2).
+#              Real motors have a heavy rotor behind a gearbox, which makes the joint feel
+#              heavier and keeps the simulation calm.
+# The armature numbers and the way kp and kd are worked out are copied from mjlab's
+# Unitree G1 (mjlab/asset_zoo/robots/unitree_g1/g1_constants.py), so training matches it.
+# The effort limits are the G1's (88, 139 and 50 Nm) times 0.6, because riglab weighs 24 kg
+# and the G1 weighs about 35 kg. My suggestions, tune later.
+ARMATURE_SMALL = 0.003609725 * 2  # G1 ankles: two small motors working together
+ARMATURE_MEDIUM = 0.01017752004  # G1 hip pitch and hip yaw
+ARMATURE_LARGE = 0.025101925  # G1 hip roll and knee
+MOTORS = {
+    "hip_pitch": dict(effort=55.0, armature=ARMATURE_MEDIUM),
+    "hip_roll": dict(effort=85.0, armature=ARMATURE_LARGE),
+    "hip_yaw": dict(effort=55.0, armature=ARMATURE_MEDIUM),
+    "knee": dict(effort=85.0, armature=ARMATURE_LARGE),
+    "ankle_pitch": dict(effort=30.0, armature=ARMATURE_SMALL),
+    "ankle_roll": dict(effort=30.0, armature=ARMATURE_SMALL),
+}
+NATURAL_FREQ_HZ = 10.0  # how fast a joint swings to its target
+DAMPING_RATIO = 2.0  # 2 = heavily damped: no wobbling around the target
+TIMESTEP = 0.005  # physics step: 200 steps per second (mjlab's velocity task also uses this)
+
+
+def motor_gains(short):
+    """kp (spring strength, Nm per radian) and kd (shock absorber, Nm per rad/s)."""
+    w = 2 * math.pi * NATURAL_FREQ_HZ
+    a = MOTORS[short]["armature"]
+    return a * w * w, 2 * DAMPING_RATIO * a * w
+
 
 # Joints in tree order: (name, axis). Hip joints sit on the thigh body, the knee on the
 # shin body, ankle joints on the foot body. Pitch is listed first at the hip, like the G1.
@@ -117,6 +197,26 @@ def fmt(v):
     return " ".join(f"{x:.4f}" for x in v)
 
 
+def neutral_offsets(hip, knee, ankle):
+    """How far each pitch joint must turn from the file's zero pose to reach the neutral pose.
+
+    Our zero pose is the cartoon's own, with bent knees. In it the thigh leans forward by
+    `thigh` and the shin leans forward (toward the top) by `shin`, both measured in the
+    side view (x forward, z up). The three offsets add up to 0, so at the neutral pose the
+    foot is flat.
+    """
+    thigh = math.atan2(knee[0] - hip[0], hip[2] - knee[2])
+    shin = math.atan2(knee[0] - ankle[0], knee[2] - ankle[2])
+    return {"hip_pitch": thigh, "knee": -(thigh + shin), "ankle_pitch": shin}
+
+
+def joint_range(side, short, offsets):
+    """Limits as MuJoCo needs them: the neutral-pose limits shifted by the offset."""
+    lo, hi = LIMITS_ANATOMICAL[(side, short)]
+    off = offsets.get(short, 0.0)
+    return lo + off, hi + off
+
+
 def load():
     data = json.loads(MEASUREMENTS.read_text())
     bones = {k: mj(v) for k, v in data["bones"].items()}
@@ -125,19 +225,19 @@ def load():
 
 
 # ------------------------------------------------------------ XML pieces
-def box(name, cls, mesh, origin, ind):
+def box(name, cls, mesh, origin, ind, mass):
     """A box the same size and place as a measured mesh. `origin` = parent body position."""
     lo, hi = mesh["min"], mesh["max"]
     centre = mid(lo, hi)
     half = tuple((b - a) / 2 for a, b in zip(lo, hi))
-    return f'{ind}<geom name="{name}" class="{cls}" type="box" pos="{fmt(sub(centre, origin))}" size="{fmt(half)}"/>'
+    return f'{ind}<geom name="{name}" class="{cls}" type="box" pos="{fmt(sub(centre, origin))}" size="{fmt(half)}" mass="{mass}"/>'
 
 
-def capsule(name, cls, p1, p2, radius, origin, ind):
+def capsule(name, cls, p1, p2, radius, origin, ind, mass):
     """A capsule (a tube with round ends) from point p1 to point p2."""
     return (
         f'{ind}<geom name="{name}" class="{cls}" type="capsule" '
-        f'fromto="{fmt(sub(p1, origin))} {fmt(sub(p2, origin))}" size="{radius:.4f}"/>'
+        f'fromto="{fmt(sub(p1, origin))} {fmt(sub(p2, origin))}" size="{radius:.4f}" mass="{mass}"/>'
     )
 
 
@@ -152,19 +252,29 @@ def leg_xml(side, torso_origin, bones, meshes, ind):
     f = (knee[2] - stop_z) / (knee[2] - ankle[2])  # 0 = at knee, 1 = at ankle
     shin_end = tuple(k + f * (a - k) for k, a in zip(knee, ankle))
 
+    offsets = neutral_offsets(hip, knee, ankle)
+
     def joints(group, pad):
-        return [f'{pad}<joint name="{joint_name(side, short)}" axis="{axis}"/>' for short, axis in group]
+        out = []
+        for short, axis in group:
+            lo, hi = joint_range(side, short, offsets)
+            arm = MOTORS[short]["armature"]
+            out.append(
+                f'{pad}<joint name="{joint_name(side, short)}" axis="{axis}" '
+                f'range="{lo:.4f} {hi:.4f}" armature="{arm:.6f}"/>'
+            )
+        return out
 
     L = []
     L.append(f'{ind}<body name="thigh_{side}" pos="{fmt(sub(hip, torso_origin))}">')
     L.extend(joints(HIP_JOINTS, ind + "  "))
-    L.append(capsule(f"thigh_{side}_geom", "leg", hip, knee, R_THIGH, hip, ind + "  "))
+    L.append(capsule(f"thigh_{side}_geom", "leg", hip, knee, R_THIGH, hip, ind + "  ", MASS_KG["thigh"]))
     L.append(f'{ind}  <body name="shin_{side}" pos="{fmt(sub(knee, hip))}">')
     L.extend(joints(KNEE_JOINTS, ind + "    "))
-    L.append(capsule(f"shin_{side}_geom", "leg", knee, shin_end, R_SHIN, knee, ind + "    "))
+    L.append(capsule(f"shin_{side}_geom", "leg", knee, shin_end, R_SHIN, knee, ind + "    ", MASS_KG["shin"]))
     L.append(f'{ind}    <body name="foot_{side}" pos="{fmt(sub(ankle, knee))}">')
     L.extend(joints(ANKLE_JOINTS, ind + "      "))
-    L.append(box(f"foot_{side}_geom", "foot", foot, ankle, ind + "      "))
+    L.append(box(f"foot_{side}_geom", "foot", foot, ankle, ind + "      ", MASS_KG["foot"]))
     L.append(f"{ind}    </body>")
     L.append(f"{ind}  </body>")
     L.append(f"{ind}</body>")
@@ -178,9 +288,9 @@ def arm_xml(side, torso_origin, bones, ind):
 
     L = []
     L.append(f'{ind}<body name="upper_arm_{side}" pos="{fmt(sub(shoulder, torso_origin))}">')
-    L.append(capsule(f"upper_arm_{side}_geom", "arm", shoulder, elbow, R_UPPER_ARM, shoulder, ind + "  "))
+    L.append(capsule(f"upper_arm_{side}_geom", "arm", shoulder, elbow, R_UPPER_ARM, shoulder, ind + "  ", MASS_KG["upper_arm"]))
     L.append(f'{ind}  <body name="forearm_{side}" pos="{fmt(sub(elbow, shoulder))}">')
-    L.append(capsule(f"forearm_{side}_geom", "arm", elbow, hand, R_FOREARM, elbow, ind + "    "))
+    L.append(capsule(f"forearm_{side}_geom", "arm", elbow, hand, R_FOREARM, elbow, ind + "    ", MASS_KG["forearm"]))
     L.append(f"{ind}  </body>")
     L.append(f"{ind}</body>")
     return L
@@ -195,6 +305,8 @@ def build_xml(bones, meshes):
     x.append('<mujoco model="riglab">')
     x.append("  <!-- GENERATED by body/generate_body.py from body/measurements.json. Do not edit by hand. -->")
     x.append('  <compiler angle="radian"/>')
+    x.append(f'  <!-- Same physics settings as mjlab\'s walking task, so training and browser agree. -->')
+    x.append(f'  <option timestep="{TIMESTEP}" integrator="implicitfast"/>')
     x.append("")
     x.append("  <default>")
     x.append("    <!-- contype/conaffinity: parts of the robot touch the floor, not each other (no self-collision). -->")
@@ -218,10 +330,10 @@ def build_xml(bones, meshes):
     x.append("")
     x.append(f'    <body name="torso" pos="{fmt(torso_origin)}">')
     x.append('      <freejoint name="root"/>')
-    x.append(box("torso_geom", "torso", meshes[TORSO_MESH], torso_origin, "      "))
+    x.append(box("torso_geom", "torso", meshes[TORSO_MESH], torso_origin, "      ", MASS_KG["torso"]))
     x.append("")
     x.append(f'      <body name="head" pos="{fmt(sub(head_pos, torso_origin))}">')
-    x.append(box("head_geom", "head", meshes[HEAD_MESH], head_pos, "        "))
+    x.append(box("head_geom", "head", meshes[HEAD_MESH], head_pos, "        ", MASS_KG["head"]))
     x.append("      </body>")
     for side in ("L", "R"):
         x.append("")
@@ -231,6 +343,19 @@ def build_xml(bones, meshes):
         x.extend(leg_xml(side, torso_origin, bones, meshes, "      "))
     x.append("    </body>")
     x.append("  </worldbody>")
+    x.append("")
+    x.append("  <!-- One motor per leg joint, in the policy's joint order. ctrl = target angle (rad). -->")
+    x.append("  <actuator>")
+    for n in JOINT_ORDER:
+        short = n.split("_", 1)[1].removesuffix("_joint")
+        kp, kd = motor_gains(short)
+        e = MOTORS[short]["effort"]
+        # ctrllimited=false: the target may lie outside the joint limits; force is capped by forcerange.
+        x.append(
+            f'    <position name="{n}" joint="{n}" kp="{kp:.4f}" kv="{kd:.4f}" '
+            f'ctrllimited="false" forcelimited="true" forcerange="{-e:.1f} {e:.1f}"/>'
+        )
+    x.append("  </actuator>")
     x.append("</mujoco>")
     return "\n".join(x) + "\n"
 
@@ -330,17 +455,95 @@ def verify():
             (f"{side}: ankle roll + lifts the left edge of the foot", moved(j("ankle_roll")).xmat[f].reshape(3, 3)[2, 1] > 0.2, ""),
         ]
 
+    # ---- step 4c checks: motors
+    act_joint_names = [mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, model.actuator_trnid[a][0]) for a in range(model.nu)]
+    short_of = lambda n: n.split("_", 1)[1].removesuffix("_joint")  # noqa: E731
+    gains_ok = all(
+        abs(model.actuator_gainprm[a][0] - motor_gains(short_of(n))[0]) < 1e-3
+        and abs(model.actuator_biasprm[a][1] + motor_gains(short_of(n))[0]) < 1e-3
+        and abs(model.actuator_biasprm[a][2] + motor_gains(short_of(n))[1]) < 1e-3
+        for a, n in enumerate(act_joint_names)
+    )
+    force_ok = all(
+        model.actuator_forcelimited[a] and abs(model.actuator_forcerange[a][1] - MOTORS[short_of(n)]["effort"]) < 1e-6
+        and model.actuator_forcerange[a][0] == -model.actuator_forcerange[a][1]
+        for a, n in enumerate(act_joint_names)
+    )
+    checks += [
+        ("12 motors", model.nu == 12, f"got {model.nu}"),
+        ("motors are in the policy's joint order", act_joint_names == JOINT_ORDER, ""),
+        ("motor gains (kp, kd) match the recipe", gains_ok, ""),
+        ("every motor has a torque cap, the same up and down", force_ok, ""),
+        ("targets are not clipped to the joint limits", not any(model.actuator_ctrllimited), ""),
+        ("physics step is 0.005 s with the implicitfast integrator",
+         abs(model.opt.timestep - TIMESTEP) < 1e-9 and model.opt.integrator == mujoco.mjtIntegrator.mjINT_IMPLICITFAST, ""),
+    ]
+
+    # ---- step 4b checks: joint limits
+    bones, _ = load()
+    ranges = {n: model.jnt_range[jid(n)] for n in JOINT_ORDER}
+    zero_inside = all(lo <= 0 <= hi for lo, hi in ranges.values())
+    limited = all(bool(model.jnt_limited[jid(n)]) for n in JOINT_ORDER)
+    checks += [
+        ("all 12 joints have limits switched on", limited, ""),
+        ("the file's zero pose is inside every limit", zero_inside, ""),
+    ]
+    for side in ("L", "R"):
+        c = LEGS[side]
+        off = neutral_offsets(bones[c["hip"]], bones[c["knee"]], bones[c["ankle"]])
+        # Put the leg in the neutral pose: straight, vertical, foot flat.
+        d = mujoco.MjData(model)
+        d.qpos[:] = data.qpos
+        for short in ("hip_pitch", "knee", "ankle_pitch"):
+            d.qpos[model.jnt_qposadr[jid(joint_name(side, short))]] = off[short]
+        mujoco.mj_forward(model, d)
+        hip_x = d.xanchor[jid(joint_name(side, "hip_pitch"))][0]
+        ankle_x = d.xanchor[jid(joint_name(side, "ankle_pitch"))][0]
+        foot_up = d.xmat[bid(f"foot_{side}")].reshape(3, 3)[2, 2]
+        checks += [
+            (f"{side}: neutral pose has a vertical straight leg", abs(hip_x - ankle_x) < 0.002, f"hip-ankle x offset {hip_x - ankle_x:+.4f} m"),
+            (f"{side}: neutral pose has a flat foot", foot_up > 0.999, f"foot up = {foot_up:.4f}"),
+        ]
+        neutral_inside = all(
+            joint_range(side, sh, off)[0] <= off.get(sh, 0.0) <= joint_range(side, sh, off)[1] for sh, _ in HIP_JOINTS + KNEE_JOINTS + ANKLE_JOINTS
+        )
+        checks.append((f"{side}: neutral pose is inside every limit", neutral_inside, ""))
+
+    # ---- step 4a checks: masses
+    total = float(model.body_subtreemass[1])
+    com = data.subtree_com[1]  # centre of mass of the whole robot (x forward, y left, z up)
+    mass_of = lambda body: float(model.body_mass[bid(body)])  # noqa: E731
+    checks += [
+        ("total mass matches the table", abs(total - TOTAL_MASS_KG) < 0.01, f"{total:.1f} kg"),
+        ("total mass is between 15 and 35 kg", 15 < total < 35, ""),
+        ("head is under 8% of the total (light head)", mass_of("head") < 0.08 * total, f"{mass_of('head'):.1f} kg"),
+        ("left and right legs weigh the same",
+         abs(model.body_subtreemass[bid("thigh_L")] - model.body_subtreemass[bid("thigh_R")]) < 1e-6, ""),
+        ("centre of mass is between the hips and the head (0.40 to 0.90 m high)", 0.40 < com[2] < 0.90, f"{com[2]:.2f} m"),
+    ]
+    foot_x = [float(data.xpos[bid(f"foot_{sd}")][0]) for sd in ("L", "R")]
+    toe_x = float(data.geom_xpos[foot_geom][0] + model.geom_size[foot_geom][0])
+    heel_x = float(data.geom_xpos[foot_geom][0] - model.geom_size[foot_geom][0])
+    checks.append(
+        ("centre of mass is above the feet, front to back (toe/heel)", heel_x < com[0] < toe_x,
+         f"CoM x {com[0]:+.3f} m, heel {heel_x:+.3f}, toe {toe_x:+.3f}"))
+
     print(f"\nChecks on {OUT.relative_to(ROOT)}:")
     ok = True
     for label, passed, note in checks:
         ok &= bool(passed)
         print(f"  [{'OK' if passed else 'FAIL'}] {label} {note}")
 
-    print("\n  Joint order (this is the order the policy will use):")
+    print("\n  Joint order (this is the order the policy will use) and limits in the file's own zero pose:")
     for i, n in enumerate(JOINT_ORDER):
-        print(f"    {i:2d}  {n:26s} axis {expected_axes[n]}")
+        lo, hi = ranges[n]
+        print(f"    {i:2d}  {n:26s} axis {expected_axes[n]}   range {lo:+.2f} to {hi:+.2f} rad  ({math.degrees(lo):+.0f} to {math.degrees(hi):+.0f} deg)")
+    print("\n  Motors (kp = spring strength, kd = damping, cap = strongest push):")
+    for a, n in enumerate(JOINT_ORDER):
+        kp, kd = motor_gains(short_of(n))
+        print(f"    {a:2d}  {n:26s} kp {kp:6.1f} Nm/rad   kd {kd:5.2f}   cap {MOTORS[short_of(n)]['effort']:5.1f} Nm")
     print(f"\n  shapes: {model.ngeom - 1} + floor, bodies: {model.nbody - 1}, "
-          f"total mass: {model.body_subtreemass[1]:.1f} kg (meaningless until step 4)")
+          f"total mass: {model.body_subtreemass[1]:.1f} kg")
     if not ok:
         sys.exit("Body check failed - do not build on this file yet.")
 
