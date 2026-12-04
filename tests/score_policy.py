@@ -1,4 +1,4 @@
-"""Phase 2, step 5b-2: score a checkpoint on the fixed tests.   (v1: NO SHOVES yet)
+"""Phase 2, step 5b-2: score a checkpoint on the fixed tests.   (v2: with shoves)
 
 Each robot slot in one big batch gets one case from tests/fixed_tests.json:
 its own speed command and its own seed-based case. All cases run together.
@@ -44,6 +44,7 @@ def main():
     ap.add_argument("checkpoint")
     ap.add_argument("--test", choices=["stand", "walk", "run"], default="walk")
     ap.add_argument("--n", type=int, default=100, help="cases to run (100 quick, 500 full)")
+    ap.add_argument("--no-shoves", action="store_true", help="calm run, ignore the saved shoves")
     ap.add_argument("--show-push-api", action="store_true")
     args = ap.parse_args()
 
@@ -81,6 +82,8 @@ def main():
 
     # Stop mjlab from picking new random speeds while we test.
     twist_cfg = env_cfg.commands["twist"]
+    # mjlab insists that heading_command=False comes with ranges.heading = None.
+    twist_cfg.ranges.heading = None
     for name, value in (("resampling_time_range", (1e9, 1e9)), ("heading_command", False),
                         ("rel_standing_envs", 0.0), ("rel_heading_envs", 0.0)):
         if hasattr(twist_cfg, name):
@@ -100,6 +103,15 @@ def main():
                         for c in cases], device=device, dtype=torch.float32)
     steps = int(round(duration / base.step_dt))
 
+    # Shove schedule: policy step -> list of (robot slot, vx, vy). Same idea as mjlab's
+    # push_by_setting_velocity: add a sudden speed kick to the robot's world-frame velocity.
+    shove_plan: dict[int, list[tuple[int, float, float]]] = {}
+    if not args.no_shoves:
+        for i, c in enumerate(cases):
+            for sh in c["shoves"]:
+                step = int(round(sh["time_s"] / base.step_dt))
+                shove_plan.setdefault(step, []).append((i, sh["vx"], sh["vy"]))
+
     first_fall = torch.full((n,), -1, dtype=torch.long, device=device)
     vx_sum = torch.zeros(n, device=device)
     alive_steps = torch.zeros(n, device=device)
@@ -110,6 +122,13 @@ def main():
         term.vel_command_b[:] = cmd
         if t == 0:  # make sure our write really reached the command the policy reads
             assert torch.allclose(term.command, cmd), "could not set the speed command"
+        if t in shove_plan:
+            items = shove_plan[t]
+            ids = torch.tensor([k[0] for k in items], device=device, dtype=torch.long)
+            vel_w = robot.data.root_link_vel_w[ids].clone()   # (k, 6): x, y, z, then spin
+            vel_w[:, 0] += torch.tensor([k[1] for k in items], device=device)
+            vel_w[:, 1] += torch.tensor([k[2] for k in items], device=device)
+            robot.write_root_link_velocity_to_sim(vel_w, env_ids=ids)
         with torch.no_grad():
             actions = policy(obs)
         obs, _, dones, extras = env.step(actions)
@@ -134,7 +153,8 @@ def main():
 
     print("\n" + "=" * 60)
     print(f"checkpoint : {ckpt.parent.name}/{ckpt.name}")
-    print(f"test       : {args.test}  ({n} cases, {duration:.0f} s each, no shoves yet)")
+    print(f"test       : {args.test}  ({n} cases, {duration:.0f} s each, "
+          f"{'no shoves' if args.no_shoves else 'with shoves'})")
     print(f"stayed up  : {n_ok} / {n}   (needs {need})   ->   "
           f"{'PASS' if n_ok >= need else 'FAIL'}")
     if n_fell:
@@ -151,7 +171,7 @@ def main():
     out_dir.mkdir(exist_ok=True)
     out = out_dir / f"{ckpt.parent.name}_{ckpt.stem}_{args.test}_n{n}.json"
     out.write_text(json.dumps({
-        "checkpoint": str(ckpt), "test": args.test, "n": n, "shoves": False,
+        "checkpoint": str(ckpt), "test": args.test, "n": n, "shoves": not args.no_shoves,
         "fingerprint": doc["fingerprint"], "stayed_up": n_ok, "needed": need,
         "cases": [{"id": c["id"], "seed": c["seed"], "fell": bool(fell_mask[i]),
                    "fell_at_s": (float(first_fall[i]) * base.step_dt if fell_mask[i] else None),
