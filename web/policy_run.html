@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>riglab: policy run</title>
+    <style>
+      body { margin: 0; overflow: hidden; font-family: sans-serif; }
+      #panel { position: fixed; top: 10px; left: 10px; width: 300px; display: flex; flex-direction: column; gap: 8px;
+               background: rgba(255,255,255,.88); padding: 10px; border-radius: 6px; }
+      #panel .row { display: flex; gap: 6px; }
+      button { padding: 4px 10px; cursor: pointer; }
+      label { display: grid; grid-template-columns: 74px 1fr 52px; align-items: center; font-size: 13px; }
+      #readout { font: 13px ui-monospace, Menlo, monospace; white-space: pre; }
+      #status { font: 600 14px sans-serif; }
+      #status.fell { color: #c0392b; }
+      #check { font: 12px ui-monospace, Menlo, monospace; color: #444; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div id="panel">
+      <div class="row">
+        <button id="run">Run policy</button><button id="shove">Shove</button><button id="reset">Reset</button>
+      </div>
+      <label>forward <input id="cmd0" type="range" min="-0.5" max="1" step="0.1" value="0" /><span id="v0">0.0</span></label>
+      <label>sideways <input id="cmd1" type="range" min="-0.3" max="0.3" step="0.1" value="0" /><span id="v1">0.0</span></label>
+      <label>turn <input id="cmd2" type="range" min="-0.5" max="0.5" step="0.1" value="0" /><span id="v2">0.0</span></label>
+      <div id="status">loading...</div>
+      <div id="readout"></div>
+      <div id="check"></div>
+    </div>
+    <script type="module" src="/src/policy_run.ts"></script>
+  </body>
+</html>

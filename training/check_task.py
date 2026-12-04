@@ -52,5 +52,9 @@ print(f"ground samples      : min {scan.min():.3f}  max {scan.max():.3f}  (expec
 for _ in range(5):
     env.step(torch.zeros(2, n_act))
 print("5 steps with zero actions: OK")
+ctl = spec["control"]
+print(f"physics step        : {env.physics_dt} s (expected {ctl['physics_timestep_s']})")
+print(f"policy rate         : {1 / env.step_dt:.0f} Hz (expected {ctl['policy_rate_hz']})")
+assert abs(env.physics_dt - ctl["physics_timestep_s"]) < 1e-9 and round(1 / env.step_dt) == ctl["policy_rate_hz"], "timing differs from policy_spec.json"
 print("\nALL CHECKS PASSED")
 env.close()

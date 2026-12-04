@@ -97,6 +97,11 @@ export class PhysicsBody {
     this.syncMeshes();
   }
 
+  /** Redraw after some other code (the policy loop) stepped the physics itself. */
+  redraw() {
+    this.syncMeshes();
+  }
+
   /** Torso height (m) and how upright it is (1 = straight up), for the on-screen readout. */
   stats() {
     const q = this.data.qpos;
@@ -116,9 +121,9 @@ export class PhysicsBody {
       });
 
       if (type === PLANE) {
-        // The floor: a big flat square with a grid. (MuJoCo's plane is infinite; we draw 10 m.)
-        const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshStandardMaterial({ color: 0x2b3f55 }));
-        const grid = new THREE.GridHelper(10, 20, 0x5b7a99, 0x3d5670);
+        // The floor: a big flat square with a grid. (MuJoCo's plane is infinite; we draw 60 m.)
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x2b3f55 }));
+        const grid = new THREE.GridHelper(60, 120, 0x5b7a99, 0x3d5670);
         grid.rotateX(Math.PI / 2); // GridHelper lies flat in three.js axes; ours must lie flat in MuJoCo axes
         grid.position.z = 0.001;
         this.root.add(floor, grid);

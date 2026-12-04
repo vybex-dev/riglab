@@ -1,0 +1,175 @@
+// Phase 1, step 8d-3: the control loop that lets the policy drive the MuJoCo body.
+//
+// One "decision" (50 times per second) does five things:
+//   1. read the body's state and build the 153 input numbers  (buildObservation)
+//   2. give them to the policy, which answers with 12 numbers  (infer)
+//   3. turn each answer into a motor target angle:  default + scale * answer
+//   4. run 4 physics steps of 5 ms each (= 20 ms)
+//   5. remember the answer, because it is part of the NEXT decision's inputs
+//
+// This file is the TypeScript twin of body/print_policy_inputs.py. Every number it builds must
+// match that file. The numbers that describe the policy (default pose, scales, grid) are read
+// from policy_spec.json, never typed twice.
+import type { MainModule, MjData, MjModel } from "@mujoco/mujoco";
+
+/** The parts of policy_spec.json that this file needs. */
+export type PolicySpec = {
+  control: { decimation: number };
+  action: { size: number; joints: { name: string; default_pos_rad: number; action_scale: number }[] };
+  observation: { total: number };
+  ground_samples: { count: number; x_m: number[]; y_m: number[]; max_distance_m: number };
+};
+
+/** Something that turns 153 input numbers into 12 output numbers. (onnxruntime-web, in the browser.) */
+export type Infer = (obs: Float32Array) => Promise<Float32Array>;
+
+const TERRAIN_GROUP = 3; // every geom that belongs to the world (floor, later stairs) goes in group 3
+const FOOT_GEOMS = ["foot_L_geom", "foot_R_geom"];
+const N_JOINTS = 12;
+
+export class PolicyRunner {
+  /** Wanted speed: forward (m/s), sideways (m/s), turning (rad/s). Change it any time. */
+  readonly command = [0, 0, 0];
+  lastAction = new Float32Array(N_JOINTS);
+  /** Seconds of simulated time since the last reset. */
+  get time(): number {
+    return this.data.time as number;
+  }
+
+  private readonly defaultPos: Float64Array;
+  private readonly scale: Float64Array;
+  private readonly rayStart = [0, 0, 0];
+  private readonly rayDown = [0, 0, -1];
+  private readonly rayGroups = [0, 0, 0, 1, 0, 0]; // only look at group 3
+  private readonly rayGeomId = new Int32Array(1);
+  private readonly rayNormal = new Float64Array(3);
+
+  private readonly mujoco: MainModule;
+  private readonly model: MjModel;
+  private readonly data: MjData;
+  private readonly spec: PolicySpec;
+  private readonly infer: Infer;
+
+  constructor(mujoco: MainModule, model: MjModel, data: MjData, spec: PolicySpec, infer: Infer) {
+    this.mujoco = mujoco;
+    this.model = model;
+    this.data = data;
+    this.spec = spec;
+    this.infer = infer;
+    const { joints } = spec.action;
+    if (joints.length !== N_JOINTS || model.nu !== N_JOINTS) throw new Error("expected 12 joints and 12 motors");
+    this.defaultPos = Float64Array.from(joints.map((j) => j.default_pos_rad));
+    this.scale = Float64Array.from(joints.map((j) => j.action_scale));
+
+    // Same check as the Python file: the 12 joints after the free joint are the 12 motors, in order.
+    for (let i = 0; i < N_JOINTS; i++) {
+      const jointId = model.actuator_trnid[2 * i];
+      if (model.jnt_qposadr[jointId] !== 7 + i) throw new Error(`joint order does not match motor order at ${i}`);
+    }
+    // Label the world's geoms so the ground-sample rays see the floor but never the robot.
+    for (let g = 0; g < model.ngeom; g++) if (model.geom_bodyid[g] === 0) model.geom_group[g] = TERRAIN_GROUP;
+    this.reset();
+  }
+
+  /** Default pose, feet just touching the floor, nothing moving. Twin of reset_to_default_pose(). */
+  reset() {
+    const { mujoco, model, data } = this;
+    mujoco.mj_resetData(model, data);
+    for (let i = 0; i < N_JOINTS; i++) data.qpos[7 + i] = this.defaultPos[i];
+    mujoco.mj_forward(model, data);
+    data.qpos[2] -= this.lowestFootZ();
+    mujoco.mj_forward(model, data);
+    this.lastAction.fill(0);
+    this.applyAction(this.lastAction); // motors hold the default pose until the first decision
+  }
+
+  /** Height of the lowest corner of either foot box (0 = touching the floor). */
+  private lowestFootZ(): number {
+    const { mujoco, model, data } = this;
+    let lowest = Infinity;
+    for (const name of FOOT_GEOMS) {
+      const g = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM.value, name);
+      const r = data.geom_xmat; // 9 numbers per geom, row by row
+      for (const sx of [-1, 1])
+        for (const sy of [-1, 1])
+          for (const sz of [-1, 1]) {
+            const lx = sx * model.geom_size[3 * g];
+            const ly = sy * model.geom_size[3 * g + 1];
+            const lz = sz * model.geom_size[3 * g + 2];
+            const z = data.geom_xpos[3 * g + 2] + r[9 * g + 6] * lx + r[9 * g + 7] * ly + r[9 * g + 8] * lz;
+            lowest = Math.min(lowest, z);
+          }
+    }
+    return lowest;
+  }
+
+  /** The 153 input numbers, in the order of policy_spec.json. Twin of build_observation(). */
+  buildObservation(): Float32Array {
+    const { data, spec } = this;
+    const q = data.qpos;
+    const v = data.qvel;
+    const [w, x, y, z] = [q[3], q[4], q[5], q[6]];
+
+    // Rotation matrix R of the torso (turns torso-axes vectors into world-axes vectors).
+    const r = [
+      [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+      [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+    ];
+    // world -> torso axes is the transpose: local[i] = sum over j of R[j][i] * world[j]
+    const toTorso = (a: number, b: number, c: number) => [0, 1, 2].map((i) => r[0][i] * a + r[1][i] * b + r[2][i] * c);
+
+    const obs = new Float32Array(spec.observation.total);
+    let k = 0;
+    for (const n of toTorso(v[0], v[1], v[2])) obs[k++] = n; // base_lin_vel (world speed, in torso axes)
+    for (let i = 3; i < 6; i++) obs[k++] = v[i]; //              base_ang_vel (already in torso axes)
+    for (const n of toTorso(0, 0, -1)) obs[k++] = n; //          projected_gravity (upright = 0, 0, -1)
+    for (let i = 0; i < N_JOINTS; i++) obs[k++] = q[7 + i] - this.defaultPos[i]; // joint_pos
+    for (let i = 0; i < N_JOINTS; i++) obs[k++] = v[6 + i]; //   joint_vel
+    for (let i = 0; i < N_JOINTS; i++) obs[k++] = this.lastAction[i]; // last_action
+    for (const n of this.command) obs[k++] = n; //               command
+    for (const n of this.groundSamples()) obs[k++] = n; //       height_scan (105 numbers)
+    if (k !== spec.observation.total) throw new Error(`built ${k} inputs, expected ${spec.observation.total}`);
+    return obs;
+  }
+
+  /** 105 distances (m) from the torso straight down to the ground. Twin of ground_samples(). */
+  private groundSamples(): number[] {
+    const { mujoco, model, data, spec } = this;
+    const g = spec.ground_samples;
+    const q = data.qpos;
+    const [w, x, y, z] = [q[3], q[4], q[5], q[6]];
+    const yaw = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)); // heading only: the grid never tilts
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const out: number[] = [];
+    for (const gx of g.x_m)
+      for (const gy of g.y_m) {
+        this.rayStart[0] = q[0] + c * gx - s * gy;
+        this.rayStart[1] = q[1] + s * gx + c * gy;
+        this.rayStart[2] = q[2];
+        const dist = mujoco.mj_ray(model, data, this.rayStart, this.rayDown, this.rayGroups, true, -1, this.rayGeomId, this.rayNormal);
+        out.push(dist < 0 ? g.max_distance_m : Math.min(dist, g.max_distance_m));
+      }
+    return out;
+  }
+
+  /** target angle = default + scale * action, sent to each motor. */
+  private applyAction(action: ArrayLike<number>) {
+    for (let i = 0; i < N_JOINTS; i++) this.data.ctrl[i] = this.defaultPos[i] + this.scale[i] * action[i];
+  }
+
+  /** One decision: look, think, move for 20 ms. */
+  async decide() {
+    const action = await this.infer(this.buildObservation());
+    this.lastAction = Float32Array.from(action);
+    this.applyAction(this.lastAction);
+    for (let i = 0; i < this.spec.control.decimation; i++) this.mujoco.mj_step(this.model, this.data);
+  }
+
+  /** Torso height (m) and uprightness (1 = straight up, 0 = on its side, negative = upside down). */
+  status() {
+    const q = this.data.qpos;
+    return { height: q[2] as number, upright: 1 - 2 * (q[4] * q[4] + q[5] * q[5]) };
+  }
+}
