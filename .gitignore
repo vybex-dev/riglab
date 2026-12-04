@@ -7,3 +7,4 @@ wandb/
 __pycache__/
 .DS_Store
 MUJOCO_LOG.TXT
+tests/results/
