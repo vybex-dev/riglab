@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>riglab: robot follows physics</title>
+    <style>
+      body { margin: 0; overflow: hidden; font-family: sans-serif; font-size: 13px; }
+      #panel { position: fixed; top: 10px; left: 10px; width: 400px; max-height: calc(100vh - 20px); overflow-y: auto;
+               background: rgba(255,255,255,.88); padding: 8px 10px; border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
+      #panel .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      button { padding: 4px 10px; cursor: pointer; }
+      #readout { font: 12px ui-monospace, Menlo, monospace; }
+      .joint { display: grid; grid-template-columns: 160px 1fr 52px; gap: 6px; align-items: center; font: 12px ui-monospace, Menlo, monospace; }
+      .joint input { width: 100%; }
+      .joint span:last-child { text-align: right; }
+    </style>
+  </head>
+  <body>
+    <div id="panel">
+      <div class="row">
+        <label><input type="radio" name="mode" value="pose" checked /> Pose (sliders)</label>
+        <label><input type="radio" name="mode" value="physics" /> Physics</label>
+      </div>
+      <div class="row">
+        <button id="run" disabled>Run physics</button>
+        <button id="reset">Reset</button>
+        <button id="zero">Sliders to 0</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="showRobot" checked /> cartoon</label>
+        <label><input type="checkbox" id="showBody" /> physics body</label>
+      </div>
+      <div id="readout">loading...</div>
+      <div id="joints"></div>
+    </div>
+    <script type="module" src="/src/robot.ts"></script>
+  </body>
+</html>

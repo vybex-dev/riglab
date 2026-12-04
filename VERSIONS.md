@@ -12,9 +12,9 @@ MuJoCo 3.11.0 everywhere (Mac, Kaggle, browser). mjlab 1.6.1 requires 3.11.x and
 - Python: 3.12.15 (managed by uv)
 - mujoco: 3.11.0
 - mjlab: 1.6.1 (pinned in pyproject.toml and uv.lock)
-- Node.js: (fill in: node --version)
-- three.js: (fill in: npm ls three, inside web/)
-- Browser MuJoCo (later): @mujoco/mujoco@3.11.0
+- Node.js: v22.23.4
+- three.js: 0.187.0
+- Browser MuJoCo (later): @mujoco/mujoco@3.11.0 (installed in web/)
 
 ## Kaggle (training)
 

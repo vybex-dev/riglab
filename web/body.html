@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>riglab: physics body</title>
+    <style>
+      body { margin: 0; overflow: hidden; font-family: sans-serif; }
+      #panel { position: fixed; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 6px; }
+      #panel div { display: flex; gap: 6px; }
+      button { padding: 4px 10px; cursor: pointer; }
+      #readout { font: 13px ui-monospace, Menlo, monospace; background: rgba(255,255,255,.85); padding: 6px 8px; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <div id="panel">
+      <div><button id="run">Run physics</button><button id="reset">Reset</button></div>
+      <div id="readout">loading...</div>
+    </div>
+    <script type="module" src="/src/body.ts"></script>
+  </body>
+</html>
