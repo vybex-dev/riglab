@@ -1,0 +1,144 @@
+"""Phase 1, step 8b: the riglab walking task for mjlab.
+
+It starts from mjlab's own velocity task (the one the G1 example uses) and changes only
+what is specific to our robot. Registered as "Riglab-Velocity-Flat".
+mjlab finds this file by itself through the entry point in pyproject.toml.
+
+Everything marked TUNE is a first guess that we will adjust after watching the robot.
+"""
+
+from mjlab.envs import ManagerBasedRlEnvCfg
+from mjlab.envs.mdp.actions import JointPositionActionCfg
+from mjlab.sensor import (
+    ContactMatch,
+    ContactSensorCfg,
+    ObjRef,
+    RayCastSensorCfg,
+    RingPatternCfg,
+    TerrainHeightSensorCfg,
+)
+from mjlab.tasks.registry import register_mjlab_task
+from mjlab.tasks.velocity.config.g1.rl_cfg import unitree_g1_ppo_runner_cfg
+from mjlab.tasks.velocity.mdp import UniformVelocityCommandCfg
+from mjlab.tasks.velocity.rl import VelocityOnPolicyRunner
+from mjlab.tasks.velocity.velocity_env_cfg import make_velocity_env_cfg
+from mjlab.utils.noise import UniformNoiseCfg as Unoise
+
+from riglab.ground_grid import RiglabGridPatternCfg
+from riglab.robot import get_action_scale, get_riglab_robot_cfg
+
+TASK_ID = "Riglab-Velocity-Flat"
+FOOT_SITES = ("left_foot", "right_foot")
+FOOT_GEOMS = ("foot_L_geom", "foot_R_geom")
+
+
+def riglab_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    cfg = make_velocity_env_cfg()
+
+    # --- the robot and the ground ------------------------------------------------
+    cfg.scene.entities = {"robot": get_riglab_robot_cfg()}
+    assert cfg.scene.terrain is not None
+    cfg.scene.terrain.terrain_type = "plane"  # flat for now; terrain comes in Phase 3
+    cfg.scene.terrain.terrain_generator = None
+    cfg.sim.njmax = 300
+    cfg.sim.mujoco.ccd_iterations = 50
+    cfg.sim.contact_sensor_maxmatch = 64
+    cfg.sim.nconmax = None
+    cfg.viewer.body_name = "torso"
+
+    # --- sensors -----------------------------------------------------------------
+    for sensor in cfg.scene.sensors or ():
+        if sensor.name == "terrain_scan":  # the 105 ground samples (frozen in policy_spec.json)
+            assert isinstance(sensor, RayCastSensorCfg) and isinstance(sensor.frame, ObjRef)
+            sensor.frame.name = "torso"
+            sensor.pattern = RiglabGridPatternCfg()
+            sensor.max_distance = 1.0
+        if sensor.name == "foot_height_scan":
+            assert isinstance(sensor, TerrainHeightSensorCfg)
+            sensor.frame = tuple(ObjRef(type="site", name=s, entity="robot") for s in FOOT_SITES)
+            sensor.pattern = RingPatternCfg.single_ring(radius=0.03, num_samples=6)
+
+    feet_ground = ContactSensorCfg(
+        name="feet_ground_contact",
+        primary=ContactMatch(mode="subtree", pattern=r"^(foot_L|foot_R)$", entity="robot"),
+        secondary=ContactMatch(mode="body", pattern="terrain"),
+        fields=("found", "force"),
+        reduce="netforce",
+        num_slots=1,
+        track_air_time=True,
+    )
+    cfg.scene.sensors = (cfg.scene.sensors or ()) + (feet_ground,)
+
+    # --- observations ------------------------------------------------------------
+    # mjlab divides ground samples by the sensor range (it was 5 m). Ours are raw metres,
+    # as frozen in policy_spec.json, so the scale is 1. The G1 noise (+-10 cm) would hide
+    # our 3-8 cm stairs, so it is reduced to +-1 cm.   TUNE
+    for group in ("actor", "critic"):
+        cfg.observations[group].terms["height_scan"].scale = 1.0
+    cfg.observations["actor"].terms["height_scan"].noise = Unoise(n_min=-0.01, n_max=0.01)
+
+    # --- actions: target = default pose + action_scale * action -------------------
+    joint_pos_action = cfg.actions["joint_pos"]
+    assert isinstance(joint_pos_action, JointPositionActionCfg)
+    joint_pos_action.scale = get_action_scale()
+
+    # --- the speed command (step 7c ranges) --------------------------------------
+    twist = cfg.commands["twist"]
+    assert isinstance(twist, UniformVelocityCommandCfg)
+    twist.ranges.lin_vel_x = (-0.5, 1.0)
+    twist.ranges.lin_vel_y = (-0.3, 0.3)
+    twist.ranges.ang_vel_z = (-0.5, 0.5)
+    twist.viz.z_offset = 0.9
+
+    # --- randomisation (names of our parts) --------------------------------------
+    cfg.events["foot_friction"].params["asset_cfg"].geom_names = FOOT_GEOMS
+    cfg.events["base_com"].params["asset_cfg"].body_names = ("torso",)
+
+    # --- rewards -----------------------------------------------------------------
+    cfg.rewards["pose"].params["std_standing"] = {".*": 0.05}
+    cfg.rewards["pose"].params["std_walking"] = {  # numbers copied from mjlab's G1   TUNE
+        r".*hip_pitch.*": 0.3, r".*hip_roll.*": 0.15, r".*hip_yaw.*": 0.15,
+        r".*knee.*": 0.35, r".*ankle_pitch.*": 0.25, r".*ankle_roll.*": 0.1,
+    }
+    cfg.rewards["pose"].params["std_running"] = {
+        r".*hip_pitch.*": 0.5, r".*hip_roll.*": 0.2, r".*hip_yaw.*": 0.2,
+        r".*knee.*": 0.6, r".*ankle_pitch.*": 0.35, r".*ankle_roll.*": 0.15,
+    }
+    cfg.rewards["upright"].params["asset_cfg"].body_names = ("torso",)
+    cfg.rewards["body_ang_vel"].params["asset_cfg"].body_names = ("torso",)
+    cfg.rewards["body_ang_vel"].weight = -0.05
+    cfg.rewards["air_time"].weight = 0.0
+    for name in ("foot_clearance", "foot_slip"):
+        cfg.rewards[name].params["asset_cfg"].site_names = FOOT_SITES
+    # The G1 lifts its feet 10 cm. Our legs are about half as long.   TUNE
+    cfg.rewards["foot_clearance"].params["target_height"] = 0.05
+    cfg.rewards["foot_swing_height"].params["target_height"] = 0.05
+    cfg.rewards.pop("angular_momentum", None)  # needs a sensor our body does not have
+
+    # --- things that only make sense on generated terrain ------------------------
+    cfg.terminations.pop("out_of_terrain_bounds", None)
+    cfg.curriculum.pop("terrain_levels", None)
+    cfg.curriculum.pop("command_vel", None)  # it would overwrite our command ranges
+
+    # --- play mode (watching a trained policy) -----------------------------------
+    if play:
+        cfg.episode_length_s = int(1e9)
+        cfg.observations["actor"].enable_corruption = False
+        cfg.events.pop("push_robot", None)
+
+    return cfg
+
+
+def riglab_ppo_runner_cfg():
+    cfg = unitree_g1_ppo_runner_cfg()  # same PPO settings that work for the G1
+    cfg.experiment_name = "riglab_velocity"
+    return cfg
+
+
+register_mjlab_task(
+    task_id=TASK_ID,
+    env_cfg=riglab_flat_env_cfg(),
+    play_env_cfg=riglab_flat_env_cfg(play=True),
+    rl_cfg=riglab_ppo_runner_cfg(),
+    runner_cls=VelocityOnPolicyRunner,
+)
