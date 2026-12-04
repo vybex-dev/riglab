@@ -44,6 +44,8 @@ def main():
     ap.add_argument("checkpoint")
     ap.add_argument("--test", choices=["stand", "walk", "run"], default="walk")
     ap.add_argument("--n", type=int, default=100, help="cases to run (100 quick, 500 full)")
+    ap.add_argument("--min-speed", type=float, default=0.5,
+                    help="a walk/run case only counts if it reached this share of its asked speed")
     ap.add_argument("--no-shoves", action="store_true", help="calm run, ignore the saved shoves")
     ap.add_argument("--show-push-api", action="store_true")
     args = ap.parse_args()
@@ -146,17 +148,26 @@ def main():
     # ---- results ---------------------------------------------------------------
     fell_mask = first_fall >= 0
     n_fell = int(fell_mask.sum())
-    n_ok = n - n_fell
-    need = {"stand": n, "walk": int(round(0.95 * n)), "run": int(round(0.90 * n))}[args.test]
     mean_vx = (vx_sum / alive_steps.clamp(min=1)).cpu()
     cmd_vx = cmd[:, 0].cpu()
+    # v3: a case only counts if it stayed up AND (for walk/run) really moved forward.
+    # Commands under 0.2 m/s are nearly "stand", so only staying up is needed there.
+    if args.test == "stand":
+        moved_mask = torch.ones(n, dtype=torch.bool)
+    else:
+        moved_mask = (cmd_vx < 0.2) | (mean_vx >= args.min_speed * cmd_vx)
+    ok_mask = (~fell_mask.cpu()) & moved_mask
+    n_ok = int(ok_mask.sum())
+    n_too_slow = int(((~fell_mask.cpu()) & ~moved_mask).sum())
+    need = {"stand": n, "walk": int(round(0.95 * n)), "run": int(round(0.90 * n))}[args.test]
 
     print("\n" + "=" * 60)
     print(f"checkpoint : {ckpt.parent.name}/{ckpt.name}")
     print(f"test       : {args.test}  ({n} cases, {duration:.0f} s each, "
           f"{'no shoves' if args.no_shoves else 'with shoves'})")
-    print(f"stayed up  : {n_ok} / {n}   (needs {need})   ->   "
+    print(f"succeeded  : {n_ok} / {n}   (needs {need})   ->   "
           f"{'PASS' if n_ok >= need else 'FAIL'}")
+    print(f"fell {n_fell}, too slow {n_too_slow} (under {args.min_speed*100:.0f}% of asked speed)")
     if n_fell:
         ft = first_fall[fell_mask].float().mul(base.step_dt).cpu()
         print(f"falls at   : median {ft.median():.1f} s, earliest {ft.min():.1f} s")
@@ -172,7 +183,7 @@ def main():
     out = out_dir / f"{ckpt.parent.name}_{ckpt.stem}_{args.test}_n{n}.json"
     out.write_text(json.dumps({
         "checkpoint": str(ckpt), "test": args.test, "n": n, "shoves": not args.no_shoves,
-        "fingerprint": doc["fingerprint"], "stayed_up": n_ok, "needed": need,
+        "fingerprint": doc["fingerprint"], "succeeded": n_ok, "fell": n_fell, "too_slow": n_too_slow, "min_speed": args.min_speed, "needed": need,
         "cases": [{"id": c["id"], "seed": c["seed"], "fell": bool(fell_mask[i]),
                    "fell_at_s": (float(first_fall[i]) * base.step_dt if fell_mask[i] else None),
                    "mean_vx": float(mean_vx[i]), "cmd_vx": float(cmd_vx[i])}
