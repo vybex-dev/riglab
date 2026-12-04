@@ -27,6 +27,10 @@ from mjlab.utils.noise import UniformNoiseCfg as Unoise
 from riglab.ground_grid import RiglabGridPatternCfg
 from riglab.robot import get_action_scale, get_riglab_robot_cfg
 
+from mjlab.envs.mdp import dr
+from mjlab.managers.event_manager import EventTermCfg
+from mjlab.managers.scene_entity_config import SceneEntityCfg
+
 TASK_ID = "Riglab-Velocity-Flat"
 FOOT_SITES = ("left_foot", "right_foot")
 FOOT_GEOMS = ("foot_L_geom", "foot_R_geom")
@@ -93,6 +97,19 @@ def riglab_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     # --- randomisation (names of our parts) --------------------------------------
     cfg.events["foot_friction"].params["asset_cfg"].geom_names = FOOT_GEOMS
     cfg.events["base_com"].params["asset_cfg"].body_names = ("torso",)
+        # random body weight, about 0.8x to 1.2x (inertia changes with it)   TUNE
+    cfg.events["body_mass"] = EventTermCfg(
+        mode="startup",
+        func=dr.pseudo_inertia,
+        params={"asset_cfg": SceneEntityCfg("robot"), "alpha_range": (-0.1, 0.1)},
+
+    )
+        # random motor strength, 0.8x to 1.2x of each joint's torque limit   TUNE
+    cfg.events["motor_strength"] = EventTermCfg(
+        mode="startup",
+        func=dr.effort_limits,
+        params={"asset_cfg": SceneEntityCfg("robot"), "effort_limit_range": (0.8, 1.2)},
+    )
 
     # --- rewards -----------------------------------------------------------------
     cfg.rewards["pose"].params["std_standing"] = {".*": 0.05}

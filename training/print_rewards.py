@@ -11,3 +11,8 @@ t = cfg.rewards["air_time"]
 print("  weight:", t.weight)
 for k, v in t.params.items():
     print(f"  {k}: {v}")
+print("\nrandomisation events:")
+for name, ev in cfg.events.items():
+    print(f"\n{name}  (mode={ev.mode})")
+    for k, v in ev.params.items():
+        print(f"  {k}: {v}")
