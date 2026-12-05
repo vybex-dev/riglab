@@ -59,3 +59,6 @@ Checkpoints: logs/rsl*rl/g1_velocity/<timestamp>/model*<n>.pt (saved every 50 it
 - uv add mujoco (alone) installs MuJoCo 4.x and breaks mjlab. Use: uv add "mjlab==1.6.1" "mujoco==3.11.0"
 - Mac: mujoco viewer failed with "unknown exception" via mjpython -m mujoco.viewer. Workaround: body/view.py with launch_passive, or skip the viewer.
 - Kaggle: a .venv saved inside /kaggle/working gets "Permission denied" after a session switch and makes uploads slow (8 GiB). Keep it in /tmp/venv.
+  Phase 3 done: rough8 model_8250.pt (500-case, seed 12345)
+  mountain 399/500, stairs 482/500, slope 490/500, walk 498/500
+  rough9 (resumed from 8250) did not improve: best 385/500. Do not retrain mountain without a new idea.
