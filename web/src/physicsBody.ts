@@ -10,6 +10,7 @@ import type { MainModule, MjData, MjModel } from "@mujoco/mujoco";
 
 // MuJoCo geom type numbers (mjtGeom): the only ones our body uses.
 const PLANE = 0;
+const HFIELD = 1;
 const CAPSULE = 3;
 const BOX = 6;
 
@@ -43,10 +44,28 @@ export class PhysicsBody {
   }
 
   static async load(xmlUrl: string): Promise<PhysicsBody> {
-    const mujoco = await loadMujoco();
     const xml = await (await fetch(xmlUrl)).text();
+    return PhysicsBody.fromXml(xml);
+  }
+
+  /** Build from body-file text. `prepare` runs after compiling and before anything is drawn
+   *  (used to fill a height-field and set the grip, see terrain.ts). */
+  static async fromXml(xml: string, prepare?: (mujoco: MainModule, model: MjModel) => void): Promise<PhysicsBody> {
+    const mujoco = await loadMujoco();
     const model = mujoco.MjModel.from_xml_string(xml);
+    prepare?.(mujoco, model);
     return new PhysicsBody(mujoco, model, new mujoco.MjData(model));
+  }
+
+  /** Free the MuJoCo memory and remove the drawing. Call before replacing this body with a new one. */
+  dispose() {
+    this.root.removeFromParent();
+    this.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+    });
+    this.data.delete();
+    this.model.delete();
   }
 
   /** Put every joint back to the pose drawn in the file, motors told "angle 0".
@@ -125,8 +144,42 @@ export class PhysicsBody {
         const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x2b3f55 }));
         const grid = new THREE.GridHelper(60, 120, 0x5b7a99, 0x3d5670);
         grid.rotateX(Math.PI / 2); // GridHelper lies flat in three.js axes; ours must lie flat in MuJoCo axes
-        grid.position.z = 0.001;
+        const floorZ = model.geom_pos[3 * g + 2]; // challenges with bumps lower the floor
+        floor.position.z = floorZ;
+        grid.position.z = floorZ + 0.001;
         this.root.add(floor, grid);
+        continue;
+      }
+
+      if (type === HFIELD) {
+        // A grid of heights. Drawn in the geom's own frame, then moved like any other geom.
+        const id = model.geom_dataid[g];
+        const nrow = model.hfield_nrow[id];
+        const ncol = model.hfield_ncol[id];
+        const [rx, ry, elevation] = [model.hfield_size[4 * id], model.hfield_size[4 * id + 1], model.hfield_size[4 * id + 2]];
+        const adr = model.hfield_adr[id];
+        const positions = new Float32Array(nrow * ncol * 3);
+        for (let r = 0; r < nrow; r++)
+          for (let c = 0; c < ncol; c++) {
+            const k = 3 * (r * ncol + c);
+            positions[k] = -rx + (2 * rx * c) / (ncol - 1);
+            positions[k + 1] = -ry + (2 * ry * r) / (nrow - 1);
+            positions[k + 2] = model.hfield_data[adr + r * ncol + c] * elevation;
+          }
+        const index: number[] = [];
+        for (let r = 0; r < nrow - 1; r++)
+          for (let c = 0; c < ncol - 1; c++) {
+            const a = r * ncol + c;
+            index.push(a, a + 1, a + ncol, a + 1, a + ncol + 1, a + ncol);
+          }
+        const hg = new THREE.BufferGeometry();
+        hg.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        hg.setIndex(index);
+        hg.computeVertexNormals();
+        const hm = new THREE.Mesh(hg, new THREE.MeshStandardMaterial({ color: new THREE.Color(rgba[0], rgba[1], rgba[2]), flatShading: true, side: THREE.DoubleSide }));
+        hm.matrixAutoUpdate = false;
+        this.root.add(hm);
+        this.meshes.push({ geomId: g, mesh: hm });
         continue;
       }
 

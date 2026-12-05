@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>riglab: challenges</title>
+    <style>
+      body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; }
+      #panel { position: fixed; top: 10px; left: 10px; bottom: 10px; width: 330px; overflow-y: auto; display: flex;
+               flex-direction: column; gap: 10px; background: rgba(255,255,255,.92); padding: 12px; border-radius: 8px; }
+      #panel h3 { margin: 4px 0 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #667; }
+      .row { display: flex; gap: 6px; align-items: center; }
+      button, select, input[type=text], textarea { padding: 5px 10px; font: inherit; font-size: 13px; }
+      button { cursor: pointer; }
+      select { flex: 1; min-width: 0; }
+      label.f { display: grid; grid-template-columns: 78px 1fr 58px; align-items: center; font-size: 13px; }
+      label.f span { text-align: right; font-variant-numeric: tabular-nums; }
+      #status { font: 600 14px system-ui, sans-serif; }
+      #status.fell { color: #c0392b; }
+      #readout { font: 12px ui-monospace, Menlo, monospace; white-space: pre; }
+      #card { font-size: 12px; color: #556; }
+      #changes { font-size: 12px; color: #a65d00; }
+      #json { width: 100%; box-sizing: border-box; height: 74px; font: 11px ui-monospace, Menlo, monospace; resize: vertical; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div id="panel">
+      <div class="row">
+        <button id="run" style="flex:1">Run policy</button>
+        <button id="shove">Shove</button>
+        <button id="reset">Reset</button>
+      </div>
+      <div id="status">loading...</div>
+      <div id="readout"></div>
+
+      <h3>Speed</h3>
+      <label class="f">speed <input id="speed" type="range" /><span id="speed_v"></span></label>
+
+      <h3>Policy version</h3>
+      <div class="row"><select id="policy"></select></div>
+      <div id="card"></div>
+
+      <h3>Challenge</h3>
+      <div class="row"><select id="preset"></select><button id="loadPreset">Load</button></div>
+      <div class="row"><select id="ground"></select><select id="direction"></select></div>
+      <div id="fields"></div>
+      <div class="row" id="seedRow">
+        <label class="f" style="flex:1">seed <input id="seed" type="number" min="0" step="1" style="width:100%" /><span></span></label>
+        <button id="newSeed">New</button>
+      </div>
+      <input id="note" type="text" placeholder="note (free text)" />
+      <div id="changes"></div>
+
+      <h3>Challenge as JSON</h3>
+      <textarea id="json" spellcheck="false"></textarea>
+      <div class="row"><button id="loadJson">Load JSON</button><button id="copyJson">Copy</button></div>
+    </div>
+    <script type="module" src="/src/challenge_run.ts"></script>
+  </body>
+</html>

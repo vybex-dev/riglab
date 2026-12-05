@@ -30,6 +30,8 @@ const N_JOINTS = 12;
 export class PolicyRunner {
   /** Wanted speed: forward (m/s), sideways (m/s), turning (rad/s). Change it any time. */
   readonly command = [0, 0, 0];
+  /** Metres to raise the robot at reset (for challenges that start on a raised platform). */
+  lift = 0;
   lastAction = new Float32Array(N_JOINTS);
   /** Seconds of simulated time since the last reset. */
   get time(): number {
@@ -71,13 +73,14 @@ export class PolicyRunner {
     this.reset();
   }
 
-  /** Default pose, feet just touching the floor, nothing moving. Twin of reset_to_default_pose(). */
+  /** Default pose, feet just touching the floor (z = 0), then raised by `this.lift`. Twin of reset_to_default_pose(). */
   reset() {
     const { mujoco, model, data } = this;
     mujoco.mj_resetData(model, data);
     for (let i = 0; i < N_JOINTS; i++) data.qpos[7 + i] = this.defaultPos[i];
     mujoco.mj_forward(model, data);
     data.qpos[2] -= this.lowestFootZ();
+    data.qpos[2] += this.lift;
     mujoco.mj_forward(model, data);
     this.lastAction.fill(0);
     this.applyAction(this.lastAction); // motors hold the default pose until the first decision
@@ -167,9 +170,19 @@ export class PolicyRunner {
     for (let i = 0; i < this.spec.control.decimation; i++) this.mujoco.mj_step(this.model, this.data);
   }
 
-  /** Torso height (m) and uprightness (1 = straight up, 0 = on its side, negative = upside down). */
+  /** Distance (m) from the torso straight down to the ground. Same as the middle ground sample. */
+  clearance(): number {
+    const q = this.data.qpos;
+    this.rayStart[0] = q[0];
+    this.rayStart[1] = q[1];
+    this.rayStart[2] = q[2];
+    const dist = this.mujoco.mj_ray(this.model, this.data, this.rayStart, this.rayDown, this.rayGroups, true, -1, this.rayGeomId, this.rayNormal);
+    return dist < 0 ? 99 : dist;
+  }
+
+  /** Torso height ABOVE THE GROUND (m) and uprightness (1 = straight up, 0 = on its side, negative = upside down). */
   status() {
     const q = this.data.qpos;
-    return { height: q[2] as number, upright: 1 - 2 * (q[4] * q[4] + q[5] * q[5]) };
+    return { height: this.clearance(), upright: 1 - 2 * (q[4] * q[4] + q[5] * q[5]) };
   }
 }
