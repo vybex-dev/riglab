@@ -167,7 +167,7 @@ def make_riglab_terrains_cfg() -> TerrainGeneratorCfg:
                 border_width=0.8,
             ),
             "stairs_up": terrain_presets.pyramid_stairs_inv(
-                proportion=0.15,
+                proportion=0.20,
                 step_height_range=(0.03, 0.08),
                 step_width=0.35,
                 platform_width=2.0,
@@ -182,10 +182,10 @@ def make_riglab_terrains_cfg() -> TerrainGeneratorCfg:
                 scale_with_difficulty=True,
             ),
             "mountain": MountainTerrainCfg(
-                proportion=0.35,
-                height_range_m=(0.80, MOUNTAIN_HEIGHT_M),
-                steepness_deg_range=(9.0, 15.0),
-                roughness_range_m=(0.015, 0.04),
+                proportion=0.30,
+                height_range_m=(0.90, MOUNTAIN_HEIGHT_M),
+                steepness_deg_range=(10.0, 15.0),
+                roughness_range_m=(0.02, 0.04),
                 start_pad_m=1.2,
                 spawn_x_m=0.75,
             ),
