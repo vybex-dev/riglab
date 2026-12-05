@@ -9,11 +9,13 @@ Everything marked TUNE is a first guess that we will adjust after watching the r
 
 import math
 
+import torch
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs import mdp as envs_mdp
 from mjlab.envs.mdp import dr
 from mjlab.envs.mdp.actions import JointPositionActionCfg
 from mjlab.managers.event_manager import EventTermCfg
+from mjlab.managers.reward_manager import RewardTermCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 from mjlab.sensor import (
     ContactMatch,
@@ -38,6 +40,15 @@ RUN_TASK_ID = "Riglab-Velocity-Flat-Run"
 ROUGH_TASK_ID = "Riglab-Velocity-Rough"
 FOOT_SITES = ("left_foot", "right_foot")
 FOOT_GEOMS = ("foot_L_geom", "foot_R_geom")
+
+
+def _track_yaw_rate(env, command_name: str, std: float) -> torch.Tensor:
+    """Reward tight yaw-rate tracking without penalizing slope/stair pitch-roll rocking."""
+    asset = env.scene["robot"]
+    command = env.command_manager.get_command(command_name)
+    assert command is not None
+    yaw_err = torch.square(command[:, 2] - asset.data.root_link_ang_vel_b[:, 2])
+    return torch.exp(-yaw_err / (std ** 2))
 
 
 def _make_riglab_env_cfg(rough: bool = False, play: bool = False) -> ManagerBasedRlEnvCfg:
@@ -147,10 +158,14 @@ def _make_riglab_env_cfg(rough: bool = False, play: bool = False) -> ManagerBase
     cfg.rewards["foot_clearance"].params["target_height"] = target_clearance
     cfg.rewards["foot_swing_height"].params["target_height"] = target_clearance
     if rough:
-        # Stop the policy from parking at slow commands or at stair/mountain edges.
+        # Stop the policy from parking at slow commands or curving sideways off steep hills.
         cfg.rewards["track_linear_velocity"].weight = 3.0
         cfg.rewards["track_linear_velocity"].params["std"] = math.sqrt(0.15)
-        cfg.rewards["track_angular_velocity"].weight = 2.5
+        cfg.rewards["track_yaw_rate"] = RewardTermCfg(
+            func=_track_yaw_rate,
+            weight=2.0,
+            params={"command_name": "twist", "std": 0.15},
+        )
         cfg.rewards["air_time"].params["command_threshold"] = 0.2
         cfg.rewards["foot_clearance"].weight = -1.0
     cfg.rewards.pop("angular_momentum", None)  # needs a sensor our body does not have
