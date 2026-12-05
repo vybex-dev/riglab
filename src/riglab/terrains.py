@@ -183,7 +183,6 @@ def make_riglab_terrains_cfg() -> TerrainGeneratorCfg:
             ),
             "mountain": MountainTerrainCfg(
                 proportion=0.33,
-                _m=(0.75, MOUNTAIN_HEIGHT_M),
                 height_range_m=(0.25, MOUNTAIN_HEIGHT_M),
                 steepness_deg_range=(3.0, 15.0),
                 roughness_range_m=(0.005, 0.04),
