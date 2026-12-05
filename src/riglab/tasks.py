@@ -8,7 +8,11 @@ Everything marked TUNE is a first guess that we will adjust after watching the r
 """
 
 from mjlab.envs import ManagerBasedRlEnvCfg
+from mjlab.envs import mdp as envs_mdp
+from mjlab.envs.mdp import dr
 from mjlab.envs.mdp.actions import JointPositionActionCfg
+from mjlab.managers.event_manager import EventTermCfg
+from mjlab.managers.scene_entity_config import SceneEntityCfg
 from mjlab.sensor import (
     ContactMatch,
     ContactSensorCfg,
@@ -27,28 +31,36 @@ from mjlab.utils.noise import UniformNoiseCfg as Unoise
 from riglab.ground_grid import RiglabGridPatternCfg
 from riglab.robot import get_action_scale, get_riglab_robot_cfg
 
-from mjlab.envs.mdp import dr
-from mjlab.managers.event_manager import EventTermCfg
-from mjlab.managers.scene_entity_config import SceneEntityCfg
-
 TASK_ID = "Riglab-Velocity-Flat"
 RUN_TASK_ID = "Riglab-Velocity-Flat-Run"
+ROUGH_TASK_ID = "Riglab-Velocity-Rough"
 FOOT_SITES = ("left_foot", "right_foot")
 FOOT_GEOMS = ("foot_L_geom", "foot_R_geom")
 
 
-def riglab_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+def _make_riglab_env_cfg(rough: bool = False, play: bool = False) -> ManagerBasedRlEnvCfg:
     cfg = make_velocity_env_cfg()
 
     # --- the robot and the ground ------------------------------------------------
     cfg.scene.entities = {"robot": get_riglab_robot_cfg()}
     assert cfg.scene.terrain is not None
-    cfg.scene.terrain.terrain_type = "plane"  # flat for now; terrain comes in Phase 3
-    cfg.scene.terrain.terrain_generator = None
-    cfg.sim.njmax = 300
-    cfg.sim.mujoco.ccd_iterations = 50
-    cfg.sim.contact_sensor_maxmatch = 64
-    cfg.sim.nconmax = None
+    if rough:
+        from riglab.terrains import make_riglab_terrains_cfg
+
+        cfg.scene.terrain.terrain_type = "generator"
+        cfg.scene.terrain.terrain_generator = make_riglab_terrains_cfg()
+        cfg.scene.terrain.max_init_terrain_level = 1
+        cfg.sim.njmax = 1500
+        cfg.sim.mujoco.ccd_iterations = 500
+        cfg.sim.contact_sensor_maxmatch = 500
+        cfg.sim.nconmax = None if play else 70
+    else:
+        cfg.scene.terrain.terrain_type = "plane"
+        cfg.scene.terrain.terrain_generator = None
+        cfg.sim.njmax = 300
+        cfg.sim.mujoco.ccd_iterations = 50
+        cfg.sim.contact_sensor_maxmatch = 64
+        cfg.sim.nconmax = None
     cfg.viewer.body_name = "torso"
 
     # --- sensors -----------------------------------------------------------------
@@ -129,22 +141,44 @@ def riglab_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     for name in ("foot_clearance", "foot_slip"):
         cfg.rewards[name].params["asset_cfg"].site_names = FOOT_SITES
     # The G1 lifts its feet 10 cm. Our legs are about half as long.   TUNE
-    cfg.rewards["foot_clearance"].params["target_height"] = 0.05
-    cfg.rewards["foot_swing_height"].params["target_height"] = 0.05
+    target_clearance = 0.07 if rough else 0.05
+    cfg.rewards["foot_clearance"].params["target_height"] = target_clearance
+    cfg.rewards["foot_swing_height"].params["target_height"] = target_clearance
     cfg.rewards.pop("angular_momentum", None)  # needs a sensor our body does not have
 
-    # --- things that only make sense on generated terrain ------------------------
-    cfg.terminations.pop("out_of_terrain_bounds", None)
-    cfg.curriculum.pop("terrain_levels", None)
+    # --- curriculum & bounds -----------------------------------------------------
     cfg.curriculum.pop("command_vel", None)  # it would overwrite our command ranges
+    if not rough:
+        cfg.terminations.pop("out_of_terrain_bounds", None)
+        cfg.curriculum.pop("terrain_levels", None)
 
     # --- play mode (watching a trained policy) -----------------------------------
     if play:
         cfg.episode_length_s = int(1e9)
         cfg.observations["actor"].enable_corruption = False
         cfg.events.pop("push_robot", None)
+        if rough:
+            cfg.terminations.pop("out_of_terrain_bounds", None)
+            cfg.curriculum = {}
+            cfg.events["randomize_terrain"] = EventTermCfg(
+                func=envs_mdp.randomize_terrain, mode="reset", params={}
+            )
+            if cfg.scene.terrain and cfg.scene.terrain.terrain_generator:
+                cfg.scene.terrain.terrain_generator.curriculum = False
+                cfg.scene.terrain.terrain_generator.num_cols = 5
+                cfg.scene.terrain.terrain_generator.num_rows = 5
 
     return cfg
+
+
+def riglab_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Flat walking task."""
+    return _make_riglab_env_cfg(rough=False, play=play)
+
+
+def riglab_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Phase 3: terrain task (flat + slopes to 15 deg + stairs 3-8 cm + rough + mountain)."""
+    return _make_riglab_env_cfg(rough=True, play=play)
 
 
 def riglab_flat_run_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
@@ -174,6 +208,14 @@ register_mjlab_task(
     task_id=RUN_TASK_ID,
     env_cfg=riglab_flat_run_env_cfg(),
     play_env_cfg=riglab_flat_run_env_cfg(play=True),
+    rl_cfg=riglab_ppo_runner_cfg(),
+    runner_cls=VelocityOnPolicyRunner,
+)
+
+register_mjlab_task(
+    task_id=ROUGH_TASK_ID,
+    env_cfg=riglab_rough_env_cfg(),
+    play_env_cfg=riglab_rough_env_cfg(play=True),
     rl_cfg=riglab_ppo_runner_cfg(),
     runner_cls=VelocityOnPolicyRunner,
 )
