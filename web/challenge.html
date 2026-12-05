@@ -54,6 +54,23 @@
       <input id="note" type="text" placeholder="note (free text)" />
       <div id="changes"></div>
 
+      <h3>Crash log</h3>
+      <div id="crashCount" style="font-size:12px;color:#556"></div>
+      <select id="crashList" size="5" style="width:100%"></select>
+      <div id="crashInfo" style="font-size:12px;color:#445;white-space:pre-wrap"></div>
+      <div class="row">
+        <button id="watchCrash">Watch</button>
+        <button id="rerunCrash">Re-run</button>
+        <button id="deleteCrash">Delete</button>
+        <label style="font-size:12px"><input type="checkbox" id="slowmo" /> slow</label>
+      </div>
+      <div class="row">
+        <button id="exportCrashes">Export JSON</button>
+        <button id="importCrashes">Import</button>
+        <button id="clearCrashes">Clear all</button>
+        <input type="file" id="importFile" accept=".json,application/json" class="hidden" />
+      </div>
+
       <h3>Challenge as JSON</h3>
       <textarea id="json" spellcheck="false"></textarea>
       <div class="row"><button id="loadJson">Load JSON</button><button id="copyJson">Copy</button></div>
