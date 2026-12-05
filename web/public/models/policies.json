@@ -1,0 +1,11 @@
+{
+  "default": "v1-phase3",
+  "versions": [
+    {
+      "id": "v1-phase3",
+      "label": "v1: Phase 3 (model_8250)",
+      "file": "riglab_rough_8250.onnx",
+      "card": "mountain 399/500, stairs 482/500, slope 490/500, walk 498/500"
+    }
+  ]
+}

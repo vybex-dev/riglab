@@ -17,6 +17,8 @@ export type World = {
   spawnLift: number;
   /** Where the ground starts to change, in metres from the robot (for the UI and the logs). */
   startPad: number;
+  /** Reaching this x counts as finishing the challenge (null on flat ground: it just keeps walking). */
+  goalX: number | null;
   /** Call right after compiling the model: fills the height-field and sets the grip. */
   finish: (mujoco: MainModule, model: MjModel) => void;
 };
@@ -56,6 +58,7 @@ export function buildWorld(baseXml: string, c: Challenge): World {
   let geoms = "";
   let spawnLift = 0;
   let startPad = 1.0;
+  let goalX: number | null = null;
   let heights: Float32Array | null = null; // normalised 0..1, filled into the model after compiling
   let xml = baseXml;
 
@@ -74,6 +77,7 @@ export function buildWorld(baseXml: string, c: Challenge): World {
       for (let i = 1; i < n; i++) geoms += slab(`step${i}`, x0 + (i - 1) * tread, x0 + i * tread, top - i * rise);
     }
     startPad = x0;
+    goalX = x0 + n * tread + 1.0; // one metre past the last stair
   } else if (c.ground !== "flat") {
     // Height-field ground: slope, mountain or rough.
     const pad = 0.6; // flat metres ahead of the robot before the ground changes
@@ -84,10 +88,12 @@ export function buildWorld(baseXml: string, c: Challenge): World {
     const xStart = -1.5;
     let xEnd = 8;
     let height: (x: number) => number;
+    goalX = pad + 9; // rough ground: the end of the bumps; slope and mountain set their own below
 
     if (c.ground === "slope") {
       const run = 6; // metres of slope
       xEnd = pad + run + 3;
+      goalX = pad + run + 1;
       const climb = (x: number) => Math.min(run, Math.max(0, x - pad)) * tan;
       if (c.direction === "up") height = climb;
       else {
@@ -97,6 +103,7 @@ export function buildWorld(baseXml: string, c: Challenge): World {
     } else if (c.ground === "mountain") {
       const run = MOUNTAIN_HEIGHT_M / Math.max(tan, 1e-4);
       xEnd = pad + run + 3;
+      goalX = pad + run + 1; // one metre onto the summit
       const lipX = pad + run;
       height = (x) => {
         const base = Math.min(MOUNTAIN_HEIGHT_M, Math.max(0, (x - pad) / run) * MOUNTAIN_HEIGHT_M);
@@ -149,5 +156,5 @@ export function buildWorld(baseXml: string, c: Challenge): World {
       if (model.geom_bodyid[g] === 0 || feet.includes(g)) model.geom_friction[3 * g] = c.grip;
     }
   };
-  return { xml, spawnLift, startPad, finish };
+  return { xml, spawnLift, startPad, goalX, finish };
 }

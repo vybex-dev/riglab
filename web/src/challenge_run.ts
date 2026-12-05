@@ -13,14 +13,12 @@ import { PhysicsBody } from "./physicsBody.ts";
 import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
 import { LIMITS, PRESETS, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
 import { buildWorld } from "./terrain.ts";
+import { FallDetector, type Verdict } from "./fallDetector.ts";
 
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
 ort.env.wasm.numThreads = 1; // GitHub Pages cannot send the headers that more threads need
 
-// A first rough fall rule (Step 3 builds the real detector). Height is measured above the ground.
-const FELL_UPRIGHT = 0.7;
-const FELL_HEIGHT = 0.25;
 const POLICY_DT = 0.02;
 const SHOVE_DECISIONS = 5; // a shove lasts 5 decisions = 0.1 s
 const SHOVE_FORCE_N = 120;
@@ -28,6 +26,8 @@ const SHOVE_COOLDOWN_S = 1.0; // simulated seconds; presses inside this window a
 
 type PolicyVersion = { id: string; label: string; file: string; card?: string };
 type Shove = { t: number; force_n: number };
+
+const REASON_TEXT = { head_or_torso_hit: "head or torso hit", tilt: "too much tilt", too_low: "body too low", stuck: "stuck" } as const;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const statusEl = $("status");
@@ -72,7 +72,10 @@ let runner!: PolicyRunner;
 let torsoId = 0;
 let challenge!: Challenge;
 let running = false;
-let fell = false;
+let verdict: Verdict | null = null; // why the run failed (null = still fine)
+let finishedAt: number | null = null; // time the robot reached the end of the ground
+let goalX: number | null = null;
+let detector!: FallDetector;
 let busy = false; // a decision is in flight; never replace the body or the policy meanwhile
 let owed = 0; // real time not yet simulated
 let shoveLeft = 0;
@@ -90,7 +93,9 @@ function setRunning(on: boolean) {
 
 function resetRobot() {
   setRunning(false);
-  fell = false;
+  verdict = null;
+  finishedAt = null;
+  detector.reset();
   shoveLeft = 0;
   nextShoveAllowed = 0;
   shoves = [];
@@ -113,6 +118,8 @@ async function loadChallenge(input: unknown) {
   scene.add(body.root);
   runner = new PolicyRunner(body.mujoco, body.model, body.data, spec, infer);
   runner.lift = world.spawnLift;
+  goalX = world.goalX;
+  detector = new FallDetector(body.mujoco, body.model, body.data);
   torsoId = body.bodyId("torso");
   resetRobot();
   showChallenge(cleaned.changes);
@@ -231,7 +238,7 @@ policySel.onchange = async () => {
 
 // ------------------------------------------------------------------ run, shove, reset
 $("run").onclick = () => {
-  if (!fell) setRunning(!running);
+  if (!verdict && finishedAt === null) setRunning(!running);
 };
 $("reset").onclick = resetRobot;
 $("shove").onclick = () => {
@@ -250,8 +257,9 @@ async function catchUp() {
       if (shoveLeft > 0) shoveLeft--;
       await runner.decide();
       const s = runner.status();
-      if (s.upright < FELL_UPRIGHT || s.height < FELL_HEIGHT) {
-        fell = true;
+      verdict = detector.check(runner.time, s.upright, s.height, challenge.speed_mps);
+      if (!verdict && goalX !== null && body.data.qpos[0] >= goalX) finishedAt = runner.time;
+      if (verdict || finishedAt !== null) {
         setRunning(false);
         body.data.xfrc_applied.fill(0);
       }
@@ -275,6 +283,10 @@ presetSel.value = "Flat ground";
   get body() { return body; },
   get challenge() { return challenge; },
   get shoves() { return shoves; },
+  get verdict() { return verdict; },
+  get finishedAt() { return finishedAt; },
+  get detector() { return detector; },
+  get goalX() { return goalX; },
   get policy() { return currentPolicy; },
 };
 
@@ -287,8 +299,12 @@ renderer.setAnimationLoop((now) => {
     void catchUp();
   }
   const s = runner.status();
-  statusEl.textContent = fell ? `FELL at ${runner.time.toFixed(1)} s. Press Reset.` : running ? "running" : "paused";
-  statusEl.className = fell ? "fell" : "";
+  statusEl.textContent = verdict
+    ? `FAILED (${REASON_TEXT[verdict.reason]}) at ${verdict.time.toFixed(1)} s, x = ${verdict.x.toFixed(2)} m. ${verdict.detail}`
+    : finishedAt !== null
+      ? `Reached the end in ${finishedAt.toFixed(1)} s.`
+      : running ? "running" : "paused";
+  statusEl.className = verdict ? "fell" : finishedAt !== null ? "done" : "";
   const q = body.data.qpos;
   readout.textContent =
     `time    ${runner.time.toFixed(2)} s\n` +
