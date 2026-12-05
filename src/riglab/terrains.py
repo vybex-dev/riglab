@@ -146,14 +146,14 @@ def make_riglab_terrains_cfg() -> TerrainGeneratorCfg:
         sub_terrains={
             "flat": terrain_presets.flat(proportion=0.20),
             "slope_down": terrain_presets.hf_pyramid_slope(
-                proportion=0.05,
+                proportion=0.06,
                 slope_range=(0.0, max_slope_15_deg),
                 platform_width=2.0,
                 border_width=0.30,
                 horizontal_scale=0.30,
             ),
             "slope_up": terrain_presets.hf_pyramid_slope_inv(
-                proportion=0.05,
+                proportion=0.07,
                 slope_range=(0.0, max_slope_15_deg),
                 platform_width=2.0,
                 border_width=0.30,
@@ -174,7 +174,7 @@ def make_riglab_terrains_cfg() -> TerrainGeneratorCfg:
                 border_width=0.8,
             ),
             "random_rough": terrain_presets.random_rough(
-                proportion=0.05,
+                proportion=0.04,
                 noise_range=(0.01, 0.05),
                 noise_step=0.01,
                 border_width=0.30,
@@ -182,10 +182,10 @@ def make_riglab_terrains_cfg() -> TerrainGeneratorCfg:
                 scale_with_difficulty=True,
             ),
             "mountain": MountainTerrainCfg(
-                proportion=0.30,
-                height_range_m=(0.90, MOUNTAIN_HEIGHT_M),
-                steepness_deg_range=(10.0, 15.0),
-                roughness_range_m=(0.02, 0.04),
+                proportion=0.28,
+                height_range_m=(0.75, MOUNTAIN_HEIGHT_M),
+                steepness_deg_range=(9.0, 15.0),
+                roughness_range_m=(0.015, 0.04),
                 start_pad_m=1.2,
                 spawn_x_m=0.75,
             ),

@@ -163,8 +163,8 @@ def _make_riglab_env_cfg(rough: bool = False, play: bool = False) -> ManagerBase
         cfg.rewards["track_linear_velocity"].params["std"] = math.sqrt(0.15)
         cfg.rewards["track_yaw_rate"] = RewardTermCfg(
             func=_track_yaw_rate,
-            weight=2.5,
-            params={"command_name": "twist", "std": 0.12},
+            weight=1.5,
+            params={"command_name": "twist", "std": 0.15},
         )
         cfg.rewards["air_time"].params["command_threshold"] = 0.2
         cfg.rewards["foot_clearance"].weight = -1.0
