@@ -72,7 +72,8 @@ let runner!: PolicyRunner;
 let torsoId = 0;
 let challenge!: Challenge;
 let running = false;
-let verdict: Verdict | null = null; // why the run failed (null = still fine)
+let verdict: Verdict | null = null; // why the run failed (null = still fine). Only the FIRST failure is kept.
+let stopOnFail = true; // false = log the failure but let the robot keep trying
 let finishedAt: number | null = null; // time the robot reached the end of the ground
 let goalX: number | null = null;
 let detector!: FallDetector;
@@ -238,9 +239,12 @@ policySel.onchange = async () => {
 
 // ------------------------------------------------------------------ run, shove, reset
 $("run").onclick = () => {
-  if (!verdict && finishedAt === null) setRunning(!running);
+  if (!(verdict && stopOnFail) && finishedAt === null) setRunning(!running);
 };
 $("reset").onclick = resetRobot;
+$<HTMLInputElement>("stopOnFail").onchange = (e) => {
+  stopOnFail = (e.target as HTMLInputElement).checked;
+};
 $("shove").onclick = () => {
   if (!running || shoveLeft > 0 || runner.time < nextShoveAllowed) return; // one push at a time
   shoveLeft = SHOVE_DECISIONS;
@@ -257,9 +261,9 @@ async function catchUp() {
       if (shoveLeft > 0) shoveLeft--;
       await runner.decide();
       const s = runner.status();
-      verdict = detector.check(runner.time, s.upright, s.height, challenge.speed_mps);
-      if (!verdict && goalX !== null && body.data.qpos[0] >= goalX) finishedAt = runner.time;
-      if (verdict || finishedAt !== null) {
+      if (!verdict) verdict = detector.check(runner.time, s.upright, s.height, challenge.speed_mps);
+      if (goalX !== null && finishedAt === null && body.data.qpos[0] >= goalX) finishedAt = runner.time;
+      if ((verdict && stopOnFail) || finishedAt !== null) {
         setRunning(false);
         body.data.xfrc_applied.fill(0);
       }
@@ -300,7 +304,8 @@ renderer.setAnimationLoop((now) => {
   }
   const s = runner.status();
   statusEl.textContent = verdict
-    ? `FAILED (${REASON_TEXT[verdict.reason]}) at ${verdict.time.toFixed(1)} s, x = ${verdict.x.toFixed(2)} m. ${verdict.detail}`
+    ? `FAILED (${REASON_TEXT[verdict.reason]}) at ${verdict.time.toFixed(1)} s, x = ${verdict.x.toFixed(2)} m. ${verdict.detail}` +
+      (running ? " Still running." : "")
     : finishedAt !== null
       ? `Reached the end in ${finishedAt.toFixed(1)} s.`
       : running ? "running" : "paused";

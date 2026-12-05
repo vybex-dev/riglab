@@ -7,7 +7,9 @@
 //                      (the same rule as training's `fell_over` and the Kaggle scorers, so a fall
 //                      here means what a fall there means)
 //   too_low            the torso origin stays below 0.20 m above the ground (normal standing: 0.355)
-//   stuck              it was asked to walk but barely moved for 4 seconds
+//   stuck              it was asked to walk but made no new progress for 10 seconds
+//                      (progress = the furthest point reached, so stepping back and trying again
+//                      a stair again and again does not count as progress)
 //
 // Every number is in FALL_RULES, so Phase 6 can compare Kaggle and browser falls at the same rules.
 import type { MainModule, MjData, MjModel } from "@mujoco/mujoco";
@@ -29,8 +31,8 @@ export const FALL_RULES = {
   lowM: 0.2, // torso origin above the ground; the torso box reaches 5 cm below its origin
   lowSeconds: 0.3, // must stay low this long (a quick stumble is not a fall)
   hitSeconds: 0.04, // head/torso contact must last this long (2 decisions)
-  stuckWindowS: 4, // look back this many seconds ...
-  stuckMinFraction: 0.25, // ... it must have covered at least this part of the asked distance
+  stuckWindowS: 10, // look back this many seconds ...
+  stuckMinFraction: 0.2, // ... its furthest point must have grown by at least this part of the asked distance
   stuckMinSpeed: 0.2, // only check while the asked speed is at least this (m/s)
 } as const;
 
@@ -43,7 +45,8 @@ export class FallDetector {
   private readonly touchy: number[];
   private hitSince = -1;
   private lowSince = -1;
-  private history: { t: number; x: number; cmd: number }[] = [];
+  private history: { t: number; best: number; cmd: number }[] = [];
+  private best = -Infinity; // furthest x reached so far
 
   constructor(mujoco: MainModule, model: MjModel, data: MjData) {
     this.mujoco = mujoco;
@@ -57,6 +60,7 @@ export class FallDetector {
     this.hitSince = -1;
     this.lowSince = -1;
     this.history = [];
+    this.best = -Infinity;
   }
 
   /** Which of head/torso touches the ground right now, and what does it touch? (null = nothing) */
@@ -116,16 +120,17 @@ export class FallDetector {
     } else this.lowSince = -1;
 
     // 4. stuck: asked to walk, barely moved
-    this.history.push({ t: time, x: q[0], cmd: speed });
+    this.best = Math.max(this.best, q[0]);
+    this.history.push({ t: time, best: this.best, cmd: speed });
     while (this.history.length > 1 && time - this.history[1].t >= FALL_RULES.stuckWindowS) this.history.shift();
     const first = this.history[0];
     if (time - first.t >= FALL_RULES.stuckWindowS - 0.05) {
       const slowest = Math.min(...this.history.map((h) => h.cmd));
       if (slowest >= FALL_RULES.stuckMinSpeed) {
         const wanted = slowest * (time - first.t);
-        const moved = q[0] - first.x;
-        if (moved < FALL_RULES.stuckMinFraction * wanted)
-          return at("stuck", `Moved ${(moved * 100).toFixed(0)} cm in ${(time - first.t).toFixed(0)} s while asked for ${(wanted * 100).toFixed(0)} cm.`);
+        const gained = this.best - first.best;
+        if (gained < FALL_RULES.stuckMinFraction * wanted)
+          return at("stuck", `No new progress: only ${(gained * 100).toFixed(0)} cm further in ${(time - first.t).toFixed(0)} s while asked for ${(wanted * 100).toFixed(0)} cm.`);
       }
     }
     return null;
