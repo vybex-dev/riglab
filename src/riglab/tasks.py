@@ -51,7 +51,7 @@ def _make_riglab_env_cfg(rough: bool = False, play: bool = False) -> ManagerBase
 
         cfg.scene.terrain.terrain_type = "generator"
         cfg.scene.terrain.terrain_generator = make_riglab_terrains_cfg()
-        cfg.scene.terrain.max_init_terrain_level = 3
+        cfg.scene.terrain.max_init_terrain_level = 5
         cfg.sim.njmax = 1500
         cfg.sim.mujoco.ccd_iterations = 500
         cfg.sim.contact_sensor_maxmatch = 500
@@ -143,13 +143,14 @@ def _make_riglab_env_cfg(rough: bool = False, play: bool = False) -> ManagerBase
     for name in ("foot_clearance", "foot_slip"):
         cfg.rewards[name].params["asset_cfg"].site_names = FOOT_SITES
     # The G1 lifts its feet 10 cm. Our legs are about half as long.   TUNE
-    target_clearance = 0.06 if rough else 0.05
+    target_clearance = 0.075 if rough else 0.05
     cfg.rewards["foot_clearance"].params["target_height"] = target_clearance
     cfg.rewards["foot_swing_height"].params["target_height"] = target_clearance
     if rough:
         # Stop the policy from parking at slow commands or at stair/mountain edges.
         cfg.rewards["track_linear_velocity"].weight = 3.0
         cfg.rewards["track_linear_velocity"].params["std"] = math.sqrt(0.15)
+        cfg.rewards["track_angular_velocity"].weight = 2.5
         cfg.rewards["air_time"].params["command_threshold"] = 0.2
         cfg.rewards["foot_clearance"].weight = -1.0
     cfg.rewards.pop("angular_momentum", None)  # needs a sensor our body does not have
