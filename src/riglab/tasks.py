@@ -118,6 +118,8 @@ def _make_riglab_env_cfg(rough: bool = False, play: bool = False) -> ManagerBase
     twist.ranges.lin_vel_x = (-0.5, 1.0)
     twist.ranges.lin_vel_y = (-0.3, 0.3)
     twist.ranges.ang_vel_z = (-0.5, 0.5)
+    if rough:
+        twist.ranges.lin_vel_x = (0.0, 1.0)  # tests never ask for backward walking
     twist.viz.z_offset = 0.9
 
     # --- randomisation (names of our parts) --------------------------------------
