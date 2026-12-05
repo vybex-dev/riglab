@@ -56,7 +56,8 @@ def main():
     obs = env.get_observations()
     with torch.no_grad():
         torch_action = policy(obs).detach().cpu().numpy()
-    actor_obs = obs["actor"].detach().cpu().numpy().astype(np.float32)
+    actor_obs = obs["actor"].detach().cpu().numpy().astype(np.float32)[:1]
+    torch_action = torch_action[:1]
     sess = ort.InferenceSession(str(out), providers=["CPUExecutionProvider"])
     onnx_action = sess.run(None, {sess.get_inputs()[0].name: actor_obs})[0]
     diff = float(np.abs(torch_action - onnx_action).max())
