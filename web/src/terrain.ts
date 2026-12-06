@@ -28,8 +28,8 @@ const LANE_HALF = 3.0; // lane is 6 m wide (y from -3 to +3)
 const CELL = 0.3; // height-field cell size, same as the training terrains
 const BUMP_STEP = 0.01; // bumps come in 1 cm steps, like the Phase 3 mountain
 const FOOT_GEOMS = ["foot_L_geom", "foot_R_geom"];
-const ROCK = "0.62 0.57 0.50 1";
-const STEP_COLOR = "0.72 0.66 0.55 1";
+const ROCK = "0.46 0.51 0.57 1";
+const STEP_COLOR = "0.50 0.55 0.61 1";
 
 const f = (n: number) => n.toFixed(4);
 

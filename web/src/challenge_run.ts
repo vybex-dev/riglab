@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as ort from "onnxruntime-web/wasm";
-import { PhysicsBody } from "./physicsBody.ts";
+import { PhysicsBody, stageTheme } from "./physicsBody.ts";
 import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
 import { LIMITS, PRESETS, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
 import { buildWorld } from "./terrain.ts";
@@ -17,7 +17,7 @@ import { FallDetector, type Verdict } from "./fallDetector.ts";
 import { AiError, askAi } from "./askAi.ts";
 import { challengeFromAnswer } from "./aiChallenge.ts";
 import {
-  REASON_TEXT, describeCrash, downloadText, exportText, loadCrashes, parseImport, saveCrashes,
+  REASON_TEXT, describeChallenge, describeCrash, downloadText, exportText, loadCrashes, parseImport, saveCrashes,
   type CrashRecord, type Frame,
 } from "./crashLog.ts";
 
@@ -35,19 +35,33 @@ type Shove = { t: number; force_n: number };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const statusEl = $("status");
-const readout = $("readout");
+const stage = $("stage");
 
 // ------------------------------------------------------------------ scene
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xdde3ea);
-const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 100);
-camera.position.set(1.6, 1.0, 2.4);
+scene.background = new THREE.Color(0xeef1f4);
+stageTheme.floor = 0xd3d9df; // a pale, cool lab floor with a fine grid
+stageTheme.gridMajor = 0xaab4be;
+stageTheme.gridMinor = 0xc2cad2;
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
+camera.position.set(2.5, 1.5, 3.6);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(innerWidth, innerHeight);
-document.body.appendChild(renderer.domElement);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.prepend(renderer.domElement);
+/** The 3D view fills the stage area, whatever the page layout does around it. */
+function fitStage() {
+  const w = stage.clientWidth;
+  const h = stage.clientHeight;
+  if (!w || !h) return;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+new ResizeObserver(fitStage).observe(stage);
+fitStage();
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0.4, 0);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2));
+scene.add(new THREE.HemisphereLight(0xffffff, 0x7d8791, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 2);
 sun.position.set(2, 5, 3);
 scene.add(sun);
@@ -276,7 +290,7 @@ $("aiAsk").onclick = async () => {
     $("changes").textContent = result.changes.length ? "Scaled and adjusted: " + result.changes.join("; ") : "";
     aiStatus.textContent = "Done. Check the sliders, then press Run.";
   } catch (e) {
-    aiStatus.style.color = "#b00020";
+    aiStatus.style.color = "var(--fall)";
     aiStatus.textContent =
       (e instanceof AiError ? e.message : "Something went wrong.") + " You can pick a ready-made challenge below instead.";
     presetSel.focus();
@@ -397,7 +411,7 @@ const selectedCrash = () => crashes.find((c) => c.id === crashList.value) ?? nul
 function renderCrashList(select?: string) {
   const keep = select ?? crashList.value;
   crashList.replaceChildren();
-  crashes.forEach((c, i) => crashList.add(new Option(`#${crashes.length - i}  ${describeCrash(c)}`, c.id)));
+  crashes.forEach((c, i) => crashList.add(new Option(`#${crashes.length - i}   ${describeChallenge(c.challenge)} at ${c.time.toFixed(1)} s`, c.id)));
   if (crashes.some((c) => c.id === keep)) crashList.value = keep;
   else if (crashes.length) crashList.selectedIndex = 0;
   $("crashCount").textContent = crashes.length ? `${crashes.length} saved on this device` : "No crashes yet. Make it fall and it shows up here.";
@@ -406,7 +420,7 @@ function renderCrashList(select?: string) {
 function showCrashInfo() {
   const c = selectedCrash();
   $("crashInfo").textContent = c
-    ? `${c.detail}\n${c.policy.label} | seed ${c.challenge.seed} | ${c.shoves.length} shove(s) | x = ${c.position.x.toFixed(2)} m | ${new Date(c.created).toLocaleString()}`
+    ? `${REASON_TEXT[c.reason]}. ${c.detail}\n${c.policy.label} | seed ${c.challenge.seed} | ${c.shoves.length} shove(s) | x = ${c.position.x.toFixed(2)} m | ${new Date(c.created).toLocaleString()}`
     : "";
 }
 crashList.onchange = showCrashInfo;
@@ -539,12 +553,11 @@ renderer.setAnimationLoop((now) => {
       : running ? "running" : "paused";
   statusEl.className = replay ? "" : script && script.matched !== null ? (script.matched ? "fell" : "done") : verdict ? "fell" : finishedAt !== null ? "done" : "";
   const q = body.data.qpos;
-  readout.textContent =
-    `time    ${runner.time.toFixed(2)} s\n` +
-    `height  ${s.height.toFixed(3)} m above ground\n` +
-    `upright ${s.upright.toFixed(2)}\n` +
-    `x, y, z ${q[0].toFixed(2)}, ${q[1].toFixed(2)}, ${q[2].toFixed(2)} m\n` +
-    `shoves  ${shoves.length}`;
+  $("t_time").textContent = runner.time.toFixed(2);
+  $("t_height").textContent = s.height.toFixed(3);
+  $("t_upright").textContent = s.upright.toFixed(2);
+  $("t_x").textContent = q[0].toFixed(2);
+  $("t_shoves").textContent = String(shoves.length);
 
   const target = new THREE.Vector3(q[1], Math.max(q[2], 0.2), q[0]);
   camera.position.add(target.clone().sub(controls.target));
@@ -553,9 +566,4 @@ renderer.setAnimationLoop((now) => {
   renderer.render(scene, camera);
 });
 
-addEventListener("resize", () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
-document.title = "READY";
+document.documentElement.dataset.ready = "1"; // tests wait for this

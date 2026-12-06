@@ -1,88 +1,258 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>riglab: challenges</title>
+    <title>riglab</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <style>
-      body { margin: 0; overflow: hidden; font-family: system-ui, sans-serif; }
-      #panel { position: fixed; top: 10px; left: 10px; bottom: 10px; width: 330px; overflow-y: auto; display: flex;
-               flex-direction: column; gap: 10px; background: rgba(255,255,255,.92); padding: 12px; border-radius: 8px; }
-      #panel h3 { margin: 4px 0 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #667; }
-      .row { display: flex; gap: 6px; align-items: center; }
-      button, select, input[type=text], textarea { padding: 5px 10px; font: inherit; font-size: 13px; }
-      button { cursor: pointer; }
-      select { flex: 1; min-width: 0; }
-      label.f { display: grid; grid-template-columns: 78px 1fr 58px; align-items: center; font-size: 13px; }
-      label.f span { text-align: right; font-variant-numeric: tabular-nums; }
-      #status { font: 600 14px system-ui, sans-serif; }
-      #status.fell { color: #c0392b; }
-      #status.done { color: #1e8449; }
-      #readout { font: 12px ui-monospace, Menlo, monospace; white-space: pre; }
-      #card { font-size: 12px; color: #556; }
-      #changes { font-size: 12px; color: #a65d00; }
-      #json { width: 100%; box-sizing: border-box; height: 74px; font: 11px ui-monospace, Menlo, monospace; resize: vertical; }
+      /* Colour carries meaning only: ink for actions, red for a fall, green for a finish, amber for "the app changed your numbers". */
+      :root {
+        --ink: #12161c;
+        --ink-2: #3a424c;
+        --muted: #66707b;
+        --paper: #f7f8f9;
+        --sunk: #eceef1;
+        --rule: #d3d8de;
+        --fall: #b3261e;
+        --done: #1b7a4b;
+        --adjust: #8f5600;
+        --focus: #12161c;
+        --radius: 3px;
+        --left: 320px;
+        --right: 280px;
+        --bar: 52px;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        font: 400 13.5px/1.45 "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        color: var(--ink);
+        background: var(--paper);
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* ---- layout: bar on top, controls left, the robot in the middle, the crash log right */
+      .app {
+        display: grid;
+        height: 100%;
+        grid-template-columns: var(--left) minmax(0, 1fr) var(--right);
+        grid-template-rows: var(--bar) minmax(0, 1fr);
+        grid-template-areas: "bar bar bar" "setup stage log";
+      }
+      .bar { grid-area: bar; display: flex; align-items: center; gap: 20px; padding: 0 20px; border-bottom: 1px solid var(--rule); background: var(--paper); }
+      .brand { font-weight: 700; font-size: 18px; letter-spacing: -0.02em; }
+      .bar .spacer { flex: 1; }
+      .version { display: flex; align-items: center; gap: 12px; min-width: 0; }
+      .version select { width: 250px; }
+      #card { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 34ch; }
+
+      .side { overflow-y: auto; background: var(--paper); padding: 0 20px 28px; }
+      .setup { grid-area: setup; border-right: 1px solid var(--rule); }
+      .log { grid-area: log; border-left: 1px solid var(--rule); }
+      .side section { padding: 18px 0 18px; border-top: 1px solid var(--rule); }
+      .side section:first-child { border-top: 0; }
+      .side h2 { margin: 0 0 12px; font-size: 13.5px; font-weight: 600; letter-spacing: 0; }
+      .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+      .stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; background: #eef1f4; overflow: hidden; }
+      .stage canvas { position: absolute; inset: 0; display: block; }
+      .overlay { position: absolute; pointer-events: none; }
+      .overlay > * { pointer-events: auto; }
+
+      /* the one memorable thing: the live readout, set like a lab instrument display */
+      .readout { top: 20px; left: 22px; right: 22px; display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; pointer-events: none; }
+      .state { max-width: 46ch; padding-left: 12px; border-left: 3px solid var(--ink); pointer-events: auto; }
+      .state:has(#status.fell) { border-left-color: var(--fall); }
+      .state:has(#status.done) { border-left-color: var(--done); }
+      #status { font-size: 15px; font-weight: 600; line-height: 1.35; }
+      #status.fell { color: var(--fall); }
+      #status.done { color: var(--done); }
+      .clock { margin-top: 6px; font-size: 38px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; }
+      .clock small { font-size: 14px; color: var(--muted); font-weight: 500; letter-spacing: 0; margin-left: 4px; }
+      .telemetry { display: grid; grid-template-columns: auto auto; gap: 3px 18px; margin: 0; font-size: 12.5px; background: rgba(247,248,249,.86); padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius); pointer-events: auto; }
+      .telemetry dt { color: var(--muted); }
+      .telemetry dd { margin: 0; text-align: right; font-weight: 500; }
+
+      .transport { left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); white-space: nowrap; }
+      .transport .sep { width: 1px; align-self: stretch; background: var(--rule); margin: 2px 4px; }
+      .transport label.speed { display: flex; align-items: center; gap: 10px; }
+      .transport input[type=range] { width: 104px; }
+      .transport .val { min-width: 2.6ch; text-align: right; font-weight: 500; }
+      .transport label.check { display: flex; align-items: center; gap: 7px; color: var(--ink-2); }
+
+      /* ---- controls */
+      button, select, input, textarea { font: inherit; color: inherit; }
+      button {
+        height: 32px; padding: 0 14px; cursor: pointer; background: var(--paper);
+        border: 1px solid #aeb5bd; border-radius: var(--radius); font-weight: 500;
+      }
+      button:hover:not(:disabled) { background: var(--sunk); }
+      button:active:not(:disabled) { background: #e1e4e8; }
+      button:disabled { color: #9aa2ab; border-color: var(--rule); cursor: not-allowed; }
+      button.primary { background: var(--ink); color: #fff; border-color: var(--ink); min-width: 104px; }
+      button.primary:hover:not(:disabled) { background: #272d35; }
+      :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+      select, input[type=text], input[type=number], textarea { width: 100%; background: var(--paper); border: 1px solid #aeb5bd; border-radius: var(--radius); padding: 0 10px; height: 32px; }
+      textarea { padding: 8px 10px; height: auto; resize: vertical; line-height: 1.4; }
+      select {
+        appearance: none; padding-right: 30px; cursor: pointer;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2312161c' stroke-width='1.4'/%3E%3C/svg%3E");
+        background-repeat: no-repeat; background-position: right 11px center;
+      }
+      select[size] { height: auto; padding: 0; background-image: none; cursor: default; }
+      select[size] option { padding: 7px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      select[size] option:last-child { border-bottom: 0; }
+      select[size] option:checked { background: var(--ink) linear-gradient(var(--ink), var(--ink)); color: #fff; }
+      ::placeholder { color: #8a939d; }
+
+      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      button { white-space: nowrap; }
+      .row + .row { margin-top: 8px; }
+      .row > select { flex: 1; min-width: 0; }
+      .stack { display: grid; gap: 8px; }
+
+      label.f { display: grid; grid-template-columns: 82px 1fr 50px; align-items: center; gap: 8px; min-height: 30px; }
+      label.f > span { text-align: right; font-weight: 500; }
+      input[type=range] { appearance: none; height: 20px; background: transparent; cursor: pointer; margin: 0; width: 100%; }
+      input[type=range]::-webkit-slider-runnable-track { height: 2px; background: #aeb5bd; }
+      input[type=range]::-moz-range-track { height: 2px; background: #aeb5bd; }
+      input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -6px; border-radius: 50%; background: var(--ink); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--ink); }
+      input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--ink); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--ink); }
+      input[type=checkbox] { accent-color: var(--ink); width: 15px; height: 15px; margin: 0; }
+      input[type=file] { font-size: 12px; width: 100%; min-width: 0; }
+      input[type=file]::file-selector-button { height: 28px; margin-right: 8px; padding: 0 10px; background: var(--paper); border: 1px solid #aeb5bd; border-radius: var(--radius); font: inherit; cursor: pointer; }
+
+      #aiStatus { font-size: 12.5px; margin-top: 8px; min-height: 1em; }
+      #changes { font-size: 12.5px; color: var(--adjust); margin-top: 8px; }
+      #changes:empty, #aiStatus:empty, #crashInfo:empty { display: none; }
+      #crashCount { color: var(--muted); font-size: 12.5px; margin-bottom: 8px; }
+      #crashInfo { font-size: 12.5px; color: var(--ink-2); white-space: pre-wrap; margin: 10px 0 12px; }
+      #json { height: 84px; font: 11.5px/1.4 ui-monospace, "SF Mono", Menlo, monospace; }
+      details summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+      details[open] summary { margin-bottom: 12px; }
       .hidden { display: none !important; }
+
+      /* ---- narrow screens: the stage on top, everything else below it, one column */
+      @media (max-width: 980px) {
+        body { overflow: auto; }
+        .app { height: auto; grid-template-columns: 1fr; grid-template-rows: var(--bar) 62vh auto auto; grid-template-areas: "bar" "stage" "setup" "log"; }
+        .setup, .log { border: 0; border-top: 1px solid var(--rule); }
+        .bar { padding: 0 14px; gap: 10px; }
+        #card { display: none; }
+        .version select { width: 190px; }
+        .readout { top: 12px; left: 14px; right: 14px; flex-direction: column; gap: 10px; }
+        .clock { font-size: 30px; }
+        .telemetry { display: none; }
+        .transport { bottom: 12px; display: grid; grid-template-columns: 1.5fr 1fr 1fr; white-space: normal; justify-items: stretch; }
+        .transport .sep { display: none; }
+        .transport label.speed { grid-column: 1 / -1; }
+        .transport label.speed input { flex: 1; width: auto; }
+        .transport label.check { grid-column: 1 / -1; }
+        .transport input[type=range] { width: 100%; }
+        .transport button.primary { min-width: 0; }
+        .side { padding: 0 16px 24px; }
+      }
+      @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
     </style>
   </head>
   <body>
-    <div id="panel">
-      <div class="row">
-        <button id="run" style="flex:1">Run policy</button>
-        <button id="shove">Shove</button>
-        <button id="reset">Reset</button>
-      </div>
-      <label style="font-size:13px"><input type="checkbox" id="stopOnFail" checked /> Stop at the first failure</label>
-      <div id="status">loading...</div>
-      <div id="readout"></div>
+    <div class="app">
+      <header class="bar">
+        <span class="brand">riglab</span>
+        <span class="spacer"></span>
+        <div class="version">
+          <div id="card"></div>
+          <select id="policy" aria-label="Policy version"></select>
+        </div>
+      </header>
 
-      <h3>Speed</h3>
-      <label class="f">speed <input id="speed" type="range" /><span id="speed_v"></span></label>
+      <aside class="side setup" aria-label="Challenge">
+        <section>
+          <h2>Describe the ground</h2>
+          <div class="stack">
+            <textarea id="aiText" maxlength="500" rows="3" placeholder="A staircase with 12 steps, each 17 cm high"></textarea>
+            <input type="file" id="aiPhoto" accept="image/*" aria-label="Photo of the ground" />
+            <button id="aiAsk" class="primary">Build challenge</button>
+          </div>
+          <div class="hint">Photos are shrunk on your device before they are sent. Avoid people and private places.</div>
+          <div id="aiStatus"></div>
+        </section>
 
-      <h3>Policy version</h3>
-      <div class="row"><select id="policy"></select></div>
-      <div id="card"></div>
+        <section>
+          <h2>Challenge</h2>
+          <div class="row"><select id="preset" aria-label="Ready-made challenge"></select><button id="loadPreset">Load</button></div>
+          <div class="row"><select id="ground" aria-label="Ground"></select><select id="direction" aria-label="Direction"></select></div>
+          <div id="fields" style="margin-top:6px"></div>
+          <div class="row" id="seedRow">
+            <label class="f" style="flex:1; grid-template-columns: 82px 1fr 0">seed <input id="seed" type="number" min="0" step="1" /><span></span></label>
+            <button id="newSeed">New</button>
+          </div>
+          <input id="note" type="text" placeholder="Note" aria-label="Note" style="margin-top:8px" />
+          <div id="changes"></div>
+        </section>
 
-      <h3>Describe it (AI)</h3>
-      <textarea id="aiText" maxlength="500" rows="2" style="width:100%;box-sizing:border-box" placeholder="e.g. a house staircase, 12 steps up, 17 cm high"></textarea>
-      <div class="row">
-        <input type="file" id="aiPhoto" accept="image/*" style="flex:1;min-width:0" />
-        <button id="aiAsk">Make challenge</button>
-      </div>
-      <div style="font-size:11px;color:#667">Photos are shrunk on your device before they are sent. Avoid people and private places.</div>
-      <div id="aiStatus" style="font-size:12px"></div>
+        <section>
+          <details>
+            <summary>Challenge JSON</summary>
+            <textarea id="json" spellcheck="false" aria-label="Challenge as JSON"></textarea>
+            <div class="row"><button id="loadJson">Load JSON</button><button id="copyJson">Copy</button></div>
+          </details>
+        </section>
+      </aside>
 
-      <h3>Challenge</h3>
-      <div class="row"><select id="preset"></select><button id="loadPreset">Load</button></div>
-      <div class="row"><select id="ground"></select><select id="direction"></select></div>
-      <div id="fields"></div>
-      <div class="row" id="seedRow">
-        <label class="f" style="flex:1">seed <input id="seed" type="number" min="0" step="1" style="width:100%" /><span></span></label>
-        <button id="newSeed">New</button>
-      </div>
-      <input id="note" type="text" placeholder="note (free text)" />
-      <div id="changes"></div>
+      <main class="stage" id="stage">
+        <div class="overlay readout">
+          <div class="state">
+            <div id="status">loading...</div>
+            <div class="clock"><span id="t_time">0.00</span><small>s</small></div>
+          </div>
+          <dl class="telemetry">
+            <dt>Height</dt><dd><span id="t_height">0.000</span> m</dd>
+            <dt>Upright</dt><dd id="t_upright">1.00</dd>
+            <dt>Distance</dt><dd><span id="t_x">0.00</span> m</dd>
+            <dt>Shoves</dt><dd id="t_shoves">0</dd>
+          </dl>
+        </div>
+        <div class="overlay transport">
+          <button id="run" class="primary">Run policy</button>
+          <button id="reset">Reset</button>
+          <button id="shove">Shove</button>
+          <span class="sep"></span>
+          <label class="speed">Speed <input id="speed" type="range" /><span class="val" id="speed_v"></span></label>
+          <span class="sep"></span>
+          <label class="check"><input type="checkbox" id="stopOnFail" checked /> Stop at first fall</label>
+        </div>
+      </main>
 
-      <h3>Crash log</h3>
-      <div id="crashCount" style="font-size:12px;color:#556"></div>
-      <select id="crashList" size="5" style="width:100%"></select>
-      <div id="crashInfo" style="font-size:12px;color:#445;white-space:pre-wrap"></div>
-      <div class="row">
-        <button id="watchCrash">Watch</button>
-        <button id="rerunCrash">Re-run</button>
-        <button id="deleteCrash">Delete</button>
-        <label style="font-size:12px"><input type="checkbox" id="slowmo" /> slow</label>
-      </div>
-      <div class="row">
-        <button id="exportCrashes">Export JSON</button>
-        <button id="importCrashes">Import</button>
-        <button id="clearCrashes">Clear all</button>
-        <input type="file" id="importFile" accept=".json,application/json" class="hidden" />
-      </div>
-
-      <h3>Challenge as JSON</h3>
-      <textarea id="json" spellcheck="false"></textarea>
-      <div class="row"><button id="loadJson">Load JSON</button><button id="copyJson">Copy</button></div>
+      <aside class="side log" aria-label="Crash log">
+        <section>
+          <h2>Crash log</h2>
+          <div id="crashCount"></div>
+          <select id="crashList" size="4" aria-label="Saved crashes"></select>
+          <div id="crashInfo"></div>
+          <div class="row" style="margin-top:12px">
+            <button id="watchCrash">Watch</button>
+            <button id="rerunCrash">Re-run</button>
+            <button id="deleteCrash">Delete</button>
+          </div>
+          <label class="hint" style="display:flex;align-items:center;gap:7px;margin-top:10px"><input type="checkbox" id="slowmo" /> Watch in slow motion</label>
+        </section>
+        <section>
+          <h2>Share falls</h2>
+          <div class="row">
+            <button id="exportCrashes">Export</button>
+            <button id="importCrashes">Import</button>
+            <button id="clearCrashes">Clear all</button>
+            <input type="file" id="importFile" accept=".json,application/json" class="hidden" />
+          </div>
+          <div class="hint">Falls are saved on this device. Export them to keep a copy or use them for training.</div>
+        </section>
+      </aside>
     </div>
     <script type="module" src="/src/challenge_run.ts"></script>
   </body>

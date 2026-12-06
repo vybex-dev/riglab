@@ -23,6 +23,9 @@ export const mjToThree = new THREE.Matrix4().set(
   0, 0, 0, 1,
 );
 
+/** Colours of the floor and its grid. A page may change them before it builds a body. */
+export const stageTheme = { floor: 0x2b3f55, gridMajor: 0x5b7a99, gridMinor: 0x3d5670 };
+
 export class PhysicsBody {
   readonly mujoco: MainModule;
   readonly model: MjModel;
@@ -141,8 +144,8 @@ export class PhysicsBody {
 
       if (type === PLANE) {
         // The floor: a big flat square with a grid. (MuJoCo's plane is infinite; we draw 60 m.)
-        const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x2b3f55 }));
-        const grid = new THREE.GridHelper(60, 120, 0x5b7a99, 0x3d5670);
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: stageTheme.floor }));
+        const grid = new THREE.GridHelper(60, 120, stageTheme.gridMajor, stageTheme.gridMinor);
         grid.rotateX(Math.PI / 2); // GridHelper lies flat in three.js axes; ours must lie flat in MuJoCo axes
         const floorZ = model.geom_pos[3 * g + 2]; // challenges with bumps lower the floor
         floor.position.z = floorZ;
