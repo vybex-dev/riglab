@@ -1,31 +1,144 @@
 <!doctype html>
-<html>
-  <head>
-    <meta charset="UTF-8" />
-    <title>riglab</title>
-    <style>
-      body {
-        margin: 0;
-        overflow: hidden;
-        font-family: sans-serif;
-      }
-      #panel {
-        position: fixed;
-        top: 10px;
-        left: 10px;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        max-width: 300px;
-      }
-      button {
-        padding: 4px 8px;
-        cursor: pointer;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="panel"></div>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>riglab: describe the ground, see if the robot can walk it</title>
+<meta name="description" content="A 1.2 m simulated humanoid trained with reinforcement learning on stairs, slopes and rough ground. Physics and policy run in your browser." />
+<meta name="theme-color" content="#eef0f1" />
+<link rel="icon" href="favicon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet" />
+<style>
+:root{--bg:#eef0f1;--paper:#f8f9f9;--ink:#0d1013;--gr:#566069;--rule:#c9cfd3;--blue:#2f6fe4;--sig:#f2600c}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 "Archivo",system-ui,sans-serif;font-stretch:100%;-webkit-font-smoothing:antialiased}
+a{color:inherit}.w{max-width:1160px;margin:0 auto;padding:0 28px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav .w{display:flex;align-items:center;height:58px;gap:32px}
+.brand{font-weight:700;font-stretch:125%;font-size:19px;letter-spacing:-.01em;text-decoration:none}
+nav .l{display:flex;gap:26px;margin-left:auto;font-size:15px;color:var(--gr)}nav .l a{text-decoration:none}nav .l a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;height:46px;padding:0 24px;border-radius:6px;font-weight:600;font-size:16px;text-decoration:none;border:1px solid var(--ink);transition:background .15s,color .15s}
+.btn.p{background:var(--ink);color:#fff}.btn.p:hover{background:#2a3138}.btn.o:hover{background:var(--ink);color:#fff}
+nav .btn{height:36px;padding:0 16px;font-size:14px}
+.hero{padding:72px 0 44px}
+h1{font-size:clamp(40px,6.4vw,84px);line-height:1;letter-spacing:-.035em;font-weight:650;font-stretch:112%;margin:0 0 24px;max-width:15ch}
+.sub{font-size:clamp(17px,1.7vw,20px);color:var(--gr);max-width:52ch;margin:0 0 32px}.cta{display:flex;gap:12px;flex-wrap:wrap}
+.stagebox{position:relative;border-block:1px solid var(--rule);background:#e2e6e8}
+#stage{display:block;width:100%;height:clamp(280px,34vw,400px)}
+.sl,.sr{position:absolute;top:14px;font-size:13px;color:var(--gr);max-width:34ch;line-height:1.4}.sl{left:max(28px,calc((100vw - 1104px)/2))}.sr{right:max(28px,calc((100vw - 1104px)/2));text-align:right}
+.sl b{color:var(--ink);font-weight:600}
+section{padding:88px 0 0}h2{font-size:clamp(28px,3.4vw,42px);line-height:1.08;letter-spacing:-.025em;font-weight:650;font-stretch:108%;margin:0 0 36px;max-width:22ch}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:40px}.three>div{border-top:2px solid var(--ink);padding-top:16px}
+h3{margin:0 0 8px;font-size:19px;font-weight:650;font-stretch:108%}.three p{margin:0;color:var(--gr);max-width:34ch}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;font-size:14px;color:var(--gr);padding:0 16px 12px 0;border-bottom:1px solid var(--ink)}
+td{padding:18px 16px 18px 0;border-bottom:1px solid var(--rule);vertical-align:middle}td.n{font-weight:650;font-stretch:108%;white-space:nowrap}td.r{color:var(--gr);font-size:15px}
+.bar{display:flex;align-items:center;gap:12px;min-width:200px}.bar i{display:block;height:8px;background:var(--ink);width:var(--v)}.bar.w2 i{background:var(--blue)}.bar span{font-variant-numeric:tabular-nums;font-weight:600}
+.cap{margin:20px 0 0;color:var(--gr);max-width:62ch}
+dl{display:grid;grid-template-columns:repeat(2,1fr);gap:0 56px;margin:0}dl div{display:flex;justify-content:space-between;gap:20px;padding:14px 0;border-bottom:1px solid var(--rule)}
+dt{color:var(--gr)}dd{margin:0;font-weight:600;text-align:right}
+.end{padding:88px 0 96px}.end p{color:var(--gr);max-width:60ch;margin:0 0 28px}
+footer{border-top:1px solid var(--rule);padding:22px 0;font-size:14px;color:var(--gr)}footer .w{display:flex;flex-wrap:wrap;gap:10px 26px}footer a{text-decoration:none}footer a:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+@media(max-width:860px){nav .l{display:none}nav .btn{margin-left:auto}.hero{padding-top:44px}.three,dl{grid-template-columns:1fr}.three{gap:28px}th:nth-child(4),td.r{display:none}.sr{display:none}section{padding-top:64px}}
+</style>
+</head>
+<body>
+<nav><div class="w"><a class="brand" href="./">riglab</a>
+<div class="l"><a href="#method">Method</a><a href="#results">Results</a><a href="#specs">Specs</a><a href="https://github.com/vybex-dev/riglab">Source</a></div>
+<a class="btn p" href="challenge.html">Open the simulator</a></div></nav>
+
+<header class="hero"><div class="w">
+<h1>Describe the ground. See if the robot can walk it.</h1>
+<p class="sub">riglab is a 1.2 m simulated humanoid, trained with reinforcement learning on stairs, slopes and rough ground. Type a sentence or upload a photo and it builds the terrain, all in your browser.</p>
+<div class="cta"><a class="btn p" href="challenge.html">Open the simulator</a><a class="btn o" href="https://github.com/vybex-dev/riglab">Read the source</a></div>
+</div></header>
+
+<div class="stagebox">
+<canvas id="stage" aria-label="The robot walking over stairs, slopes and rough ground, with the ground scan its policy reads shown as blue lines" role="img"></canvas>
+<div class="sl" id="lab"><b>Ground:</b> flat</div>
+<div class="sr">Blue lines are the ground scan the policy reads: 105 height samples around the torso.</div>
+</div>
+
+<section id="method"><div class="w">
+<h2>From a sentence to a fall or a finish</h2>
+<div class="three">
+<div><h3>Describe it</h3><p>Write “six steep stairs going up” or upload a photo. Photos are shrunk on your device and stripped of metadata before they leave it.</p></div>
+<div><h3>Scale it</h3><p>An AI fills a fixed form. Plain code shrinks a house step to robot size, clamps it to what the robot trained on, and lists every change.</p></div>
+<div><h3>Run it</h3><p>MuJoCo physics and the policy run locally. Each fall is saved with its challenge, so you can replay it or export it.</p></div>
+</div></div></section>
+
+<section id="results"><div class="w">
+<h2>Scored on fixed tests with a fixed seed</h2>
+<table>
+<tr><th>Test</th><th>Passed</th><th>Rate</th><th>Pass rule</th></tr>
+<tr><td class="n">Flat walking</td><td>498 / 500</td><td><div class="bar" style="--v:99.6%"><i></i><span>99.6%</span></div></td><td class="r">No fall</td></tr>
+<tr><td class="n">Slopes to 15°</td><td>490 / 500</td><td><div class="bar" style="--v:98%"><i></i><span>98.0%</span></div></td><td class="r">No fall, moves 2.5 m, reaches half the asked speed</td></tr>
+<tr><td class="n">Stairs, 3–8 cm</td><td>482 / 500</td><td><div class="bar" style="--v:96.4%"><i></i><span>96.4%</span></div></td><td class="r">No fall, moves 2.5 m, reaches half the asked speed</td></tr>
+<tr><td class="n">Mountain, 1.2 m</td><td>399 / 500</td><td><div class="bar w2" style="--v:79.8%"><i></i><span>79.8%</span></div></td><td class="r">No fall, reaches the summit in 20 s</td></tr>
+</table>
+<p class="cap">The mountain is the weak spot. A longer training run did not improve it (best 385 of 500), and the result is published as is.</p>
+</div></section>
+
+<section id="specs"><div class="w">
+<h2>The robot, in numbers</h2>
+<dl>
+<div><dt>Height</dt><dd>1.2 m</dd></div><div><dt>Engine</dt><dd>MuJoCo 3.11.0, WebAssembly</dd></div>
+<div><dt>Actuated joints</dt><dd>12</dd></div><div><dt>Training</dt><dd>mjlab 1.6.1, PPO</dd></div>
+<div><dt>Policy inputs</dt><dd>153</dd></div><div><dt>Policy format</dt><dd>ONNX, about 1 MB</dd></div>
+<div><dt>Policy rate</dt><dd>50 Hz</dd></div><div><dt>Physics rate</dt><dd>200 Hz</dd></div>
+</dl></div></section>
+
+<section class="end"><div class="w">
+<h2>Try to make it fall</h2>
+<p>Pick a preset or describe your own ground. Forward walking up to 1.0 m/s is what it trained for, and anything outside that range is clamped. This is a simulation only; nothing has run on hardware.</p>
+<div class="cta"><a class="btn p" href="challenge.html">Open the simulator</a><a class="btn o" href="https://github.com/vybex-dev/riglab">Read the source</a></div>
+</div></section>
+
+<footer><div class="w"><span>riglab, 2026, Harsh</span><a href="challenge.html">Simulator</a><a href="https://github.com/vybex-dev/riglab">Source</a><a href="https://github.com/vybex-dev/riglab/blob/main/LICENSE">Apache 2.0</a></div></footer>
+
+<script>
+(()=>{
+const cv=document.getElementById("stage"),c=cv.getContext("2d"),lab=document.getElementById("lab");
+const P=2400,Hu=300,BASE=232,S=40,L=52,A=27,V=48,still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const Hh=new Float32Array(P+1),Tn=[];let px=0,h=0;
+function seg(n,w,f,keep){const h0=h;for(let i=0;i<w;i++,px++){Hh[px]=h0+f(i);Tn[px]=n}if(!keep)h=h0+f(w-1)}
+seg("flat",300,()=>0);seg("stairs, going up",288,i=>9*(Math.floor(i/48)+1));seg("flat",120,()=>0);
+seg("stairs, going down",288,i=>-9*(Math.floor(i/48)+1));seg("flat",160,()=>0);
+seg("slope, going up",260,i=>(i+1)*.15);seg("flat",80,()=>0);seg("slope, going down",260,i=>-(i+1)*.15);
+seg("flat",100,()=>0);seg("rough ground",220,i=>4*Math.sin(i*.19)*Math.sin(i*.053)+2*Math.sin(i*.41),true);
+while(px<=P){Hh[px]=0;Tn[px++]="flat"}
+const g=x=>{x=((x%P)+P)%P;const i=Math.floor(x),f=x-i;return Hh[i]+(Hh[i+1]-Hh[i])*f};
+let X=240,HY=L,last=0,W=0,u=1,dpr=1,run=true;
+function size(){dpr=devicePixelRatio||1;const r=cv.getBoundingClientRect();W=r.width;u=r.height/Hu;cv.width=r.width*dpr;cv.height=r.height*dpr}
+function foot(o){const q=X/S+o,i=Math.floor(q),f=q-i,p=(i-o)*S+S/4;
+ if(f<.5)return{x:p,y:g(p),pl:1};
+ const s=(f-.5)*2,e=s*s*(3-2*s),a=g(p),b=g(p+S);
+ return{x:p+S*e,y:a+(b-a)*e+Math.sin(Math.PI*s)*(8+Math.abs(b-a)*1.3),pl:0}}
+function leg(hx,hy,f,col){const fx=f.x,fy=BASE-f.y,dx=fx-hx,dy=fy-hy;let d=Math.hypot(dx,dy);d=Math.min(d,2*A-.2);
+ const a=d/2,k=Math.sqrt(Math.max(0,A*A-a*a)),ux=dx/(Math.hypot(dx,dy)||1),uy=dy/(Math.hypot(dx,dy)||1);let nx=-uy,ny=ux;if(nx<0){nx=-nx;ny=-ny}
+ const kx=hx+ux*a+nx*k,ky=hy+uy*a+ny*k;
+ c.strokeStyle=col;c.lineWidth=8;c.lineCap="round";c.lineJoin="round";c.beginPath();c.moveTo(hx,hy);c.lineTo(kx,ky);c.lineTo(fx,fy-4);c.stroke();
+ c.fillStyle="#f2600c";c.fillRect(fx-13,fy-8,35,8)}
+function draw(){
+ c.setTransform(dpr*u,0,0,dpr*u,0,0);const Wu=W/u,cam=X-Wu*.3;c.clearRect(0,0,Wu,Hu);
+ c.beginPath();c.moveTo(0,Hu);for(let sx=0;sx<=Wu+4;sx+=3)c.lineTo(sx,BASE-g(cam+sx));c.lineTo(Wu+4,Hu);c.closePath();c.fillStyle="#0d1013";c.fill();
+ const fa=foot(0),fb=foot(.5),t=Math.max(fa.y,fb.y)*.5+(fa.y+fb.y)/4+L*.97;HY+=(t-HY)*Math.min(1,.16);
+ c.setTransform(dpr*u,0,0,dpr*u,-cam*dpr*u,0);
+ const hx=X,hy=BASE-HY,bob=Math.abs(Math.sin(Math.PI*X/S))*1.5;
+ c.strokeStyle="rgba(47,111,228,.55)";c.fillStyle="#2f6fe4";c.lineWidth=1;
+ for(let sx=-36;sx<=130;sx+=11){const wx=X+sx,gy=BASE-g(wx);c.beginPath();c.moveTo(wx,hy-6);c.lineTo(wx,gy);c.stroke();c.beginPath();c.arc(wx,gy,2,0,7);c.fill()}
+ leg(hx,hy-bob,fb,"#8a939b");
+ c.fillStyle="#2f6fe4";c.fillRect(hx-24,hy-bob-52,48,50);
+ c.fillStyle="#eef0f1";c.strokeStyle="#0d1013";c.lineWidth=2;c.beginPath();c.rect(hx-34,hy-bob-98,72,44);c.fill();c.stroke();
+ c.fillStyle="#0d1013";c.fillRect(hx+14,hy-bob-82,12,10);
+ leg(hx,hy-bob,fa,"#3a424c");
+ [fa,fb].forEach(f=>{if(f.pl){c.strokeStyle="#f2600c";c.lineWidth=1.5;c.beginPath();c.arc(f.x+4,BASE-f.y,7,0,7);c.stroke()}});
+ lab.innerHTML="<b>Ground:</b> "+Tn[Math.floor(((X%P)+P)%P)]}
+function tick(ts){if(!run){last=0;return}const dt=last?Math.min(.05,(ts-last)/1000):0;last=ts;X+=V*dt;draw();requestAnimationFrame(tick)}
+size();addEventListener("resize",()=>{size();draw()});
+if(still){X=318;draw()}else{new IntersectionObserver(e=>{const on=e[0].isIntersecting;if(on&&!run){run=true;last=0;requestAnimationFrame(tick)}else if(!on)run=false}).observe(cv);requestAnimationFrame(tick)}
+})();
+</script>
+</body>
 </html>

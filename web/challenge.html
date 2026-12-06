@@ -6,7 +6,7 @@
     <title>riglab</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet" />
     <style>
       /* Colour carries meaning only: ink for actions, red for a fall, green for a finish, amber for "the app changed your numbers". */
       :root {
@@ -158,13 +158,53 @@
         .side { padding: 0 16px 24px; }
       }
       @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+      /* ===== instrument style: flat, hairline, one typeface; ids and classes unchanged ===== */
+      :root { --paper:#f8f9f9; --sunk:#eef0f1; --rule:#c9cfd3; --muted:#566069; --ink:#0d1013; --blue:#2f6fe4; --radius:6px; }
+      body { font-family:"Archivo",system-ui,sans-serif; font-size:14px; background:var(--sunk); }
+      a.brand { color:var(--ink); text-decoration:none; font-stretch:125%; letter-spacing:-.01em; }
+      a.brand .brand { font-stretch:inherit; }
+      .bar { background:var(--sunk); }
+      .bar .tool { color:var(--muted); font-size:13px; padding-left:20px; border-left:1px solid var(--rule); }
+      .bar .home { font-size:13px; color:var(--muted); text-decoration:none; }
+      .bar .home:hover { color:var(--ink); }
+      .side { background:var(--paper); }
+      .side h2 { font-size:14px; font-weight:650; font-stretch:108%; }
+      button { height:34px; border-radius:var(--radius); border:1px solid var(--ink); background:transparent; font-weight:600; }
+      button:hover:not(:disabled) { background:var(--ink); color:#fff; }
+      button:disabled { border-color:var(--rule); color:#9aa2ab; }
+      button.primary { background:var(--ink); color:#fff; }
+      button.primary:hover:not(:disabled) { background:#2a3138; }
+      select, input[type=text], input[type=number], textarea { height:34px; border-radius:var(--radius); border-color:var(--rule); background-color:#fff; }
+      textarea { height:auto; }
+      select:focus, input:focus, textarea:focus { outline:2px solid var(--blue); outline-offset:0; border-color:var(--blue); }
+      :focus-visible { outline-color:var(--blue); }
+      input[type=range]::-webkit-slider-runnable-track { height:2px; background:var(--ink); }
+      input[type=range]::-moz-range-track { height:2px; background:var(--ink); }
+      input[type=range]::-webkit-slider-thumb { background:var(--blue); border:2px solid var(--paper); box-shadow:0 0 0 1px var(--blue); }
+      input[type=range]::-moz-range-thumb { background:var(--blue); border:2px solid var(--paper); box-shadow:0 0 0 1px var(--blue); }
+      input[type=checkbox] { accent-color:var(--ink); }
+      label.f > span { font-weight:500; color:var(--muted); }
+      .stage { background:#e2e6e8; }
+      .state { background:var(--paper); border:1px solid var(--rule); border-left-width:4px; border-radius:0; padding:12px 16px; }
+      .clock { font-size:42px; font-weight:600; font-stretch:112%; }
+      .telemetry { background:var(--paper); border-radius:0; padding:12px 16px; min-width:150px; }
+      .telemetry dt { color:var(--muted); }
+      .telemetry dd { font-weight:600; }
+      .transport { background:var(--paper); border-radius:var(--radius); border-color:var(--rule); padding:8px; }
+      #changes { border:1px solid var(--rule); border-left:3px solid var(--adjust); background:var(--paper); padding:10px 12px; border-radius:0; }
+      #crashList { border-radius:var(--radius); }
+      details { border-top:1px solid var(--rule); padding-top:14px; }
+      @media (max-width: 980px) { .bar .home { display:none; } }
     </style>
   </head>
   <body>
     <div class="app">
       <header class="bar">
-        <span class="brand">riglab</span>
+        <a class="brand" href="./" aria-label="riglab home"><span class="brand">riglab</span></a>
+        <span class="tool">Simulator</span>
         <span class="spacer"></span>
+        <a class="home" href="./">Overview</a>
         <div class="version">
           <div id="card"></div>
           <select id="policy" aria-label="Policy version"></select>
