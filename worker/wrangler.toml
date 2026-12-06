@@ -1,0 +1,21 @@
+# Phase 5, step 1: the relay that keeps the Gemini key off the website.
+name = "riglab-gemini"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Websites allowed to call this worker, comma separated, exactly as the browser shows them
+# (scheme + host, no path, no trailing slash). Replace the first one with your real site.
+ALLOWED_ORIGINS = "https://vybex-dev.github.io,http://localhost:5173"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+# At most 8 calls per minute per visitor, per Cloudflare location (approximate, see README).
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "5101"
+
+  [ratelimits.simple]
+  limit = 8
+  period = 60
+
+# The key itself is NOT here. Add it with:  npx wrangler secret put GEMINI_API_KEY
