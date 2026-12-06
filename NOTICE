@@ -1,0 +1,16 @@
+riglab
+Copyright 2026 Harsh
+
+This product includes software developed by Harsh (https://github.com/vybex-dev/riglab).
+
+Third-party material
+--------------------
+The robot's visual model, web/public/models/RobotExpressive.glb, is the
+"RobotExpressive" model from the three.js examples, created by Tomás Laulhé
+and modified by Don McCurdy. It is distributed under its original terms
+(CC0 1.0 Universal). The physics body in body/riglab.xml is generated from
+measurements of that model.
+
+riglab depends on MuJoCo, mjlab, ONNX Runtime, three.js and other open-source
+projects. Each is distributed under its own license; see the respective
+projects for details.

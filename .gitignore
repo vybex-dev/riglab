@@ -8,3 +8,7 @@ __pycache__/
 .DS_Store
 MUJOCO_LOG.TXT
 tests/results/
+worker/.wrangler/
+worker/myphoto.png
+worker/photo.json
+worker/small.*
