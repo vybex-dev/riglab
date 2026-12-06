@@ -1,149 +1,823 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>riglab: describe the ground, see if the robot can walk it</title>
-<meta name="description" content="A 1.2 m simulated humanoid trained with reinforcement learning on stairs, slopes and rough ground. Physics and policy run in your browser." />
-<meta name="theme-color" content="#eef0f1" />
-<link rel="icon" href="favicon.svg" />
-<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet" />
-<style>
-:root{--bg:#eef0f1;--paper:#f8f9f9;--ink:#0d1013;--gr:#566069;--rule:#c9cfd3;--blue:#2f6fe4;--sig:#f2600c}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 "Archivo",system-ui,sans-serif;font-stretch:100%;-webkit-font-smoothing:antialiased}
-a{color:inherit}.w{max-width:1160px;margin:0 auto;padding:0 28px}
-nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
-nav .w{display:flex;align-items:center;height:58px;gap:32px}
-.brand{font-weight:700;font-stretch:125%;font-size:19px;letter-spacing:-.01em;text-decoration:none}
-nav .l{display:flex;gap:26px;margin-left:auto;font-size:15px;color:var(--gr)}nav .l a{text-decoration:none}nav .l a:hover{color:var(--ink)}
-.btn{display:inline-flex;align-items:center;height:46px;padding:0 24px;border-radius:6px;font-weight:600;font-size:16px;text-decoration:none;border:1px solid var(--ink);transition:background .15s,color .15s}
-.btn.p{background:var(--ink);color:#fff}.btn.p:hover{background:#2a3138}.btn.o:hover{background:var(--ink);color:#fff}
-nav .btn{height:36px;padding:0 16px;font-size:14px}
-.hero{padding:72px 0 44px}
-h1{font-size:clamp(40px,6.4vw,84px);line-height:1;letter-spacing:-.035em;font-weight:650;font-stretch:112%;margin:0 0 24px;max-width:15ch}
-.sub{font-size:clamp(17px,1.7vw,20px);color:var(--gr);max-width:52ch;margin:0 0 32px}.cta{display:flex;gap:12px;flex-wrap:wrap}
-.stagebox{position:relative;border-block:1px solid var(--rule);background:#e2e6e8}
-#stage{display:block;width:100%;height:clamp(280px,34vw,400px)}
-.sl,.sr{position:absolute;top:14px;font-size:13px;color:var(--gr);max-width:34ch;line-height:1.4}.sl{left:max(28px,calc((100vw - 1104px)/2))}.sr{right:max(28px,calc((100vw - 1104px)/2));text-align:right}
-.sl b{color:var(--ink);font-weight:600}
-section{padding:88px 0 0}h2{font-size:clamp(28px,3.4vw,42px);line-height:1.08;letter-spacing:-.025em;font-weight:650;font-stretch:108%;margin:0 0 36px;max-width:22ch}
-.three{display:grid;grid-template-columns:repeat(3,1fr);gap:40px}.three>div{border-top:2px solid var(--ink);padding-top:16px}
-h3{margin:0 0 8px;font-size:19px;font-weight:650;font-stretch:108%}.three p{margin:0;color:var(--gr);max-width:34ch}
-table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;font-size:14px;color:var(--gr);padding:0 16px 12px 0;border-bottom:1px solid var(--ink)}
-td{padding:18px 16px 18px 0;border-bottom:1px solid var(--rule);vertical-align:middle}td.n{font-weight:650;font-stretch:108%;white-space:nowrap}td.r{color:var(--gr);font-size:15px}
-.bar{display:flex;align-items:center;gap:12px;min-width:200px}.bar i{display:block;height:8px;background:var(--ink);width:var(--v)}.bar.w2 i{background:var(--blue)}.bar span{font-variant-numeric:tabular-nums;font-weight:600}
-.cap{margin:20px 0 0;color:var(--gr);max-width:62ch}
-dl{display:grid;grid-template-columns:repeat(2,1fr);gap:0 56px;margin:0}dl div{display:flex;justify-content:space-between;gap:20px;padding:14px 0;border-bottom:1px solid var(--rule)}
-dt{color:var(--gr)}dd{margin:0;font-weight:600;text-align:right}
-.end{padding:88px 0 96px}.end p{color:var(--gr);max-width:60ch;margin:0 0 28px}
-footer{border-top:1px solid var(--rule);padding:22px 0;font-size:14px;color:var(--gr)}footer .w{display:flex;flex-wrap:wrap;gap:10px 26px}footer a{text-decoration:none}footer a:hover{color:var(--ink)}
-:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
-@media(max-width:860px){nav .l{display:none}nav .btn{margin-left:auto}.hero{padding-top:44px}.three,dl{grid-template-columns:1fr}.three{gap:28px}th:nth-child(4),td.r{display:none}.sr{display:none}section{padding-top:64px}}
-.powered-by-vybex{text-decoration:none;color:var(--gr);white-space:nowrap;font-size:13px}.powered-by-vybex:hover{color:var(--ink)}
-.pbv-wordmark{font-weight:700;letter-spacing:.01em;color:#6d4aff}
-@keyframes vybex-holo-shift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
-@supports (color:oklch(.5 .1 100)){.pbv-wordmark{background-image:linear-gradient(135deg,oklch(.65 .22 295) 0%,oklch(.72 .22 340) 30%,oklch(.85 .16 200) 60%,oklch(.88 .18 130) 100%);background-size:200% 200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:vybex-holo-shift 8s ease-in-out infinite}}
-footer .powered-by-vybex{margin-left:auto}
-</style>
-</head>
-<body>
-<nav><div class="w"><a class="brand" href="./" aria-label="riglab home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -816 3081 1083" role="img" aria-label="riglab" class="logo" style="height:20px;width:auto;display:block"><path fill="currentColor" d="M67.3 0V-527H190.6L201.6 -438.1H209.4Q221.6 -466.6 242.1 -489.6Q262.6 -512.5 291.9 -525.9Q321.1 -539.2 357.6 -539.2Q375.9 -539.2 392.6 -536.4Q409.3 -533.7 421.9 -528.8V-399.3H354.9Q318.8 -399.3 293.1 -387.8Q267.4 -376.4 251 -355.9Q234.6 -335.4 226.8 -309Q219 -282.7 219 -252.4V0Z M487.3 0V-527H639V0Z M861.7 197.1Q820.5 197.1 784.8 183.7Q749.1 170.4 727.4 142.3Q705.8 114.2 705.8 70.8Q705.8 30.5 732.9 1.1Q759.9 -28.3 800.5 -42.4Q771.2 -57.6 756.6 -82.2Q742 -106.9 742 -136.5Q742 -177.2 770.5 -205.9Q799 -234.6 844.8 -241.7Q805.5 -263.7 782.3 -296.9Q759.1 -330 759.1 -369.5Q759.1 -430 793 -467.4Q826.8 -504.8 890.6 -521.9Q954.4 -539 1044 -539Q1077.9 -539 1108.1 -535.7Q1138.3 -532.5 1164.5 -526.4Q1210.2 -548.1 1231.7 -574.2Q1253.1 -600.3 1256.2 -619.4H1397Q1396.5 -582.1 1380.8 -554.9Q1365.1 -527.7 1336.8 -510Q1308.5 -492.3 1268.3 -483.3Q1297.5 -462.5 1313.2 -433.6Q1328.9 -404.7 1328.9 -368.8Q1328.9 -311.6 1298.7 -273.9Q1268.6 -236.2 1211.8 -217.7Q1155.1 -199.2 1074.3 -199.2H953.7Q925.4 -199.2 910.7 -189.6Q896 -180 896 -162.9Q896 -146.5 910.1 -135.9Q924.1 -125.3 955.7 -125.3H1236.2Q1311.9 -125.3 1352.5 -81.7Q1393.1 -38.2 1393.1 28.8Q1393.1 79 1366.6 116.8Q1340.1 154.7 1295.6 175.9Q1251.2 197.1 1196.3 197.1Z M914.5 99H1181.4Q1197.8 99 1211.2 92.6Q1224.6 86.2 1232.5 73.8Q1240.4 61.3 1240.4 45.2Q1240.4 19.9 1223.5 6.3Q1206.7 -7.3 1183.1 -7.3H917.3Q892 -7.3 875.1 6.2Q858.2 19.7 858.2 44.4Q858.2 69.1 874.2 84.1Q890.1 99 914.5 99Z M1044.3 -294.8Q1106.8 -294.8 1142 -312Q1177.2 -329.1 1177.2 -368.9Q1177.2 -408.8 1142 -426.1Q1106.8 -443.4 1044.3 -443.4Q982.1 -443.4 946.8 -426.1Q911.4 -408.8 911.4 -368.9Q911.4 -341.6 927.3 -325.2Q943.1 -308.7 972.9 -301.8Q1002.7 -294.8 1044.3 -294.8Z M1451.3 0V-724H1603V0Z M1907.4 12Q1865.6 12 1827.6 5Q1789.5 -2 1759.9 -18.9Q1730.3 -35.9 1713.4 -65.7Q1696.5 -95.6 1696.5 -141.5Q1696.5 -202.9 1728.2 -238.9Q1759.9 -274.9 1818 -292.4Q1876.2 -309.8 1955.1 -315.2Q2034.1 -320.6 2127.9 -320.6V-345.7Q2127.9 -375.4 2114.2 -394.1Q2100.6 -412.7 2072.1 -421.4Q2043.5 -430.1 1997.1 -430.1Q1959.3 -430.1 1930.4 -423.9Q1901.4 -417.8 1885.3 -406.1Q1869.2 -394.4 1869.2 -377.1V-366.4H1717.9Q1716.9 -370.6 1716.7 -374.5Q1716.4 -378.4 1716.4 -383.7Q1716.4 -430.4 1749.5 -465.3Q1782.7 -500.3 1846.9 -519.6Q1911.2 -539 2004.6 -539Q2093.7 -539 2154.9 -521.3Q2216.2 -503.6 2247.9 -465.3Q2279.6 -427 2279.6 -364.2V-138.6Q2279.6 -120.3 2288 -110.4Q2296.3 -100.5 2313.4 -100.5H2359.9V-5.4Q2348.5 -0.8 2322.4 5.5Q2296.2 11.8 2263.8 11.8Q2222.5 11.8 2197 1.7Q2171.6 -8.3 2158.6 -25.9Q2145.7 -43.5 2140.5 -65.5H2133Q2107.6 -41.8 2073.3 -24.1Q2038.9 -6.3 1997.2 2.8Q1955.6 12 1907.4 12Z M1950.1 -97.5Q1978.2 -97.5 2009 -104.3Q2039.9 -111.1 2067 -124.2Q2094.2 -137.3 2111 -157Q2127.9 -176.8 2127.9 -202.7V-231Q2035.5 -231 1973.2 -223.4Q1910.8 -215.8 1879.6 -198.2Q1848.3 -180.6 1848.3 -149.9Q1848.3 -129.3 1862.6 -118Q1876.9 -106.7 1900.3 -102.1Q1923.7 -97.5 1950.1 -97.5Z M2752.2 12Q2692.8 12 2642.5 -9.1Q2592.3 -30.2 2557.7 -79.5H2549.8L2537.4 0H2414.4V-724H2566V-463.8H2573.1Q2593.6 -489 2622.4 -505.7Q2651.3 -522.5 2686.2 -530.7Q2721.1 -539 2758.8 -539Q2832.3 -539 2888.3 -509.3Q2944.3 -479.5 2976.1 -418.6Q3008 -357.8 3008 -263.5Q3008 -170.1 2976 -108.8Q2943.9 -47.5 2886.6 -17.7Q2829.3 12 2752.2 12Z M2709.6 -109.7Q2756.9 -109.7 2789 -126.5Q2821.2 -143.3 2837.2 -175.8Q2853.3 -208.2 2853.3 -254.5V-272Q2853.3 -318.5 2837.2 -350.7Q2821.2 -382.9 2789.6 -400.1Q2758.1 -417.3 2710.7 -417.3Q2675.4 -417.3 2648.2 -406.9Q2621.1 -396.5 2602.6 -377.5Q2584 -358.5 2574.6 -330.8Q2565.2 -303.1 2565.2 -268V-257.7Q2565.2 -211.4 2581.7 -178.3Q2598.2 -145.2 2630.6 -127.5Q2663.1 -109.7 2709.6 -109.7Z"/><circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c"/></svg></a>
-<div class="l"><a href="#method">Method</a><a href="#results">Results</a><a href="#specs">Specs</a><a href="https://github.com/vybex-dev/riglab">Source</a></div>
-<a class="btn p" href="challenge.html">Open the simulator</a></div></nav>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>riglab: Describe the ground, see if the robot can walk it</title>
+    <meta
+      name="description"
+      content="A 1.2 m simulated humanoid trained with reinforcement learning on stairs, slopes and rough ground. Physics and policy run in your browser."
+    />
+    <meta name="theme-color" content="#eef0f1" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="favicon.png" type="image/png" sizes="64x64" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #eef0f1;
+        --paper: #f8f9f9;
+        --ink: #0d1013;
+        --gr: #566069;
+        --rule: #c9cfd3;
+        --blue: #2f6fe4;
+        --sig: #f2600c;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          400 17px/1.6 "Archivo",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Helvetica Neue",
+          Arial,
+          sans-serif;
+        font-stretch: 100%;
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: inherit;
+      }
+      .w {
+        max-width: 1160px;
+        margin: 0 auto;
+        padding: 0 28px;
+      }
+      nav {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--bg);
+        border-bottom: 1px solid var(--rule);
+      }
+      nav .w {
+        display: flex;
+        align-items: center;
+        height: 58px;
+        gap: 32px;
+      }
+      .brand {
+        font-weight: 700;
+        font-stretch: 125%;
+        font-size: 19px;
+        letter-spacing: -0.01em;
+        text-decoration: none;
+      }
+      nav .l {
+        display: flex;
+        gap: 26px;
+        margin-left: auto;
+        font-size: 15px;
+        color: var(--gr);
+      }
+      nav .l a {
+        text-decoration: none;
+      }
+      nav .l a:hover {
+        color: var(--ink);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        height: 46px;
+        padding: 0 24px;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 16px;
+        text-decoration: none;
+        border: 1px solid var(--ink);
+        transition:
+          background 0.15s,
+          color 0.15s;
+      }
+      .btn.p {
+        background: var(--ink);
+        color: #fff;
+      }
+      .btn.p:hover {
+        background: #2a3138;
+      }
+      .btn.o:hover {
+        background: var(--ink);
+        color: #fff;
+      }
+      nav .btn {
+        height: 36px;
+        padding: 0 16px;
+        font-size: 14px;
+      }
+      .hero {
+        padding: 72px 0 44px;
+      }
+      h1 {
+        font-size: clamp(40px, 6.4vw, 84px);
+        line-height: 1;
+        letter-spacing: -0.035em;
+        font-weight: 650;
+        font-stretch: 112%;
+        margin: 0 0 24px;
+        max-width: 15ch;
+      }
+      .sub {
+        font-size: clamp(17px, 1.7vw, 20px);
+        color: var(--gr);
+        max-width: 52ch;
+        margin: 0 0 32px;
+      }
+      .cta {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .stagebox {
+        position: relative;
+        border-block: 1px solid var(--rule);
+        background: #e2e6e8;
+      }
+      #stage {
+        display: block;
+        width: 100%;
+        height: clamp(280px, 34vw, 400px);
+      }
+      .sl,
+      .sr {
+        position: absolute;
+        top: 14px;
+        font-size: 13px;
+        color: var(--gr);
+        max-width: 34ch;
+        line-height: 1.4;
+      }
+      .sl {
+        left: max(28px, calc((100vw - 1104px) / 2));
+      }
+      .sr {
+        right: max(28px, calc((100vw - 1104px) / 2));
+        text-align: right;
+      }
+      .sl b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      section {
+        padding: 88px 0 0;
+      }
+      h2 {
+        font-size: clamp(28px, 3.4vw, 42px);
+        line-height: 1.08;
+        letter-spacing: -0.025em;
+        font-weight: 650;
+        font-stretch: 108%;
+        margin: 0 0 36px;
+        max-width: 22ch;
+      }
+      .three {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 40px;
+      }
+      .three > div {
+        border-top: 2px solid var(--ink);
+        padding-top: 16px;
+      }
+      h3 {
+        margin: 0 0 8px;
+        font-size: 19px;
+        font-weight: 650;
+        font-stretch: 108%;
+      }
+      .three p {
+        margin: 0;
+        color: var(--gr);
+        max-width: 34ch;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th {
+        text-align: left;
+        font-weight: 500;
+        font-size: 14px;
+        color: var(--gr);
+        padding: 0 16px 12px 0;
+        border-bottom: 1px solid var(--ink);
+      }
+      td {
+        padding: 18px 16px 18px 0;
+        border-bottom: 1px solid var(--rule);
+        vertical-align: middle;
+      }
+      td.n {
+        font-weight: 650;
+        font-stretch: 108%;
+        white-space: nowrap;
+      }
+      td.r {
+        color: var(--gr);
+        font-size: 15px;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 200px;
+      }
+      .bar i {
+        display: block;
+        height: 8px;
+        background: var(--ink);
+        width: var(--v);
+      }
+      .bar.w2 i {
+        background: var(--blue);
+      }
+      .bar span {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      .cap {
+        margin: 20px 0 0;
+        color: var(--gr);
+        max-width: 62ch;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0 56px;
+        margin: 0;
+      }
+      dl div {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--rule);
+      }
+      dt {
+        color: var(--gr);
+      }
+      dd {
+        margin: 0;
+        font-weight: 600;
+        text-align: right;
+      }
+      .end {
+        padding: 88px 0 96px;
+      }
+      .end p {
+        color: var(--gr);
+        max-width: 60ch;
+        margin: 0 0 28px;
+      }
+      footer {
+        border-top: 1px solid var(--rule);
+        padding: 30px 0;
+        font-size: 14px;
+        color: var(--gr);
+      }
+      footer .w {
+        display: flex;
+        align-items: center;
+        gap: 40px;
+      }
+      .fl {
+        color: var(--ink);
+        display: block;
+        line-height: 0;
+      }
+      .fn {
+        display: flex;
+        gap: 28px;
+      }
+      .fn a {
+        color: var(--gr);
+        text-decoration: none;
+      }
+      .fn a:hover {
+        color: var(--ink);
+      }
+      footer .powered-by-vybex {
+        margin-left: auto;
+      }
+      @media (max-width: 720px) {
+        footer .w {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 18px;
+        }
+        footer .powered-by-vybex {
+          margin-left: 0;
+        }
+        .fn {
+          gap: 22px;
+          flex-wrap: wrap;
+        }
+      }
+      .powered-by-vybex {
+        text-decoration: none;
+        color: var(--gr);
+        white-space: nowrap;
+        font-size: 13px;
+      }
+      .powered-by-vybex:hover {
+        color: var(--ink);
+      }
+      .pbv-wordmark {
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        color: #6d4aff;
+      }
+      @keyframes vybex-holo-shift {
+        0%,
+        100% {
+          background-position: 0% 50%;
+        }
+        50% {
+          background-position: 100% 50%;
+        }
+      }
+      @supports (color: oklch(0.5 0.1 100)) {
+        .pbv-wordmark {
+          background-image: linear-gradient(
+            135deg,
+            oklch(0.65 0.22 295) 0%,
+            oklch(0.72 0.22 340) 30%,
+            oklch(0.85 0.16 200) 60%,
+            oklch(0.88 0.18 130) 100%
+          );
+          background-size: 200% 200%;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          animation: vybex-holo-shift 8s ease-in-out infinite;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <div class="w">
+        <a class="brand" href="./" aria-label="riglab home"
+          ><svg
+            width="56.9"
+            height="20"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="-3 -816 3081 1083"
+            role="img"
+            aria-label="riglab"
+            class="logo"
+            style="display: block; flex: none"
+          >
+            <path
+              fill="currentColor"
+              d="M67.3 0V-527H190.6L201.6 -438.1H209.4Q221.6 -466.6 242.1 -489.6Q262.6 -512.5 291.9 -525.9Q321.1 -539.2 357.6 -539.2Q375.9 -539.2 392.6 -536.4Q409.3 -533.7 421.9 -528.8V-399.3H354.9Q318.8 -399.3 293.1 -387.8Q267.4 -376.4 251 -355.9Q234.6 -335.4 226.8 -309Q219 -282.7 219 -252.4V0Z M487.3 0V-527H639V0Z M861.7 197.1Q820.5 197.1 784.8 183.7Q749.1 170.4 727.4 142.3Q705.8 114.2 705.8 70.8Q705.8 30.5 732.9 1.1Q759.9 -28.3 800.5 -42.4Q771.2 -57.6 756.6 -82.2Q742 -106.9 742 -136.5Q742 -177.2 770.5 -205.9Q799 -234.6 844.8 -241.7Q805.5 -263.7 782.3 -296.9Q759.1 -330 759.1 -369.5Q759.1 -430 793 -467.4Q826.8 -504.8 890.6 -521.9Q954.4 -539 1044 -539Q1077.9 -539 1108.1 -535.7Q1138.3 -532.5 1164.5 -526.4Q1210.2 -548.1 1231.7 -574.2Q1253.1 -600.3 1256.2 -619.4H1397Q1396.5 -582.1 1380.8 -554.9Q1365.1 -527.7 1336.8 -510Q1308.5 -492.3 1268.3 -483.3Q1297.5 -462.5 1313.2 -433.6Q1328.9 -404.7 1328.9 -368.8Q1328.9 -311.6 1298.7 -273.9Q1268.6 -236.2 1211.8 -217.7Q1155.1 -199.2 1074.3 -199.2H953.7Q925.4 -199.2 910.7 -189.6Q896 -180 896 -162.9Q896 -146.5 910.1 -135.9Q924.1 -125.3 955.7 -125.3H1236.2Q1311.9 -125.3 1352.5 -81.7Q1393.1 -38.2 1393.1 28.8Q1393.1 79 1366.6 116.8Q1340.1 154.7 1295.6 175.9Q1251.2 197.1 1196.3 197.1Z M914.5 99H1181.4Q1197.8 99 1211.2 92.6Q1224.6 86.2 1232.5 73.8Q1240.4 61.3 1240.4 45.2Q1240.4 19.9 1223.5 6.3Q1206.7 -7.3 1183.1 -7.3H917.3Q892 -7.3 875.1 6.2Q858.2 19.7 858.2 44.4Q858.2 69.1 874.2 84.1Q890.1 99 914.5 99Z M1044.3 -294.8Q1106.8 -294.8 1142 -312Q1177.2 -329.1 1177.2 -368.9Q1177.2 -408.8 1142 -426.1Q1106.8 -443.4 1044.3 -443.4Q982.1 -443.4 946.8 -426.1Q911.4 -408.8 911.4 -368.9Q911.4 -341.6 927.3 -325.2Q943.1 -308.7 972.9 -301.8Q1002.7 -294.8 1044.3 -294.8Z M1451.3 0V-724H1603V0Z M1907.4 12Q1865.6 12 1827.6 5Q1789.5 -2 1759.9 -18.9Q1730.3 -35.9 1713.4 -65.7Q1696.5 -95.6 1696.5 -141.5Q1696.5 -202.9 1728.2 -238.9Q1759.9 -274.9 1818 -292.4Q1876.2 -309.8 1955.1 -315.2Q2034.1 -320.6 2127.9 -320.6V-345.7Q2127.9 -375.4 2114.2 -394.1Q2100.6 -412.7 2072.1 -421.4Q2043.5 -430.1 1997.1 -430.1Q1959.3 -430.1 1930.4 -423.9Q1901.4 -417.8 1885.3 -406.1Q1869.2 -394.4 1869.2 -377.1V-366.4H1717.9Q1716.9 -370.6 1716.7 -374.5Q1716.4 -378.4 1716.4 -383.7Q1716.4 -430.4 1749.5 -465.3Q1782.7 -500.3 1846.9 -519.6Q1911.2 -539 2004.6 -539Q2093.7 -539 2154.9 -521.3Q2216.2 -503.6 2247.9 -465.3Q2279.6 -427 2279.6 -364.2V-138.6Q2279.6 -120.3 2288 -110.4Q2296.3 -100.5 2313.4 -100.5H2359.9V-5.4Q2348.5 -0.8 2322.4 5.5Q2296.2 11.8 2263.8 11.8Q2222.5 11.8 2197 1.7Q2171.6 -8.3 2158.6 -25.9Q2145.7 -43.5 2140.5 -65.5H2133Q2107.6 -41.8 2073.3 -24.1Q2038.9 -6.3 1997.2 2.8Q1955.6 12 1907.4 12Z M1950.1 -97.5Q1978.2 -97.5 2009 -104.3Q2039.9 -111.1 2067 -124.2Q2094.2 -137.3 2111 -157Q2127.9 -176.8 2127.9 -202.7V-231Q2035.5 -231 1973.2 -223.4Q1910.8 -215.8 1879.6 -198.2Q1848.3 -180.6 1848.3 -149.9Q1848.3 -129.3 1862.6 -118Q1876.9 -106.7 1900.3 -102.1Q1923.7 -97.5 1950.1 -97.5Z M2752.2 12Q2692.8 12 2642.5 -9.1Q2592.3 -30.2 2557.7 -79.5H2549.8L2537.4 0H2414.4V-724H2566V-463.8H2573.1Q2593.6 -489 2622.4 -505.7Q2651.3 -522.5 2686.2 -530.7Q2721.1 -539 2758.8 -539Q2832.3 -539 2888.3 -509.3Q2944.3 -479.5 2976.1 -418.6Q3008 -357.8 3008 -263.5Q3008 -170.1 2976 -108.8Q2943.9 -47.5 2886.6 -17.7Q2829.3 12 2752.2 12Z M2709.6 -109.7Q2756.9 -109.7 2789 -126.5Q2821.2 -143.3 2837.2 -175.8Q2853.3 -208.2 2853.3 -254.5V-272Q2853.3 -318.5 2837.2 -350.7Q2821.2 -382.9 2789.6 -400.1Q2758.1 -417.3 2710.7 -417.3Q2675.4 -417.3 2648.2 -406.9Q2621.1 -396.5 2602.6 -377.5Q2584 -358.5 2574.6 -330.8Q2565.2 -303.1 2565.2 -268V-257.7Q2565.2 -211.4 2581.7 -178.3Q2598.2 -145.2 2630.6 -127.5Q2663.1 -109.7 2709.6 -109.7Z"
+            />
+            <circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c" /></svg
+        ></a>
+        <div class="l">
+          <a href="#method">Method</a><a href="#results">Results</a
+          ><a href="#specs">Specs</a
+          ><a href="https://github.com/vybex-dev/riglab">Source</a>
+        </div>
+        <a class="btn p" href="challenge.html">Open the simulator</a>
+      </div>
+    </nav>
 
-<header class="hero"><div class="w">
-<h1>Describe the ground. See if the robot can walk it.</h1>
-<p class="sub">riglab is a 1.2 m simulated humanoid, trained with reinforcement learning on stairs, slopes and rough ground. Type a sentence or upload a photo and it builds the terrain, all in your browser.</p>
-<div class="cta"><a class="btn p" href="challenge.html">Open the simulator</a><a class="btn o" href="https://github.com/vybex-dev/riglab">Read the source</a></div>
-</div></header>
+    <header class="hero">
+      <div class="w">
+        <h1>Describe the ground. See if the robot can walk it.</h1>
+        <p class="sub">
+          riglab is a 1.2 m simulated humanoid, trained with reinforcement
+          learning on stairs, slopes and rough ground. Type a sentence or upload
+          a photo and it builds the terrain, all in your browser.
+        </p>
+        <div class="cta">
+          <a class="btn p" href="challenge.html">Open the simulator</a
+          ><a class="btn o" href="https://github.com/vybex-dev/riglab"
+            >Read the source</a
+          >
+        </div>
+      </div>
+    </header>
 
-<div class="stagebox">
-<canvas id="stage" aria-label="The robot walking over stairs, slopes and rough ground, with the ground scan its policy reads shown as blue lines" role="img"></canvas>
-<div class="sl" id="lab"><b>Ground:</b> flat</div>
-<div class="sr">Blue lines are the ground scan the policy reads: 105 height samples around the torso.</div>
-</div>
+    <div class="stagebox">
+      <canvas
+        id="stage"
+        aria-label="The robot walking over stairs, slopes and rough ground, with the ground scan its policy reads shown as blue lines"
+        role="img"
+      ></canvas>
+      <div class="sl" id="lab"><b>Ground:</b> flat</div>
+      <div class="sr">
+        Blue lines are the ground scan the policy reads: 105 height samples
+        around the torso.
+      </div>
+    </div>
 
-<section id="method"><div class="w">
-<h2>From a sentence to a fall or a finish</h2>
-<div class="three">
-<div><h3>Describe it</h3><p>Write “six steep stairs going up” or upload a photo. Photos are shrunk on your device and stripped of metadata before they leave it.</p></div>
-<div><h3>Scale it</h3><p>An AI fills a fixed form. Plain code shrinks a house step to robot size, clamps it to what the robot trained on, and lists every change.</p></div>
-<div><h3>Run it</h3><p>MuJoCo physics and the policy run locally. Each fall is saved with its challenge, so you can replay it or export it.</p></div>
-</div></div></section>
+    <section id="method">
+      <div class="w">
+        <h2>From a sentence to a fall or a finish</h2>
+        <div class="three">
+          <div>
+            <h3>Describe it</h3>
+            <p>
+              Write “six steep stairs going up” or upload a photo. Photos are
+              shrunk on your device and stripped of metadata before they leave
+              it.
+            </p>
+          </div>
+          <div>
+            <h3>Scale it</h3>
+            <p>
+              An AI fills a fixed form. Plain code shrinks a house step to robot
+              size, clamps it to what the robot trained on, and lists every
+              change.
+            </p>
+          </div>
+          <div>
+            <h3>Run it</h3>
+            <p>
+              MuJoCo physics and the policy run locally. Each fall is saved with
+              its challenge, so you can replay it or export it.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
 
-<section id="results"><div class="w">
-<h2>Scored on fixed tests with a fixed seed</h2>
-<table>
-<tr><th>Test</th><th>Passed</th><th>Rate</th><th>Pass rule</th></tr>
-<tr><td class="n">Flat walking</td><td>498 / 500</td><td><div class="bar" style="--v:99.6%"><i></i><span>99.6%</span></div></td><td class="r">No fall</td></tr>
-<tr><td class="n">Slopes to 15°</td><td>490 / 500</td><td><div class="bar" style="--v:98%"><i></i><span>98.0%</span></div></td><td class="r">No fall, moves 2.5 m, reaches half the asked speed</td></tr>
-<tr><td class="n">Stairs, 3–8 cm</td><td>482 / 500</td><td><div class="bar" style="--v:96.4%"><i></i><span>96.4%</span></div></td><td class="r">No fall, moves 2.5 m, reaches half the asked speed</td></tr>
-<tr><td class="n">Mountain, 1.2 m</td><td>399 / 500</td><td><div class="bar w2" style="--v:79.8%"><i></i><span>79.8%</span></div></td><td class="r">No fall, reaches the summit in 20 s</td></tr>
-</table>
-<p class="cap">The mountain is the weak spot. A longer training run did not improve it (best 385 of 500), and the result is published as is.</p>
-</div></section>
+    <section id="results">
+      <div class="w">
+        <h2>Scored on fixed tests with a fixed seed</h2>
+        <table>
+          <tr>
+            <th>Test</th>
+            <th>Passed</th>
+            <th>Rate</th>
+            <th>Pass rule</th>
+          </tr>
+          <tr>
+            <td class="n">Flat walking</td>
+            <td>498 / 500</td>
+            <td>
+              <div class="bar" style="--v: 99.6%">
+                <i></i><span>99.6%</span>
+              </div>
+            </td>
+            <td class="r">No fall</td>
+          </tr>
+          <tr>
+            <td class="n">Slopes to 15°</td>
+            <td>490 / 500</td>
+            <td>
+              <div class="bar" style="--v: 98%"><i></i><span>98.0%</span></div>
+            </td>
+            <td class="r">
+              No fall, moves 2.5 m, reaches half the asked speed
+            </td>
+          </tr>
+          <tr>
+            <td class="n">Stairs, 3–8 cm</td>
+            <td>482 / 500</td>
+            <td>
+              <div class="bar" style="--v: 96.4%">
+                <i></i><span>96.4%</span>
+              </div>
+            </td>
+            <td class="r">
+              No fall, moves 2.5 m, reaches half the asked speed
+            </td>
+          </tr>
+          <tr>
+            <td class="n">Mountain, 1.2 m</td>
+            <td>399 / 500</td>
+            <td>
+              <div class="bar w2" style="--v: 79.8%">
+                <i></i><span>79.8%</span>
+              </div>
+            </td>
+            <td class="r">No fall, reaches the summit in 20 s</td>
+          </tr>
+        </table>
+        <p class="cap">
+          The mountain is the weak spot. A longer training run did not improve
+          it (best 385 of 500), and the result is published as is.
+        </p>
+      </div>
+    </section>
 
-<section id="specs"><div class="w">
-<h2>The robot, in numbers</h2>
-<dl>
-<div><dt>Height</dt><dd>1.2 m</dd></div><div><dt>Engine</dt><dd>MuJoCo 3.11.0, WebAssembly</dd></div>
-<div><dt>Actuated joints</dt><dd>12</dd></div><div><dt>Training</dt><dd>mjlab 1.6.1, PPO</dd></div>
-<div><dt>Policy inputs</dt><dd>153</dd></div><div><dt>Policy format</dt><dd>ONNX, about 1 MB</dd></div>
-<div><dt>Policy rate</dt><dd>50 Hz</dd></div><div><dt>Physics rate</dt><dd>200 Hz</dd></div>
-</dl></div></section>
+    <section id="specs">
+      <div class="w">
+        <h2>The robot, in numbers</h2>
+        <dl>
+          <div>
+            <dt>Height</dt>
+            <dd>1.2 m</dd>
+          </div>
+          <div>
+            <dt>Engine</dt>
+            <dd>MuJoCo 3.11.0, WebAssembly</dd>
+          </div>
+          <div>
+            <dt>Actuated joints</dt>
+            <dd>12</dd>
+          </div>
+          <div>
+            <dt>Training</dt>
+            <dd>mjlab 1.6.1, PPO</dd>
+          </div>
+          <div>
+            <dt>Policy inputs</dt>
+            <dd>153</dd>
+          </div>
+          <div>
+            <dt>Policy format</dt>
+            <dd>ONNX, about 1 MB</dd>
+          </div>
+          <div>
+            <dt>Policy rate</dt>
+            <dd>50 Hz</dd>
+          </div>
+          <div>
+            <dt>Physics rate</dt>
+            <dd>200 Hz</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
 
-<section class="end"><div class="w">
-<h2>Try to make it fall</h2>
-<p>Pick a preset or describe your own ground. Forward walking up to 1.0 m/s is what it trained for, and anything outside that range is clamped. This is a simulation only; nothing has run on hardware.</p>
-<div class="cta"><a class="btn p" href="challenge.html">Open the simulator</a><a class="btn o" href="https://github.com/vybex-dev/riglab">Read the source</a></div>
-</div></section>
+    <section class="end">
+      <div class="w">
+        <h2>Try to make it fall</h2>
+        <p>
+          Pick a preset or describe your own ground. Forward walking up to 1.0
+          m/s is what it trained for, and anything outside that range is
+          clamped. This is a simulation only; nothing has run on hardware.
+        </p>
+        <div class="cta">
+          <a class="btn p" href="challenge.html">Open the simulator</a
+          ><a class="btn o" href="https://github.com/vybex-dev/riglab"
+            >Read the source</a
+          >
+        </div>
+      </div>
+    </section>
 
-<footer><div class="w"><span>riglab, 2026, Harsh</span><a href="challenge.html">Simulator</a><a href="https://github.com/vybex-dev/riglab">Source</a><a href="https://github.com/vybex-dev/riglab/blob/main/LICENSE">Apache 2.0</a><a class="powered-by-vybex" href="https://vybex-dev.vercel.app" target="_blank" rel="noopener">Powered by <span class="pbv-wordmark">VYBEX</span></a></div></footer>
+    <footer>
+      <div class="w">
+        <a class="fl" href="./" aria-label="riglab home"
+          ><svg
+            width="45.5"
+            height="16"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="-3 -816 3081 1083"
+            role="img"
+            aria-label="riglab"
+            class="logo"
+            style="display: block; flex: none"
+          >
+            <path
+              fill="currentColor"
+              d="M67.3 0V-527H190.6L201.6 -438.1H209.4Q221.6 -466.6 242.1 -489.6Q262.6 -512.5 291.9 -525.9Q321.1 -539.2 357.6 -539.2Q375.9 -539.2 392.6 -536.4Q409.3 -533.7 421.9 -528.8V-399.3H354.9Q318.8 -399.3 293.1 -387.8Q267.4 -376.4 251 -355.9Q234.6 -335.4 226.8 -309Q219 -282.7 219 -252.4V0Z M487.3 0V-527H639V0Z M861.7 197.1Q820.5 197.1 784.8 183.7Q749.1 170.4 727.4 142.3Q705.8 114.2 705.8 70.8Q705.8 30.5 732.9 1.1Q759.9 -28.3 800.5 -42.4Q771.2 -57.6 756.6 -82.2Q742 -106.9 742 -136.5Q742 -177.2 770.5 -205.9Q799 -234.6 844.8 -241.7Q805.5 -263.7 782.3 -296.9Q759.1 -330 759.1 -369.5Q759.1 -430 793 -467.4Q826.8 -504.8 890.6 -521.9Q954.4 -539 1044 -539Q1077.9 -539 1108.1 -535.7Q1138.3 -532.5 1164.5 -526.4Q1210.2 -548.1 1231.7 -574.2Q1253.1 -600.3 1256.2 -619.4H1397Q1396.5 -582.1 1380.8 -554.9Q1365.1 -527.7 1336.8 -510Q1308.5 -492.3 1268.3 -483.3Q1297.5 -462.5 1313.2 -433.6Q1328.9 -404.7 1328.9 -368.8Q1328.9 -311.6 1298.7 -273.9Q1268.6 -236.2 1211.8 -217.7Q1155.1 -199.2 1074.3 -199.2H953.7Q925.4 -199.2 910.7 -189.6Q896 -180 896 -162.9Q896 -146.5 910.1 -135.9Q924.1 -125.3 955.7 -125.3H1236.2Q1311.9 -125.3 1352.5 -81.7Q1393.1 -38.2 1393.1 28.8Q1393.1 79 1366.6 116.8Q1340.1 154.7 1295.6 175.9Q1251.2 197.1 1196.3 197.1Z M914.5 99H1181.4Q1197.8 99 1211.2 92.6Q1224.6 86.2 1232.5 73.8Q1240.4 61.3 1240.4 45.2Q1240.4 19.9 1223.5 6.3Q1206.7 -7.3 1183.1 -7.3H917.3Q892 -7.3 875.1 6.2Q858.2 19.7 858.2 44.4Q858.2 69.1 874.2 84.1Q890.1 99 914.5 99Z M1044.3 -294.8Q1106.8 -294.8 1142 -312Q1177.2 -329.1 1177.2 -368.9Q1177.2 -408.8 1142 -426.1Q1106.8 -443.4 1044.3 -443.4Q982.1 -443.4 946.8 -426.1Q911.4 -408.8 911.4 -368.9Q911.4 -341.6 927.3 -325.2Q943.1 -308.7 972.9 -301.8Q1002.7 -294.8 1044.3 -294.8Z M1451.3 0V-724H1603V0Z M1907.4 12Q1865.6 12 1827.6 5Q1789.5 -2 1759.9 -18.9Q1730.3 -35.9 1713.4 -65.7Q1696.5 -95.6 1696.5 -141.5Q1696.5 -202.9 1728.2 -238.9Q1759.9 -274.9 1818 -292.4Q1876.2 -309.8 1955.1 -315.2Q2034.1 -320.6 2127.9 -320.6V-345.7Q2127.9 -375.4 2114.2 -394.1Q2100.6 -412.7 2072.1 -421.4Q2043.5 -430.1 1997.1 -430.1Q1959.3 -430.1 1930.4 -423.9Q1901.4 -417.8 1885.3 -406.1Q1869.2 -394.4 1869.2 -377.1V-366.4H1717.9Q1716.9 -370.6 1716.7 -374.5Q1716.4 -378.4 1716.4 -383.7Q1716.4 -430.4 1749.5 -465.3Q1782.7 -500.3 1846.9 -519.6Q1911.2 -539 2004.6 -539Q2093.7 -539 2154.9 -521.3Q2216.2 -503.6 2247.9 -465.3Q2279.6 -427 2279.6 -364.2V-138.6Q2279.6 -120.3 2288 -110.4Q2296.3 -100.5 2313.4 -100.5H2359.9V-5.4Q2348.5 -0.8 2322.4 5.5Q2296.2 11.8 2263.8 11.8Q2222.5 11.8 2197 1.7Q2171.6 -8.3 2158.6 -25.9Q2145.7 -43.5 2140.5 -65.5H2133Q2107.6 -41.8 2073.3 -24.1Q2038.9 -6.3 1997.2 2.8Q1955.6 12 1907.4 12Z M1950.1 -97.5Q1978.2 -97.5 2009 -104.3Q2039.9 -111.1 2067 -124.2Q2094.2 -137.3 2111 -157Q2127.9 -176.8 2127.9 -202.7V-231Q2035.5 -231 1973.2 -223.4Q1910.8 -215.8 1879.6 -198.2Q1848.3 -180.6 1848.3 -149.9Q1848.3 -129.3 1862.6 -118Q1876.9 -106.7 1900.3 -102.1Q1923.7 -97.5 1950.1 -97.5Z M2752.2 12Q2692.8 12 2642.5 -9.1Q2592.3 -30.2 2557.7 -79.5H2549.8L2537.4 0H2414.4V-724H2566V-463.8H2573.1Q2593.6 -489 2622.4 -505.7Q2651.3 -522.5 2686.2 -530.7Q2721.1 -539 2758.8 -539Q2832.3 -539 2888.3 -509.3Q2944.3 -479.5 2976.1 -418.6Q3008 -357.8 3008 -263.5Q3008 -170.1 2976 -108.8Q2943.9 -47.5 2886.6 -17.7Q2829.3 12 2752.2 12Z M2709.6 -109.7Q2756.9 -109.7 2789 -126.5Q2821.2 -143.3 2837.2 -175.8Q2853.3 -208.2 2853.3 -254.5V-272Q2853.3 -318.5 2837.2 -350.7Q2821.2 -382.9 2789.6 -400.1Q2758.1 -417.3 2710.7 -417.3Q2675.4 -417.3 2648.2 -406.9Q2621.1 -396.5 2602.6 -377.5Q2584 -358.5 2574.6 -330.8Q2565.2 -303.1 2565.2 -268V-257.7Q2565.2 -211.4 2581.7 -178.3Q2598.2 -145.2 2630.6 -127.5Q2663.1 -109.7 2709.6 -109.7Z"
+            />
+            <circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c" /></svg
+        ></a>
+        <div class="fn">
+          <a href="challenge.html">Simulator</a
+          ><a href="https://github.com/vybex-dev/riglab">Source</a
+          ><a href="https://github.com/vybex-dev/riglab/blob/main/LICENSE"
+            >Apache 2.0</a
+          >
+        </div>
+        <a
+          class="powered-by-vybex"
+          href="https://vybex-dev.vercel.app"
+          target="_blank"
+          rel="noopener"
+          >Powered by <span class="pbv-wordmark">VYBEX</span></a
+        >
+      </div>
+    </footer>
 
-<script>
-(()=>{
-const cv=document.getElementById("stage"),c=cv.getContext("2d"),lab=document.getElementById("lab");
-const P=2400,Hu=300,BASE=232,S=40,L=52,A=27,V=48,still=matchMedia("(prefers-reduced-motion: reduce)").matches;
-const Hh=new Float32Array(P+1),Tn=[];let px=0,h=0;
-function seg(n,w,f,keep){const h0=h;for(let i=0;i<w;i++,px++){Hh[px]=h0+f(i);Tn[px]=n}if(!keep)h=h0+f(w-1)}
-seg("flat",300,()=>0);seg("stairs, going up",288,i=>9*(Math.floor(i/48)+1));seg("flat",120,()=>0);
-seg("stairs, going down",288,i=>-9*(Math.floor(i/48)+1));seg("flat",160,()=>0);
-seg("slope, going up",260,i=>(i+1)*.15);seg("flat",80,()=>0);seg("slope, going down",260,i=>-(i+1)*.15);
-seg("flat",100,()=>0);seg("rough ground",220,i=>4*Math.sin(i*.19)*Math.sin(i*.053)+2*Math.sin(i*.41),true);
-while(px<=P){Hh[px]=0;Tn[px++]="flat"}
-const g=x=>{x=((x%P)+P)%P;const i=Math.floor(x),f=x-i;return Hh[i]+(Hh[i+1]-Hh[i])*f};
-let X=240,HY=L,last=0,W=0,u=1,dpr=1,run=true;
-function size(){dpr=devicePixelRatio||1;const r=cv.getBoundingClientRect();W=r.width;u=r.height/Hu;cv.width=r.width*dpr;cv.height=r.height*dpr}
-function foot(o){const q=X/S+o,i=Math.floor(q),f=q-i,p=(i-o)*S+S/4;
- if(f<.5)return{x:p,y:g(p),pl:1};
- const s=(f-.5)*2,e=s*s*(3-2*s),a=g(p),b=g(p+S);
- return{x:p+S*e,y:a+(b-a)*e+Math.sin(Math.PI*s)*(8+Math.abs(b-a)*1.3),pl:0}}
-function leg(hx,hy,f,col){const fx=f.x,fy=BASE-f.y,dx=fx-hx,dy=fy-hy;let d=Math.hypot(dx,dy);d=Math.min(d,2*A-.2);
- const a=d/2,k=Math.sqrt(Math.max(0,A*A-a*a)),ux=dx/(Math.hypot(dx,dy)||1),uy=dy/(Math.hypot(dx,dy)||1);let nx=-uy,ny=ux;if(nx<0){nx=-nx;ny=-ny}
- const kx=hx+ux*a+nx*k,ky=hy+uy*a+ny*k;
- c.strokeStyle=col;c.lineWidth=8;c.lineCap="round";c.lineJoin="round";c.beginPath();c.moveTo(hx,hy);c.lineTo(kx,ky);c.lineTo(fx,fy-4);c.stroke();
- c.fillStyle="#f2600c";c.fillRect(fx-13,fy-8,35,8)}
-function draw(){
- c.setTransform(dpr*u,0,0,dpr*u,0,0);const Wu=W/u,cam=X-Wu*.3;c.clearRect(0,0,Wu,Hu);
- c.beginPath();c.moveTo(0,Hu);for(let sx=0;sx<=Wu+4;sx+=3)c.lineTo(sx,BASE-g(cam+sx));c.lineTo(Wu+4,Hu);c.closePath();c.fillStyle="#0d1013";c.fill();
- const fa=foot(0),fb=foot(.5),t=Math.max(fa.y,fb.y)*.5+(fa.y+fb.y)/4+L*.97;HY+=(t-HY)*Math.min(1,.16);
- c.setTransform(dpr*u,0,0,dpr*u,-cam*dpr*u,0);
- const hx=X,hy=BASE-HY,bob=Math.abs(Math.sin(Math.PI*X/S))*1.5;
- c.strokeStyle="rgba(47,111,228,.55)";c.fillStyle="#2f6fe4";c.lineWidth=1;
- for(let sx=-36;sx<=130;sx+=11){const wx=X+sx,gy=BASE-g(wx);c.beginPath();c.moveTo(wx,hy-6);c.lineTo(wx,gy);c.stroke();c.beginPath();c.arc(wx,gy,2,0,7);c.fill()}
- leg(hx,hy-bob,fb,"#8a939b");
- c.fillStyle="#2f6fe4";c.fillRect(hx-24,hy-bob-52,48,50);
- c.fillStyle="#eef0f1";c.strokeStyle="#0d1013";c.lineWidth=2;c.beginPath();c.rect(hx-34,hy-bob-98,72,44);c.fill();c.stroke();
- c.fillStyle="#0d1013";c.fillRect(hx+14,hy-bob-82,12,10);
- leg(hx,hy-bob,fa,"#3a424c");
- [fa,fb].forEach(f=>{if(f.pl){c.strokeStyle="#f2600c";c.lineWidth=1.5;c.beginPath();c.arc(f.x+4,BASE-f.y,7,0,7);c.stroke()}});
- lab.innerHTML="<b>Ground:</b> "+Tn[Math.floor(((X%P)+P)%P)]}
-function tick(ts){if(!run){last=0;return}const dt=last?Math.min(.05,(ts-last)/1000):0;last=ts;X+=V*dt;draw();requestAnimationFrame(tick)}
-size();addEventListener("resize",()=>{size();draw()});
-if(still){X=318;draw()}else{new IntersectionObserver(e=>{const on=e[0].isIntersecting;if(on&&!run){run=true;last=0;requestAnimationFrame(tick)}else if(!on)run=false}).observe(cv);requestAnimationFrame(tick)}
-})();
-</script>
-</body>
+    <script>
+      (() => {
+        const cv = document.getElementById("stage"),
+          c = cv.getContext("2d"),
+          lab = document.getElementById("lab");
+        const P = 2400,
+          Hu = 300,
+          BASE = 232,
+          S = 40,
+          L = 52,
+          A = 27,
+          V = 48,
+          still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const Hh = new Float32Array(P + 1),
+          Tn = [];
+        let px = 0,
+          h = 0;
+        function seg(n, w, f, keep) {
+          const h0 = h;
+          for (let i = 0; i < w; i++, px++) {
+            Hh[px] = h0 + f(i);
+            Tn[px] = n;
+          }
+          if (!keep) h = h0 + f(w - 1);
+        }
+        seg("flat", 300, () => 0);
+        seg("stairs, going up", 288, (i) => 9 * (Math.floor(i / 48) + 1));
+        seg("flat", 120, () => 0);
+        seg("stairs, going down", 288, (i) => -9 * (Math.floor(i / 48) + 1));
+        seg("flat", 160, () => 0);
+        seg("slope, going up", 260, (i) => (i + 1) * 0.15);
+        seg("flat", 80, () => 0);
+        seg("slope, going down", 260, (i) => -(i + 1) * 0.15);
+        seg("flat", 100, () => 0);
+        seg(
+          "rough ground",
+          220,
+          (i) =>
+            4 * Math.sin(i * 0.19) * Math.sin(i * 0.053) +
+            2 * Math.sin(i * 0.41),
+          true,
+        );
+        while (px <= P) {
+          Hh[px] = 0;
+          Tn[px++] = "flat";
+        }
+        const g = (x) => {
+          x = ((x % P) + P) % P;
+          const i = Math.floor(x),
+            f = x - i;
+          return Hh[i] + (Hh[i + 1] - Hh[i]) * f;
+        };
+        let X = 240,
+          HY = L,
+          last = 0,
+          W = 0,
+          u = 1,
+          dpr = 1,
+          run = true;
+        function size() {
+          dpr = devicePixelRatio || 1;
+          const r = cv.getBoundingClientRect();
+          W = r.width;
+          u = r.height / Hu;
+          cv.width = r.width * dpr;
+          cv.height = r.height * dpr;
+        }
+        function foot(o) {
+          const q = X / S + o,
+            i = Math.floor(q),
+            f = q - i,
+            p = (i - o) * S + S / 4;
+          if (f < 0.5) return { x: p, y: g(p), pl: 1 };
+          const s = (f - 0.5) * 2,
+            e = s * s * (3 - 2 * s),
+            a = g(p),
+            b = g(p + S);
+          return {
+            x: p + S * e,
+            y:
+              a +
+              (b - a) * e +
+              Math.sin(Math.PI * s) * (8 + Math.abs(b - a) * 1.3),
+            pl: 0,
+          };
+        }
+        function leg(hx, hy, f, col) {
+          const fx = f.x,
+            fy = BASE - f.y,
+            dx = fx - hx,
+            dy = fy - hy;
+          let d = Math.hypot(dx, dy);
+          d = Math.min(d, 2 * A - 0.2);
+          const a = d / 2,
+            k = Math.sqrt(Math.max(0, A * A - a * a)),
+            ux = dx / (Math.hypot(dx, dy) || 1),
+            uy = dy / (Math.hypot(dx, dy) || 1);
+          let nx = -uy,
+            ny = ux;
+          if (nx < 0) {
+            nx = -nx;
+            ny = -ny;
+          }
+          const kx = hx + ux * a + nx * k,
+            ky = hy + uy * a + ny * k;
+          c.strokeStyle = col;
+          c.lineWidth = 8;
+          c.lineCap = "round";
+          c.lineJoin = "round";
+          c.beginPath();
+          c.moveTo(hx, hy);
+          c.lineTo(kx, ky);
+          c.lineTo(fx, fy - 4);
+          c.stroke();
+          c.fillStyle = "#f2600c";
+          c.fillRect(fx - 13, fy - 8, 35, 8);
+        }
+        function draw() {
+          c.setTransform(dpr * u, 0, 0, dpr * u, 0, 0);
+          const Wu = W / u,
+            cam = X - Wu * 0.3;
+          c.clearRect(0, 0, Wu, Hu);
+          c.beginPath();
+          c.moveTo(0, Hu);
+          for (let sx = 0; sx <= Wu + 4; sx += 3)
+            c.lineTo(sx, BASE - g(cam + sx));
+          c.lineTo(Wu + 4, Hu);
+          c.closePath();
+          c.fillStyle = "#0d1013";
+          c.fill();
+          const fa = foot(0),
+            fb = foot(0.5),
+            t = Math.max(fa.y, fb.y) * 0.5 + (fa.y + fb.y) / 4 + L * 0.97;
+          HY += (t - HY) * Math.min(1, 0.16);
+          c.setTransform(dpr * u, 0, 0, dpr * u, -cam * dpr * u, 0);
+          const hx = X,
+            hy = BASE - HY,
+            bob = Math.abs(Math.sin((Math.PI * X) / S)) * 1.5;
+          c.strokeStyle = "rgba(47,111,228,.55)";
+          c.fillStyle = "#2f6fe4";
+          c.lineWidth = 1;
+          for (let sx = -36; sx <= 130; sx += 11) {
+            const wx = X + sx,
+              gy = BASE - g(wx);
+            c.beginPath();
+            c.moveTo(wx, hy - 6);
+            c.lineTo(wx, gy);
+            c.stroke();
+            c.beginPath();
+            c.arc(wx, gy, 2, 0, 7);
+            c.fill();
+          }
+          leg(hx, hy - bob, fb, "#8a939b");
+          c.fillStyle = "#2f6fe4";
+          c.fillRect(hx - 24, hy - bob - 52, 48, 50);
+          c.fillStyle = "#eef0f1";
+          c.strokeStyle = "#0d1013";
+          c.lineWidth = 2;
+          c.beginPath();
+          c.rect(hx - 34, hy - bob - 98, 72, 44);
+          c.fill();
+          c.stroke();
+          c.fillStyle = "#0d1013";
+          c.fillRect(hx + 14, hy - bob - 82, 12, 10);
+          leg(hx, hy - bob, fa, "#3a424c");
+          [fa, fb].forEach((f) => {
+            if (f.pl) {
+              c.strokeStyle = "#f2600c";
+              c.lineWidth = 1.5;
+              c.beginPath();
+              c.arc(f.x + 4, BASE - f.y, 7, 0, 7);
+              c.stroke();
+            }
+          });
+          lab.innerHTML = "<b>Ground:</b> " + Tn[Math.floor(((X % P) + P) % P)];
+        }
+        function tick(ts) {
+          if (!run) {
+            last = 0;
+            return;
+          }
+          const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0;
+          last = ts;
+          X += V * dt;
+          draw();
+          requestAnimationFrame(tick);
+        }
+        size();
+        addEventListener("resize", () => {
+          size();
+          draw();
+        });
+        if (still) {
+          X = 318;
+          draw();
+        } else {
+          new IntersectionObserver((e) => {
+            const on = e[0].isIntersecting;
+            if (on && !run) {
+              run = true;
+              last = 0;
+              requestAnimationFrame(tick);
+            } else if (!on) run = false;
+          }).observe(cv);
+          requestAnimationFrame(tick);
+        }
+      })();
+    </script>
+  </body>
 </html>
