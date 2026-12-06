@@ -1,0 +1,1073 @@
+{
+ "schema": 1,
+ "created": "2026-12-06T10:49:02+00:00",
+ "source": {
+  "crashes": 10,
+  "policies": [
+   "v1-phase3"
+  ],
+  "reasons": {
+   "head_or_torso_hit": 5,
+   "stuck": 1,
+   "tilt": 4
+  }
+ },
+ "failed": [
+  {
+   "id": "fail-000",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.5,
+    "seed": 1,
+    "note": "10 degree slope down"
+   },
+   "from_crash": "crash-mxbl4i9ub82",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-001",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.5,
+    "seed": 1,
+    "note": "10 degree slope down"
+   },
+   "from_crash": "crash-mxbl2cawb0v",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-002",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.5,
+    "seed": 1,
+    "note": "10 degree slope down"
+   },
+   "from_crash": "crash-mxbl1v919db",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-003",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.5,
+    "seed": 1,
+    "note": "10 degree slope down"
+   },
+   "from_crash": "crash-mxbl1nvqchw",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-004",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.5,
+    "seed": 1,
+    "note": "10 degree slope down"
+   },
+   "from_crash": "crash-mxbl1h62vty",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-005",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.8,
+    "seed": 1,
+    "note": "10 degree slope up"
+   },
+   "from_crash": "crash-mxbl052mntv",
+   "reason": "stuck"
+  },
+  {
+   "id": "fail-006",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.8,
+    "seed": 1,
+    "note": "10 degree slope up"
+   },
+   "from_crash": "crash-mxbkyi1oev2",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-007",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.5,
+    "seed": 1,
+    "note": "10 degree slope up"
+   },
+   "from_crash": "crash-mxbkr22xgyt",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-008",
+   "family": "stairs_up",
+   "challenge": {
+    "ground": "stairs",
+    "direction": "up",
+    "rise_cm": 8,
+    "tread_cm": 50,
+    "steps": 2,
+    "slope_deg": 8,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.3,
+    "seed": 1,
+    "note": "6 stairs up"
+   },
+   "from_crash": "crash-mxbjl3y6usr",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-009",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.5,
+    "seed": 1,
+    "note": "10 degree slope down"
+   },
+   "from_crash": "crash-mxbj4hhk3qm",
+   "reason": "tilt"
+  }
+ ],
+ "variations": [
+  {
+   "id": "fail-000-v1",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 13.9,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.57,
+    "seed": 1001,
+    "note": "10 degree slope down (variation 1)"
+   },
+   "from_crash": "crash-mxbl4i9ub82",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-000-v2",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.45,
+    "seed": 2001,
+    "note": "10 degree slope down (variation 2)"
+   },
+   "from_crash": "crash-mxbl4i9ub82",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-000-v3",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.49,
+    "seed": 3001,
+    "note": "10 degree slope down (variation 3)"
+   },
+   "from_crash": "crash-mxbl4i9ub82",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-000-v4",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.56,
+    "seed": 4001,
+    "note": "10 degree slope down (variation 4)"
+   },
+   "from_crash": "crash-mxbl4i9ub82",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-001-v1",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 13.8,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.41,
+    "seed": 1001,
+    "note": "10 degree slope down (variation 1)"
+   },
+   "from_crash": "crash-mxbl2cawb0v",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-001-v2",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.49,
+    "seed": 2001,
+    "note": "10 degree slope down (variation 2)"
+   },
+   "from_crash": "crash-mxbl2cawb0v",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-001-v3",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.4,
+    "seed": 3001,
+    "note": "10 degree slope down (variation 3)"
+   },
+   "from_crash": "crash-mxbl2cawb0v",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-001-v4",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.8,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.54,
+    "seed": 4001,
+    "note": "10 degree slope down (variation 4)"
+   },
+   "from_crash": "crash-mxbl2cawb0v",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-002-v1",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.2,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.59,
+    "seed": 1001,
+    "note": "10 degree slope down (variation 1)"
+   },
+   "from_crash": "crash-mxbl1v919db",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-002-v2",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.41,
+    "seed": 2001,
+    "note": "10 degree slope down (variation 2)"
+   },
+   "from_crash": "crash-mxbl1v919db",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-002-v3",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 13.6,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.51,
+    "seed": 3001,
+    "note": "10 degree slope down (variation 3)"
+   },
+   "from_crash": "crash-mxbl1v919db",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-002-v4",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.48,
+    "seed": 4001,
+    "note": "10 degree slope down (variation 4)"
+   },
+   "from_crash": "crash-mxbl1v919db",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-003-v1",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.1,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.48,
+    "seed": 1001,
+    "note": "10 degree slope down (variation 1)"
+   },
+   "from_crash": "crash-mxbl1nvqchw",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-003-v2",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 13.6,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.44,
+    "seed": 2001,
+    "note": "10 degree slope down (variation 2)"
+   },
+   "from_crash": "crash-mxbl1nvqchw",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-003-v3",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.8,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.5,
+    "seed": 3001,
+    "note": "10 degree slope down (variation 3)"
+   },
+   "from_crash": "crash-mxbl1nvqchw",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-003-v4",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.2,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.45,
+    "seed": 4001,
+    "note": "10 degree slope down (variation 4)"
+   },
+   "from_crash": "crash-mxbl1nvqchw",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-004-v1",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.2,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.49,
+    "seed": 1001,
+    "note": "10 degree slope down (variation 1)"
+   },
+   "from_crash": "crash-mxbl1h62vty",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-004-v2",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.4,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.4,
+    "seed": 2001,
+    "note": "10 degree slope down (variation 2)"
+   },
+   "from_crash": "crash-mxbl1h62vty",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-004-v3",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.51,
+    "seed": 3001,
+    "note": "10 degree slope down (variation 3)"
+   },
+   "from_crash": "crash-mxbl1h62vty",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-004-v4",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.44,
+    "seed": 4001,
+    "note": "10 degree slope down (variation 4)"
+   },
+   "from_crash": "crash-mxbl1h62vty",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-005-v1",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.87,
+    "seed": 1001,
+    "note": "10 degree slope up (variation 1)"
+   },
+   "from_crash": "crash-mxbl052mntv",
+   "reason": "stuck"
+  },
+  {
+   "id": "fail-005-v2",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 13.9,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.77,
+    "seed": 2001,
+    "note": "10 degree slope up (variation 2)"
+   },
+   "from_crash": "crash-mxbl052mntv",
+   "reason": "stuck"
+  },
+  {
+   "id": "fail-005-v3",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.84,
+    "seed": 3001,
+    "note": "10 degree slope up (variation 3)"
+   },
+   "from_crash": "crash-mxbl052mntv",
+   "reason": "stuck"
+  },
+  {
+   "id": "fail-005-v4",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.78,
+    "seed": 4001,
+    "note": "10 degree slope up (variation 4)"
+   },
+   "from_crash": "crash-mxbl052mntv",
+   "reason": "stuck"
+  },
+  {
+   "id": "fail-006-v1",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.83,
+    "seed": 1001,
+    "note": "10 degree slope up (variation 1)"
+   },
+   "from_crash": "crash-mxbkyi1oev2",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-006-v2",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.4,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.82,
+    "seed": 2001,
+    "note": "10 degree slope up (variation 2)"
+   },
+   "from_crash": "crash-mxbkyi1oev2",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-006-v3",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.87,
+    "seed": 3001,
+    "note": "10 degree slope up (variation 3)"
+   },
+   "from_crash": "crash-mxbkyi1oev2",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-006-v4",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.82,
+    "seed": 4001,
+    "note": "10 degree slope up (variation 4)"
+   },
+   "from_crash": "crash-mxbkyi1oev2",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-007-v1",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 13.6,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.45,
+    "seed": 1001,
+    "note": "10 degree slope up (variation 1)"
+   },
+   "from_crash": "crash-mxbkr22xgyt",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-007-v2",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.48,
+    "seed": 2001,
+    "note": "10 degree slope up (variation 2)"
+   },
+   "from_crash": "crash-mxbkr22xgyt",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-007-v3",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.51,
+    "seed": 3001,
+    "note": "10 degree slope up (variation 3)"
+   },
+   "from_crash": "crash-mxbkr22xgyt",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-007-v4",
+   "family": "slope_up",
+   "challenge": {
+    "ground": "slope",
+    "direction": "up",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.53,
+    "seed": 4001,
+    "note": "10 degree slope up (variation 4)"
+   },
+   "from_crash": "crash-mxbkr22xgyt",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-008-v1",
+   "family": "stairs_up",
+   "challenge": {
+    "ground": "stairs",
+    "direction": "up",
+    "rise_cm": 7.7,
+    "tread_cm": 50,
+    "steps": 2,
+    "slope_deg": 8,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.29,
+    "seed": 1001,
+    "note": "6 stairs up (variation 1)"
+   },
+   "from_crash": "crash-mxbjl3y6usr",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-008-v2",
+   "family": "stairs_up",
+   "challenge": {
+    "ground": "stairs",
+    "direction": "up",
+    "rise_cm": 8.0,
+    "tread_cm": 50,
+    "steps": 2,
+    "slope_deg": 8,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.36,
+    "seed": 2001,
+    "note": "6 stairs up (variation 2)"
+   },
+   "from_crash": "crash-mxbjl3y6usr",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-008-v3",
+   "family": "stairs_up",
+   "challenge": {
+    "ground": "stairs",
+    "direction": "up",
+    "rise_cm": 8.0,
+    "tread_cm": 50,
+    "steps": 2,
+    "slope_deg": 8,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.28,
+    "seed": 3001,
+    "note": "6 stairs up (variation 3)"
+   },
+   "from_crash": "crash-mxbjl3y6usr",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-008-v4",
+   "family": "stairs_up",
+   "challenge": {
+    "ground": "stairs",
+    "direction": "up",
+    "rise_cm": 8.0,
+    "tread_cm": 50,
+    "steps": 2,
+    "slope_deg": 8,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.21,
+    "seed": 4001,
+    "note": "6 stairs up (variation 4)"
+   },
+   "from_crash": "crash-mxbjl3y6usr",
+   "reason": "head_or_torso_hit"
+  },
+  {
+   "id": "fail-009-v1",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 13.6,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.54,
+    "seed": 1001,
+    "note": "10 degree slope down (variation 1)"
+   },
+   "from_crash": "crash-mxbj4hhk3qm",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-009-v2",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.52,
+    "seed": 2001,
+    "note": "10 degree slope down (variation 2)"
+   },
+   "from_crash": "crash-mxbj4hhk3qm",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-009-v3",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 14.7,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.43,
+    "seed": 3001,
+    "note": "10 degree slope down (variation 3)"
+   },
+   "from_crash": "crash-mxbj4hhk3qm",
+   "reason": "tilt"
+  },
+  {
+   "id": "fail-009-v4",
+   "family": "slope_down",
+   "challenge": {
+    "ground": "slope",
+    "direction": "down",
+    "rise_cm": 5,
+    "tread_cm": 35,
+    "steps": 6,
+    "slope_deg": 15.0,
+    "rough_cm": 2,
+    "grip": 0.3,
+    "speed_mps": 0.6,
+    "seed": 4001,
+    "note": "10 degree slope down (variation 4)"
+   },
+   "from_crash": "crash-mxbj4hhk3qm",
+   "reason": "tilt"
+  }
+ ],
+ "fixed": {
+  "slope": [
+   "slope-000",
+   "slope-025",
+   "slope-050",
+   "slope-075",
+   "slope-100",
+   "slope-125",
+   "slope-150",
+   "slope-175",
+   "slope-200",
+   "slope-225",
+   "slope-250",
+   "slope-275",
+   "slope-300",
+   "slope-325",
+   "slope-350",
+   "slope-375",
+   "slope-400",
+   "slope-425",
+   "slope-450",
+   "slope-475"
+  ],
+  "stairs": [
+   "stairs-000",
+   "stairs-025",
+   "stairs-050",
+   "stairs-075",
+   "stairs-100",
+   "stairs-125",
+   "stairs-150",
+   "stairs-175",
+   "stairs-200",
+   "stairs-225",
+   "stairs-250",
+   "stairs-275",
+   "stairs-300",
+   "stairs-325",
+   "stairs-350",
+   "stairs-375",
+   "stairs-400",
+   "stairs-425",
+   "stairs-450",
+   "stairs-475"
+  ],
+  "mountain": [
+   "mountain-000",
+   "mountain-025",
+   "mountain-050",
+   "mountain-075",
+   "mountain-100",
+   "mountain-125",
+   "mountain-150",
+   "mountain-175",
+   "mountain-200",
+   "mountain-225",
+   "mountain-250",
+   "mountain-275",
+   "mountain-300",
+   "mountain-325",
+   "mountain-350",
+   "mountain-375",
+   "mountain-400",
+   "mountain-425",
+   "mountain-450",
+   "mountain-475"
+  ]
+ },
+ "walking": {
+  "flat_share": 0.15
+ },
+ "focus": {
+  "stairs_up": {
+   "count": 1,
+   "rise_cm": [
+    7.0,
+    8.0
+   ]
+  },
+  "slope_up": {
+   "count": 3,
+   "slope_deg": [
+    13.0,
+    15.0
+   ]
+  },
+  "slope_down": {
+   "count": 6,
+   "slope_deg": [
+    13.0,
+    15.0
+   ]
+  }
+ },
+ "mix": {
+  "practice": {
+   "stairs_up": 0.0488,
+   "slope_up": 0.1171,
+   "slope_down": 0.2341
+  },
+  "old_mix": 0.45,
+  "flat": 0.15
+ },
+ "too_hard": []
+}

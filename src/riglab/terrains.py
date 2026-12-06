@@ -18,6 +18,7 @@ import mujoco
 import numpy as np
 
 from mjlab.terrains import config as terrain_presets
+from riglab.practice import degrees_to_slope, load_practice
 from mjlab.terrains.heightfield_terrains import color_by_height
 from mjlab.terrains.terrain_generator import (
     SubTerrainCfg,
@@ -34,6 +35,7 @@ MOUNTAIN_TIME_LIMIT_S = 20.0
 MOUNTAIN_START_PAD_M = 1.5
 MOUNTAIN_SPAWN_X_M = 0.9
 MOUNTAIN_PATCH_SIZE = (10.0, 10.0)
+PRACTICE_NUM_COLS = 20  # ground-type columns while practising (Phase 3 used 7)
 
 
 @dataclass(kw_only=True)
@@ -134,9 +136,73 @@ class MountainTerrainCfg(SubTerrainCfg):
         return TerrainOutput(origin=origin, geometries=[TerrainGeometry(geom=geom, hfield=field)])
 
 
-def make_riglab_terrains_cfg() -> TerrainGeneratorCfg:
-    """Curriculum terrain set for Riglab-Velocity-Rough."""
+def _practice_terrains(practice: dict) -> dict:
+    """Extra sub-terrains for an improvement run: the same kinds of ground, ranges narrowed to the failures."""
+    out = {}
+    for fam, share in practice["mix"]["practice"].items():
+        f = practice["focus"][fam]
+        if fam in ("stairs_up", "stairs_down"):
+            make = terrain_presets.pyramid_stairs_inv if fam == "stairs_up" else terrain_presets.pyramid_stairs
+            lo, hi = f["rise_cm"]
+            out["practice_" + fam] = make(
+                proportion=share, step_height_range=(lo / 100.0, hi / 100.0),
+                step_width=0.35, platform_width=2.0, border_width=0.8,
+            )
+        elif fam in ("slope_up", "slope_down"):
+            make = terrain_presets.hf_pyramid_slope_inv if fam == "slope_up" else terrain_presets.hf_pyramid_slope
+            lo, hi = f["slope_deg"]
+            out["practice_" + fam] = make(
+                proportion=share, slope_range=(degrees_to_slope(lo), degrees_to_slope(hi)),
+                platform_width=2.0, border_width=0.30, horizontal_scale=0.30,
+            )
+        elif fam == "mountain":
+            lo, hi = f["slope_deg"]
+            rlo, rhi = f["rough_cm"]
+            out["practice_mountain"] = MountainTerrainCfg(
+                proportion=share, height_range_m=(0.25, MOUNTAIN_HEIGHT_M),
+                steepness_deg_range=(lo, hi),
+                roughness_range_m=(max(0.0, rlo / 100.0), max(rhi / 100.0, 0.005)),
+                start_pad_m=1.2, spawn_x_m=0.75,
+            )
+        elif fam == "rough":
+            rlo, rhi = f["rough_cm"]
+            out["practice_rough"] = terrain_presets.random_rough(
+                proportion=share, noise_range=(max(0.01, rlo / 100.0), max(0.02, rhi / 100.0)),
+                noise_step=0.01, border_width=0.30, horizontal_scale=0.30, scale_with_difficulty=True,
+            )
+    return out
+
+
+def make_riglab_terrains_cfg(practice_path: str | None = None) -> TerrainGeneratorCfg:
+    """Curriculum terrain set for Riglab-Velocity-Rough.
+
+    With a practice set (training/practice_set.json) the ground is split into focused practice
+    ground (ranges narrowed to the browser failures), the old mix and flat walking.
+    Without one, this is exactly the Phase 3 terrain set.
+    """
     max_slope_15_deg = round(math.tan(math.radians(15.0)), 3)  # 0.268
+    cfg = _base_terrains_cfg(max_slope_15_deg)
+    practice = load_practice(practice_path)
+    if practice:
+        mix = practice["mix"]
+        base = cfg.sub_terrains
+        # The generator gives each ground type whole columns (1 column = 1/num_cols of the ground),
+        # so 20 columns and no type below 5%, or small types would get no column at all.
+        cfg.num_cols = PRACTICE_NUM_COLS
+        floor = 1.0 / PRACTICE_NUM_COLS
+        old_total = sum(t.proportion for k, t in base.items() if k != "flat")
+        for k, t in base.items():
+            t.proportion = mix["flat"] if k == "flat" else max(floor, t.proportion * mix["old_mix"] / old_total)
+        extra = _practice_terrains(practice)
+        # Whatever the floors added is taken from the biggest old ground type, so the total stays 1.
+        excess = sum(t.proportion for t in base.values()) + sum(t.proportion for t in extra.values()) - 1.0
+        biggest = max((t for k, t in base.items() if k != "flat"), key=lambda t: t.proportion)
+        biggest.proportion = max(floor, biggest.proportion - excess)
+        base.update(extra)
+    return cfg
+
+
+def _base_terrains_cfg(max_slope_15_deg: float) -> TerrainGeneratorCfg:
     return TerrainGeneratorCfg(
         size=(8.0, 8.0),
         border_width=20.0,

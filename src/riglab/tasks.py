@@ -8,6 +8,7 @@ Everything marked TUNE is a first guess that we will adjust after watching the r
 """
 
 import math
+import os
 
 import torch
 from mjlab.envs import ManagerBasedRlEnvCfg
@@ -61,7 +62,10 @@ def _make_riglab_env_cfg(rough: bool = False, play: bool = False) -> ManagerBase
         from riglab.terrains import make_riglab_terrains_cfg
 
         cfg.scene.terrain.terrain_type = "generator"
-        cfg.scene.terrain.terrain_generator = make_riglab_terrains_cfg()
+        # Improvement runs: RIGLAB_PRACTICE=training/practice_set.json focuses the ground on browser failures.
+        # Never in play mode, so the fixed tests and the scorers see the same ground as before.
+        practice = None if play else os.environ.get("RIGLAB_PRACTICE")
+        cfg.scene.terrain.terrain_generator = make_riglab_terrains_cfg(practice)
         cfg.scene.terrain.max_init_terrain_level = 5
         cfg.sim.njmax = 1500
         cfg.sim.mujoco.ccd_iterations = 500
