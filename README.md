@@ -1,6 +1,6 @@
 <div align="center">
 
-# riglab
+<img src="web/public/logo.svg" alt="riglab" height="64">
 
 **Describe the ground. Watch a humanoid try to walk it.**
 

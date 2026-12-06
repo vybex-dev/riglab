@@ -196,12 +196,33 @@
       #crashList { border-radius:var(--radius); }
       details { border-top:1px solid var(--rule); padding-top:14px; }
       @media (max-width: 980px) { .bar .home { display:none; } }
+
+      /* ---- simulator: frame, keys, sparkline, footer */
+      .stage::after { content:""; position:absolute; inset:10px; pointer-events:none; --c:rgba(13,16,19,.55);
+        background:
+          linear-gradient(var(--c),var(--c)) 0 0/18px 1.5px no-repeat, linear-gradient(var(--c),var(--c)) 0 0/1.5px 18px no-repeat,
+          linear-gradient(var(--c),var(--c)) 100% 0/18px 1.5px no-repeat, linear-gradient(var(--c),var(--c)) 100% 0/1.5px 18px no-repeat,
+          linear-gradient(var(--c),var(--c)) 0 100%/18px 1.5px no-repeat, linear-gradient(var(--c),var(--c)) 0 100%/1.5px 18px no-repeat,
+          linear-gradient(var(--c),var(--c)) 100% 100%/18px 1.5px no-repeat, linear-gradient(var(--c),var(--c)) 100% 100%/1.5px 18px no-repeat; }
+      .keys { left:24px; bottom:26px; display:flex; gap:14px; font-size:12px; color:var(--muted); align-items:center; }
+      .keys kbd { font:600 11px "Archivo",sans-serif; padding:2px 7px; border:1px solid var(--rule); border-bottom-width:2px; border-radius:4px; background:var(--paper); color:var(--ink); margin-right:5px; }
+      .spark { grid-column:1/-1; margin-top:8px; padding-top:8px; border-top:1px solid var(--rule); }
+      .spark canvas { display:block; width:100%; height:30px; }
+      .spark small { display:block; margin-top:4px; font-size:11px; color:var(--muted); }
+      .sfoot { display:flex; justify-content:space-between; align-items:center; padding:16px 0 0; border-top:1px solid var(--rule); font-size:13px; }
+      .sfoot a { color:var(--muted); text-decoration:none; } .sfoot a:hover { color:var(--ink); }
+      a.brand svg { margin-right:2px; }
+      @media (max-width: 980px) { .keys { display:none; } }
+.powered-by-vybex{text-decoration:none;color:var(--muted);white-space:nowrap;font-size:13px}.powered-by-vybex:hover{color:var(--ink)}
+.pbv-wordmark{font-weight:700;letter-spacing:.01em;color:#6d4aff}
+@keyframes vybex-holo-shift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@supports (color:oklch(.5 .1 100)){.pbv-wordmark{background-image:linear-gradient(135deg,oklch(.65 .22 295) 0%,oklch(.72 .22 340) 30%,oklch(.85 .16 200) 60%,oklch(.88 .18 130) 100%);background-size:200% 200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:vybex-holo-shift 8s ease-in-out infinite}}
     </style>
   </head>
   <body>
     <div class="app">
       <header class="bar">
-        <a class="brand" href="./" aria-label="riglab home"><span class="brand">riglab</span></a>
+        <a class="brand" href="./" aria-label="riglab home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -816 3081 1083" role="img" aria-label="riglab" class="logo" style="height:20px;width:auto;display:block"><path fill="currentColor" d="M67.3 0V-527H190.6L201.6 -438.1H209.4Q221.6 -466.6 242.1 -489.6Q262.6 -512.5 291.9 -525.9Q321.1 -539.2 357.6 -539.2Q375.9 -539.2 392.6 -536.4Q409.3 -533.7 421.9 -528.8V-399.3H354.9Q318.8 -399.3 293.1 -387.8Q267.4 -376.4 251 -355.9Q234.6 -335.4 226.8 -309Q219 -282.7 219 -252.4V0Z M487.3 0V-527H639V0Z M861.7 197.1Q820.5 197.1 784.8 183.7Q749.1 170.4 727.4 142.3Q705.8 114.2 705.8 70.8Q705.8 30.5 732.9 1.1Q759.9 -28.3 800.5 -42.4Q771.2 -57.6 756.6 -82.2Q742 -106.9 742 -136.5Q742 -177.2 770.5 -205.9Q799 -234.6 844.8 -241.7Q805.5 -263.7 782.3 -296.9Q759.1 -330 759.1 -369.5Q759.1 -430 793 -467.4Q826.8 -504.8 890.6 -521.9Q954.4 -539 1044 -539Q1077.9 -539 1108.1 -535.7Q1138.3 -532.5 1164.5 -526.4Q1210.2 -548.1 1231.7 -574.2Q1253.1 -600.3 1256.2 -619.4H1397Q1396.5 -582.1 1380.8 -554.9Q1365.1 -527.7 1336.8 -510Q1308.5 -492.3 1268.3 -483.3Q1297.5 -462.5 1313.2 -433.6Q1328.9 -404.7 1328.9 -368.8Q1328.9 -311.6 1298.7 -273.9Q1268.6 -236.2 1211.8 -217.7Q1155.1 -199.2 1074.3 -199.2H953.7Q925.4 -199.2 910.7 -189.6Q896 -180 896 -162.9Q896 -146.5 910.1 -135.9Q924.1 -125.3 955.7 -125.3H1236.2Q1311.9 -125.3 1352.5 -81.7Q1393.1 -38.2 1393.1 28.8Q1393.1 79 1366.6 116.8Q1340.1 154.7 1295.6 175.9Q1251.2 197.1 1196.3 197.1Z M914.5 99H1181.4Q1197.8 99 1211.2 92.6Q1224.6 86.2 1232.5 73.8Q1240.4 61.3 1240.4 45.2Q1240.4 19.9 1223.5 6.3Q1206.7 -7.3 1183.1 -7.3H917.3Q892 -7.3 875.1 6.2Q858.2 19.7 858.2 44.4Q858.2 69.1 874.2 84.1Q890.1 99 914.5 99Z M1044.3 -294.8Q1106.8 -294.8 1142 -312Q1177.2 -329.1 1177.2 -368.9Q1177.2 -408.8 1142 -426.1Q1106.8 -443.4 1044.3 -443.4Q982.1 -443.4 946.8 -426.1Q911.4 -408.8 911.4 -368.9Q911.4 -341.6 927.3 -325.2Q943.1 -308.7 972.9 -301.8Q1002.7 -294.8 1044.3 -294.8Z M1451.3 0V-724H1603V0Z M1907.4 12Q1865.6 12 1827.6 5Q1789.5 -2 1759.9 -18.9Q1730.3 -35.9 1713.4 -65.7Q1696.5 -95.6 1696.5 -141.5Q1696.5 -202.9 1728.2 -238.9Q1759.9 -274.9 1818 -292.4Q1876.2 -309.8 1955.1 -315.2Q2034.1 -320.6 2127.9 -320.6V-345.7Q2127.9 -375.4 2114.2 -394.1Q2100.6 -412.7 2072.1 -421.4Q2043.5 -430.1 1997.1 -430.1Q1959.3 -430.1 1930.4 -423.9Q1901.4 -417.8 1885.3 -406.1Q1869.2 -394.4 1869.2 -377.1V-366.4H1717.9Q1716.9 -370.6 1716.7 -374.5Q1716.4 -378.4 1716.4 -383.7Q1716.4 -430.4 1749.5 -465.3Q1782.7 -500.3 1846.9 -519.6Q1911.2 -539 2004.6 -539Q2093.7 -539 2154.9 -521.3Q2216.2 -503.6 2247.9 -465.3Q2279.6 -427 2279.6 -364.2V-138.6Q2279.6 -120.3 2288 -110.4Q2296.3 -100.5 2313.4 -100.5H2359.9V-5.4Q2348.5 -0.8 2322.4 5.5Q2296.2 11.8 2263.8 11.8Q2222.5 11.8 2197 1.7Q2171.6 -8.3 2158.6 -25.9Q2145.7 -43.5 2140.5 -65.5H2133Q2107.6 -41.8 2073.3 -24.1Q2038.9 -6.3 1997.2 2.8Q1955.6 12 1907.4 12Z M1950.1 -97.5Q1978.2 -97.5 2009 -104.3Q2039.9 -111.1 2067 -124.2Q2094.2 -137.3 2111 -157Q2127.9 -176.8 2127.9 -202.7V-231Q2035.5 -231 1973.2 -223.4Q1910.8 -215.8 1879.6 -198.2Q1848.3 -180.6 1848.3 -149.9Q1848.3 -129.3 1862.6 -118Q1876.9 -106.7 1900.3 -102.1Q1923.7 -97.5 1950.1 -97.5Z M2752.2 12Q2692.8 12 2642.5 -9.1Q2592.3 -30.2 2557.7 -79.5H2549.8L2537.4 0H2414.4V-724H2566V-463.8H2573.1Q2593.6 -489 2622.4 -505.7Q2651.3 -522.5 2686.2 -530.7Q2721.1 -539 2758.8 -539Q2832.3 -539 2888.3 -509.3Q2944.3 -479.5 2976.1 -418.6Q3008 -357.8 3008 -263.5Q3008 -170.1 2976 -108.8Q2943.9 -47.5 2886.6 -17.7Q2829.3 12 2752.2 12Z M2709.6 -109.7Q2756.9 -109.7 2789 -126.5Q2821.2 -143.3 2837.2 -175.8Q2853.3 -208.2 2853.3 -254.5V-272Q2853.3 -318.5 2837.2 -350.7Q2821.2 -382.9 2789.6 -400.1Q2758.1 -417.3 2710.7 -417.3Q2675.4 -417.3 2648.2 -406.9Q2621.1 -396.5 2602.6 -377.5Q2584 -358.5 2574.6 -330.8Q2565.2 -303.1 2565.2 -268V-257.7Q2565.2 -211.4 2581.7 -178.3Q2598.2 -145.2 2630.6 -127.5Q2663.1 -109.7 2709.6 -109.7Z"/><circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c"/></svg></a>
         <span class="tool">Simulator</span>
         <span class="spacer"></span>
         <a class="home" href="./">Overview</a>
@@ -243,6 +264,7 @@
             <div class="row"><button id="loadJson">Load JSON</button><button id="copyJson">Copy</button></div>
           </details>
         </section>
+        <div class="sfoot"><a href="https://github.com/vybex-dev/riglab">Source</a><a class="powered-by-vybex" href="https://vybex-dev.vercel.app" target="_blank" rel="noopener">Powered by <span class="pbv-wordmark">VYBEX</span></a></div>
       </aside>
 
       <main class="stage" id="stage">
@@ -256,6 +278,7 @@
             <dt>Upright</dt><dd id="t_upright">1.00</dd>
             <dt>Distance</dt><dd><span id="t_x">0.00</span> m</dd>
             <dt>Shoves</dt><dd id="t_shoves">0</dd>
+            <div class="spark"><canvas id="spark" width="300" height="60"></canvas><small>Upright, this run</small></div>
           </dl>
         </div>
         <div class="overlay transport">
@@ -267,6 +290,7 @@
           <span class="sep"></span>
           <label class="check"><input type="checkbox" id="stopOnFail" checked /> Stop at first fall</label>
         </div>
+        <div class="overlay keys"><span><kbd>Space</kbd>Run</span><span><kbd>R</kbd>Reset</span><span><kbd>S</kbd>Shove</span></div>
       </main>
 
       <aside class="side log" aria-label="Crash log">
@@ -294,6 +318,28 @@
         </section>
       </aside>
     </div>
+    <script>
+      (() => {
+        const $ = (id) => document.getElementById(id), cv = $("spark"), c = cv.getContext("2d"), buf = [];
+        function draw() {
+          const w = cv.width, h = cv.height; c.clearRect(0, 0, w, h);
+          c.strokeStyle = "#c9cfd3"; c.lineWidth = 1; c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke();
+          c.strokeStyle = $("status").classList.contains("fell") ? "#b3261e" : "#2f6fe4"; c.lineWidth = 2.5; c.beginPath();
+          buf.forEach((v, i) => { const x = (i / 149) * w, y = h - 5 - Math.max(0, Math.min(1, v)) * (h - 10); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+          c.stroke();
+        }
+        new MutationObserver(() => {
+          if (parseFloat($("t_time").textContent) < 0.05) buf.length = 0;
+          buf.push(parseFloat($("t_upright").textContent) || 0); if (buf.length > 150) buf.shift(); draw();
+        }).observe($("t_upright"), { childList: true, characterData: true, subtree: true });
+        draw();
+        addEventListener("keydown", (e) => {
+          if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) return;
+          const id = { " ": "run", r: "reset", s: "shove" }[e.key.toLowerCase()];
+          if (id) { e.preventDefault(); $(id).click(); }
+        });
+      })();
+    </script>
     <script type="module" src="/src/challenge_run.ts"></script>
   </body>
 </html>
