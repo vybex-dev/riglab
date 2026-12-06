@@ -43,6 +43,15 @@
       <div class="row"><select id="policy"></select></div>
       <div id="card"></div>
 
+      <h3>Describe it (AI)</h3>
+      <textarea id="aiText" maxlength="500" rows="2" style="width:100%;box-sizing:border-box" placeholder="e.g. a house staircase, 12 steps up, 17 cm high"></textarea>
+      <div class="row">
+        <input type="file" id="aiPhoto" accept="image/*" style="flex:1;min-width:0" />
+        <button id="aiAsk">Make challenge</button>
+      </div>
+      <div style="font-size:11px;color:#667">Photos are shrunk on your device before they are sent. Avoid people and private places.</div>
+      <div id="aiStatus" style="font-size:12px"></div>
+
       <h3>Challenge</h3>
       <div class="row"><select id="preset"></select><button id="loadPreset">Load</button></div>
       <div class="row"><select id="ground"></select><select id="direction"></select></div>

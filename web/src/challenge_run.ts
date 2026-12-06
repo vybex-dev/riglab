@@ -14,6 +14,8 @@ import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
 import { LIMITS, PRESETS, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
 import { buildWorld } from "./terrain.ts";
 import { FallDetector, type Verdict } from "./fallDetector.ts";
+import { AiError, askAi } from "./askAi.ts";
+import { challengeFromAnswer } from "./aiChallenge.ts";
 import {
   REASON_TEXT, describeCrash, downloadText, exportText, loadCrashes, parseImport, saveCrashes,
   type CrashRecord, type Frame,
@@ -258,6 +260,30 @@ async function applyFields() {
 const presetSel = $<HTMLSelectElement>("preset");
 Object.keys(PRESETS).forEach((name) => presetSel.add(new Option(name, name)));
 $("loadPreset").onclick = () => void loadChallenge(PRESETS[presetSel.value]);
+
+// ---- words and photo: the AI fills the challenge; the person looks at it and presses Run
+const aiStatus = $("aiStatus");
+$("aiAsk").onclick = async () => {
+  const button = $<HTMLButtonElement>("aiAsk");
+  button.disabled = true;
+  aiStatus.style.color = "";
+  aiStatus.textContent = "Asking...";
+  try {
+    const answer = await askAi($<HTMLTextAreaElement>("aiText").value, $<HTMLInputElement>("aiPhoto").files?.[0] ?? null);
+    const result = challengeFromAnswer(answer);
+    if (!result.ok) throw new AiError(result.reason);
+    await loadChallenge(result.challenge); // sliders and ground are set; nothing runs yet
+    $("changes").textContent = result.changes.length ? "Scaled and adjusted: " + result.changes.join("; ") : "";
+    aiStatus.textContent = "Done. Check the sliders, then press Run.";
+  } catch (e) {
+    aiStatus.style.color = "#b00020";
+    aiStatus.textContent =
+      (e instanceof AiError ? e.message : "Something went wrong.") + " You can pick a ready-made challenge below instead.";
+    presetSel.focus();
+  } finally {
+    button.disabled = false;
+  }
+};
 
 $("loadJson").onclick = () => {
   try {
