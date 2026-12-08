@@ -24,7 +24,7 @@ import {
   buildReport, familyOf, findings, reportText, summarize,
   type BoundaryFinding, type Check, type ErrorLog, type ModelInfo, type RunMeta, type RunResult,
 } from "./agentReport.ts";
-import { FOG_COLOR, VIEWS, addCourseMarkers, skyTexture } from "./compareStage.ts";
+import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, skyTexture, type ViewName } from "./compareStage.ts";
 
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
@@ -35,12 +35,12 @@ const SHOVE_DECISIONS = 5;
 const SHOVE_FORCE_N = 120;
 const TRACE_SECONDS = 2;
 const WALL_LIMIT_MS = 120_000; // one run may take at most this long in real time
-const PREVIEW_MAX_SPEEDUP = 6; // with the 3D preview on, the simulation is held to 6x real time
 const CHECKPOINT_KEY = "riglab.agent.checkpoint.v1";
 
 type PolicyVersion = { id: string; label: string; file: string; card?: string };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Give the page a turn. MessageChannel is not slowed down when the tab is in the background. */
 const yieldUi = () =>
@@ -120,6 +120,24 @@ function fitStage() {
 }
 new ResizeObserver(fitStage).observe(stage);
 fitStage();
+
+let tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null = null;
+controls?.addEventListener("start", () => {
+  tween = null;
+});
+
+function setView(name: ViewName) {
+  document.querySelectorAll("#viewGrp button").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.v === name)));
+  if (!controls) return;
+  const to = new THREE.Spherical().setFromVector3(VIEWS[name]);
+  if (reduceMotion) {
+    tween = null;
+    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(to));
+    return;
+  }
+  const offset = camera.position.clone().sub(controls.target);
+  tween = { from: new THREE.Spherical().setFromVector3(offset), to, t0: performance.now() };
+}
 
 // ------------------------------------------------------------------ files the agent needs
 const baseXml = await (await fetch(base + "models/riglab.xml")).text();
@@ -258,6 +276,9 @@ let paused = false;
 let currentTestId: string | null = null;
 let live: { body: PhysicsBody; runner: PolicyRunner } | null = null;
 let previewOn = true;
+let previewRate = 4;
+let paceSim = 0;
+let paceWall = performance.now();
 
 function setState(s: State) {
   state = s;
@@ -372,6 +393,8 @@ async function simulate(tc: TestCase): Promise<Simulated> {
     let prevTime = 0;
     let actionSq = 0;
     let lastUi = performance.now();
+    paceSim = 0;
+    paceWall = performance.now();
 
     for (;;) {
       if (stopRequested) throw new AgentError("aborted", "stopped by the user");
@@ -426,12 +449,16 @@ async function simulate(tc: TestCase): Promise<Simulated> {
       if (now - lastUi > 30) {
         lastUi = now;
         $("t_time").textContent = runner.time.toFixed(2);
-        // 3D preview: hold the run to a few times real time so the eye can follow it.
+        // 3D preview: pace the simulation to the selected playback speed.
         if (renderer && previewOn) {
-          const ahead = runner.time / PREVIEW_MAX_SPEEDUP - (now - wall0) / 1000;
+          const ahead = (runner.time - paceSim) / previewRate - (now - paceWall) / 1000;
           if (ahead > 0.01) await sleep(Math.min(ahead * 1000, 100));
         }
-        while (paused && !stopRequested) await sleep(100);
+        if (paused) {
+          while (paused && !stopRequested) await sleep(100);
+          paceSim = runner.time;
+          paceWall = performance.now();
+        }
         await yieldUi();
       }
     }
@@ -832,13 +859,55 @@ $<HTMLSelectElement>("level").onchange = refreshPlanInfo;
 $<HTMLInputElement>("boundary").onchange = refreshPlanInfo;
 $<HTMLInputElement>("preview").onchange = (e) => {
   previewOn = (e.target as HTMLInputElement).checked && renderer !== null;
+  document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.disabled = !previewOn));
 };
 if (!renderer) {
   $<HTMLInputElement>("preview").checked = false;
   $<HTMLInputElement>("preview").disabled = true;
   $("previewNote").textContent = "(no WebGL on this device)";
   previewOn = false;
+  document.querySelectorAll<HTMLButtonElement>("#viewGrp button, #rateGrp button, #zoomIn, #zoomOut").forEach((b) => (b.disabled = true));
 }
+
+function setRate(r: number) {
+  previewRate = r;
+  paceSim = live?.runner.time ?? 0;
+  paceWall = performance.now();
+  document.querySelectorAll("#rateGrp button").forEach((b) => b.setAttribute("aria-pressed", String(Number((b as HTMLElement).dataset.r) === r)));
+}
+document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.onclick = () => setRate(Number(b.dataset.r))));
+
+document.querySelectorAll<HTMLButtonElement>("#viewGrp button").forEach((b) => (b.onclick = () => setView(b.dataset.v as ViewName)));
+const zoom = (d: number) =>
+  renderer?.domElement.dispatchEvent(new WheelEvent("wheel", { deltaY: d * 240, bubbles: true, cancelable: true }));
+for (const [id, d] of [
+  ["zoomIn", -1],
+  ["zoomOut", 1],
+] as const) {
+  let t: number;
+  const b = $(id);
+  b.onpointerdown = (e) => {
+    e.preventDefault();
+    zoom(d);
+    t = window.setInterval(() => zoom(d), 70);
+  };
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => clearInterval(t)));
+}
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = document.activeElement?.tagName ?? "";
+  const k = e.key.toLowerCase();
+  if (tag === "TEXTAREA" || tag === "SELECT") return;
+  if (tag === "INPUT" && (document.activeElement as HTMLInputElement).type !== "range") return;
+  if (tag === "BUTTON" && (k === " " || k === "enter")) return;
+  if (k === " ") {
+    e.preventDefault();
+    if (state === "running" || state === "paused") $("pause").click();
+    else $("start").click();
+  } else if (k === "+" || k === "=") zoom(-1);
+  else if (k === "-") zoom(1);
+  else if (/^[1-5]$/.test(k)) setView(VIEW_NAMES[Number(k) - 1]);
+});
 
 const bundled = $<HTMLSelectElement>("bundled");
 bundled.add(new Option("Or try a bundled model", ""));
@@ -884,18 +953,26 @@ renderer?.setAnimationLoop((now) => {
   if (live && !previewOn) return; // preview off while running: leave the GPU alone
   if (now - lastRenderEnd < renderCost * 2) return;
   const t0 = performance.now();
-  if (live) {
-    live.body.redraw();
-    const q = live.body.data.qpos;
-    const target = new THREE.Vector3(q[1], Math.max(q[2], 0.2), q[0]);
+  const q = live?.body.data.qpos;
+  const target = q ? new THREE.Vector3(q[1], Math.max(q[2], 0.2), q[0]) : controls.target.clone();
+  if (live) live.body.redraw();
+  if (tween) {
+    const k = Math.min(1, (now - tween.t0) / 480);
+    const e = 1 - Math.pow(1 - k, 3);
+    const { from, to } = tween;
+    let dTheta = to.theta - from.theta;
+    dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));
+    const off = new THREE.Vector3().setFromSpherical(
+      new THREE.Spherical(from.radius + (to.radius - from.radius) * e, from.phi + (to.phi - from.phi) * e, from.theta + dTheta * e),
+    );
+    camera.position.copy(target).add(off);
+    if (k >= 1) tween = null;
+  } else if (live) {
     camera.position.add(target.clone().sub(controls.target));
-    controls.target.copy(target);
-    sun.target.position.copy(target);
-    sun.position.copy(target).add(new THREE.Vector3(2.4, 5, 3));
-  } else {
-    sun.target.position.copy(controls.target);
-    sun.position.copy(controls.target).add(new THREE.Vector3(2.4, 5, 3));
   }
+  controls.target.copy(target);
+  sun.target.position.copy(target);
+  sun.position.copy(target).add(new THREE.Vector3(2.4, 5, 3));
   controls.update();
   renderer.render(scene, camera);
   lastRenderEnd = performance.now();
@@ -903,6 +980,7 @@ renderer?.setAnimationLoop((now) => {
 });
 
 setState("idle");
+setView("angle");
 renderSummary();
 refreshPlanInfo();
 offerRecovery();

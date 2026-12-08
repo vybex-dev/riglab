@@ -185,6 +185,38 @@
         outline-offset: 2px;
       }
 
+      /* segmented choice chips */
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chips button {
+        height: 30px;
+        padding: 0 11px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .chips.tight {
+        gap: 4px;
+      }
+      .chips.tight button {
+        padding: 0 7px;
+        font-size: 12.5px;
+      }
+      .chips button:hover:not(:disabled) {
+        border-color: var(--ink);
+      }
+      .chips button[aria-pressed="true"] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+        font-weight: 600;
+      }
+
       /* ---- app: setup rail left, 3D stage center, results rail right */
       .app {
         display: grid;
@@ -193,7 +225,7 @@
       }
       .rail {
         display: grid;
-        grid-template-rows: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
         min-height: 0;
         background: var(--panel);
         border-right: 1px solid var(--line);
@@ -201,6 +233,29 @@
       .rail.log {
         border-right: 0;
         border-left: 1px solid var(--line);
+        grid-template-rows: minmax(0, 1fr);
+      }
+      .keys {
+        margin: 0;
+        padding: 11px 20px;
+        border-top: 1px solid var(--line2);
+        font-size: 12px;
+        color: var(--steel);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+      }
+      kbd {
+        display: inline-block;
+        min-width: 18px;
+        padding: 0 5px;
+        border: 1px solid var(--line);
+        border-bottom-width: 2px;
+        border-radius: 4px;
+        background: var(--raise);
+        font: 600 11px/16px var(--num);
+        text-align: center;
+        color: var(--ink);
       }
       .rail-scroll {
         overflow-y: auto;
@@ -555,6 +610,23 @@
       .dock button:hover:not(:disabled) {
         background: rgba(255, 255, 255, 0.1);
       }
+      .dock button[aria-pressed="true"] {
+        background: rgba(255, 255, 255, 0.17);
+      }
+      .dock .sep {
+        width: 1px;
+        height: 20px;
+        margin: 0 4px;
+        background: rgba(255, 255, 255, 0.16);
+      }
+      .dock .grp {
+        display: flex;
+        gap: 2px;
+      }
+      .dock .grp button {
+        padding: 0 10px;
+        font-weight: 500;
+      }
       .dock .go {
         background: #fff;
         color: var(--ink);
@@ -881,7 +953,7 @@
                   ><input type="checkbox" id="preview" checked /><span
                     >Live 3D preview <small id="previewNote"></small></span
                   ><small
-                    >runs at most 6x real time; turn off for full speed</small
+                    >limits speed to the dock setting; turn off for full speed</small
                   ></label
                 >
                 <label class="check"
@@ -891,6 +963,53 @@
                 >
               </div>
               <p class="note" id="planInfo"></p>
+            </div>
+          </section>
+
+          <section>
+            <h2>Camera</h2>
+            <div class="stack">
+              <div
+                class="chips tight"
+                id="viewGrp"
+                role="group"
+                aria-label="Camera view"
+              >
+                <button type="button" data-v="angle" aria-pressed="true">
+                  Angle</button
+                ><button type="button" data-v="side" aria-pressed="false">
+                  Side</button
+                ><button type="button" data-v="chase" aria-pressed="false">
+                  Chase</button
+                ><button type="button" data-v="front" aria-pressed="false">
+                  Front</button
+                ><button type="button" data-v="top" aria-pressed="false">
+                  Top
+                </button>
+              </div>
+              <div class="row2">
+                <span class="note" style="flex: 1"
+                  >Orbit with mouse or trackpad</span
+                ><button
+                  id="zoomOut"
+                  class="btn sm"
+                  type="button"
+                  aria-label="Zoom out"
+                  title="Zoom out (-)"
+                  style="flex: none; width: 36px"
+                >
+                  &minus;</button
+                ><button
+                  id="zoomIn"
+                  class="btn sm"
+                  type="button"
+                  aria-label="Zoom in"
+                  title="Zoom in (+)"
+                  style="flex: none; width: 36px"
+                >
+                  +
+                </button>
+              </div>
             </div>
           </section>
 
@@ -914,6 +1033,11 @@
             </ol>
           </section>
         </div>
+        <p class="keys">
+          <span><kbd>Space</kbd> start / pause</span
+          ><span><kbd>1</kbd>&ndash;<kbd>5</kbd> view</span
+          ><span><kbd>+</kbd><kbd>&minus;</kbd> zoom</span>
+        </p>
       </aside>
 
       <main class="stage">
@@ -956,6 +1080,18 @@
             </button>
             <button id="pause" type="button" disabled>Pause</button>
             <button id="stop" type="button" disabled>Stop</button>
+            <span class="sep"></span>
+            <div class="grp" id="rateGrp" role="group" aria-label="Preview speed">
+              <button type="button" data-r="0.5" aria-pressed="false">
+                0.5&times;</button
+              ><button type="button" data-r="1" aria-pressed="false">
+                1&times;</button
+              ><button type="button" data-r="2" aria-pressed="false">
+                2&times;</button
+              ><button type="button" data-r="4" aria-pressed="true">
+                4&times;
+              </button>
+            </div>
           </div>
         </div>
       </main>
@@ -1000,6 +1136,11 @@
             </div>
           </section>
         </div>
+        <p class="keys">
+          <span><kbd>Space</kbd> start / pause</span
+          ><span><kbd>1</kbd>&ndash;<kbd>5</kbd> view</span
+          ><span><kbd>+</kbd><kbd>&minus;</kbd> zoom</span>
+        </p>
       </aside>
     </div>
 
