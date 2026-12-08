@@ -26,6 +26,15 @@ export const mjToThree = new THREE.Matrix4().set(
 /** Colours of the floor and its grid. A page may change them before it builds a body. */
 export const stageTheme = { floor: 0x2b3f55, gridMajor: 0x5b7a99, gridMinor: 0x3d5670 };
 
+// Loading MuJoCo's .wasm takes ~100 ms and ~30 MB. Load it ONCE and share it, otherwise a page that
+// builds many bodies (the auto agent builds hundreds) runs out of memory.
+let mujocoModule: Promise<MainModule> | null = null;
+const getMujoco = () => (mujocoModule ??= loadMujoco());
+/** Throw the shared MuJoCo away. The next body loads a fresh one. Used after a wasm crash. */
+export function resetMujocoModule() {
+  mujocoModule = null;
+}
+
 export class PhysicsBody {
   readonly mujoco: MainModule;
   readonly model: MjModel;
@@ -54,7 +63,7 @@ export class PhysicsBody {
   /** Build from body-file text. `prepare` runs after compiling and before anything is drawn
    *  (used to fill a height-field and set the grip, see terrain.ts). */
   static async fromXml(xml: string, prepare?: (mujoco: MainModule, model: MjModel) => void): Promise<PhysicsBody> {
-    const mujoco = await loadMujoco();
+    const mujoco = await getMujoco();
     const model = mujoco.MjModel.from_xml_string(xml);
     prepare?.(mujoco, model);
     return new PhysicsBody(mujoco, model, new mujoco.MjData(model));
