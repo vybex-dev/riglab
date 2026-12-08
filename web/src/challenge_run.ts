@@ -15,7 +15,7 @@ import {
   type CrashRecord, type Frame,
 } from "./crashLog.ts";
 import { Telemetry } from "./compareCharts.ts";
-import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, skyTexture, type ViewName } from "./compareStage.ts";
+import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, createScanOverlay, skyTexture, type ViewName } from "./compareStage.ts";
 
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
@@ -159,8 +159,7 @@ let trace: Frame[] = [];
 let fullTrace: Frame[] = [];
 let pinnedGhost: { label: string; challengeKey: string; frames: Frame[] } | null = null;
 let activeGhost: ReturnType<PhysicsBody["createGhost"]> | null = null;
-let scanLines: THREE.LineSegments | null = null;
-let scanDots: THREE.Points | null = null;
+let scanOverlay: ReturnType<typeof createScanOverlay> | null = null;
 
 let crashes: CrashRecord[] = loadCrashes();
 let replay: { frames: Frame[]; startedAt: number; rate: number; label: string } | null = null;
@@ -183,26 +182,7 @@ function setRunning(on: boolean) {
 }
 
 function syncScan() {
-  if (!scanLines || !scanDots || !runner) return;
-  scanLines.visible = showScan;
-  scanDots.visible = showScan;
-  if (!showScan) return;
-  const posAttr = scanLines.geometry.getAttribute("position") as THREE.BufferAttribute;
-  const arr = posAttr.array as Float32Array;
-  const starts = runner.scanStarts;
-  const hits = runner.scanHits;
-  for (let i = 0; i < 105; i++) {
-    arr[6 * i + 0] = starts[3 * i + 0];
-    arr[6 * i + 1] = starts[3 * i + 1];
-    arr[6 * i + 2] = starts[3 * i + 2];
-    arr[6 * i + 3] = hits[3 * i + 0];
-    arr[6 * i + 4] = hits[3 * i + 1];
-    arr[6 * i + 5] = hits[3 * i + 2];
-  }
-  posAttr.needsUpdate = true;
-  const dotAttr = scanDots.geometry.getAttribute("position") as THREE.BufferAttribute;
-  (dotAttr.array as Float32Array).set(hits);
-  dotAttr.needsUpdate = true;
+  if (scanOverlay && runner) scanOverlay.sync(runner.scanStarts, runner.scanHits, showScan);
 }
 
 const challengeKey = (c: Challenge) => JSON.stringify({ ...c, speed_mps: 0, note: "" });
@@ -297,14 +277,7 @@ async function loadChallenge(input: unknown, extraChanges: string[] = []) {
     m.castShadow = !(m.geometry instanceof THREE.PlaneGeometry);
   });
 
-  // 105 blue height-scan rays + hit dots in MuJoCo space
-  const lineGeo = new THREE.BufferGeometry();
-  lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(105 * 6), 3));
-  scanLines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0x2f6fe4, transparent: true, opacity: 0.35 }));
-  const dotGeo = new THREE.BufferGeometry();
-  dotGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(105 * 3), 3));
-  scanDots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: 0x2f6fe4, size: 0.032 }));
-  next.root.add(scanLines, scanDots);
+  scanOverlay = createScanOverlay(next.root);
 
   if (pinnedGhost && pinnedGhost.challengeKey === challengeKey(challenge)) {
     activeGhost = next.createGhost();

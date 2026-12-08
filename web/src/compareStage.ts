@@ -123,3 +123,35 @@ export function addCourseMarkers(root: THREE.Object3D, c: Challenge, goalX: numb
   curtain.position.set(goalX, 0, base + H / 2);
   root.add(curtain);
 }
+
+/** 105 blue height-scan rays + hit dots drawn in MuJoCo space inside `root`. */
+export function createScanOverlay(root: THREE.Object3D, count = 105) {
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 6), 3));
+  const lines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0x2f6fe4, transparent: true, opacity: 0.35 }));
+  const dotGeo = new THREE.BufferGeometry();
+  dotGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  const dots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: 0x2f6fe4, size: 0.032 }));
+  root.add(lines, dots);
+  return {
+    sync(scanStarts: Float32Array, scanHits: Float32Array, visible: boolean) {
+      lines.visible = visible;
+      dots.visible = visible;
+      if (!visible) return;
+      const posAttr = lineGeo.getAttribute("position") as THREE.BufferAttribute;
+      const arr = posAttr.array as Float32Array;
+      for (let i = 0; i < count; i++) {
+        arr[6 * i + 0] = scanStarts[3 * i + 0];
+        arr[6 * i + 1] = scanStarts[3 * i + 1];
+        arr[6 * i + 2] = scanStarts[3 * i + 2];
+        arr[6 * i + 3] = scanHits[3 * i + 0];
+        arr[6 * i + 4] = scanHits[3 * i + 1];
+        arr[6 * i + 5] = scanHits[3 * i + 2];
+      }
+      posAttr.needsUpdate = true;
+      const dotAttr = dotGeo.getAttribute("position") as THREE.BufferAttribute;
+      (dotAttr.array as Float32Array).set(scanHits);
+      dotAttr.needsUpdate = true;
+    },
+  };
+}

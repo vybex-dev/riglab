@@ -20,7 +20,7 @@ import { REASON_TEXT, describeChallenge, downloadText } from "./crashLog.ts";
 import { AiError, askAi, warmAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import { Telemetry } from "./compareCharts.ts";
-import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, skyTexture, type ViewName } from "./compareStage.ts";
+import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, createScanOverlay, skyTexture, type ViewName } from "./compareStage.ts";
 
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
@@ -47,6 +47,7 @@ const sky = skyTexture();
 // ------------------------------------------------------------------ settings shared by both robots
 let challenge: Challenge = cleanChallenge(PRESETS["Flat ground"]).challenge;
 let unclamped = false;
+let showScan = true;
 let lastAiAnswer: Partial<AiAnswer> | null = null;
 let pushBannerText = "Shoved";
 let pushBannerUntil = 0;
@@ -88,6 +89,7 @@ class Lane {
   finishedAt: number | null = null;
   shoveLeft = 0;
   lastShove = -9;
+  scanOverlay?: ReturnType<typeof createScanOverlay>;
   tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null = null;
   private readonly el = new Map<string, HTMLElement>();
 
@@ -163,6 +165,7 @@ class Lane {
       m.receiveShadow = true;
       m.castShadow = !(m.geometry instanceof THREE.PlaneGeometry);
     });
+    this.scanOverlay = createScanOverlay(next.root);
     this.scene.add(next.root);
     this.runner = new PolicyRunner(next.mujoco, next.model, next.data, spec, this.infer);
     this.runner.lift = world.spawnLift;
@@ -170,6 +173,9 @@ class Lane {
     this.detector = new FallDetector(next.mujoco, next.model, next.data);
     this.torso = next.bodyId("torso");
     this.reset(spd);
+  }
+  syncScan() {
+    if (this.scanOverlay && this.runner) this.scanOverlay.sync(this.runner.scanStarts, this.runner.scanHits, showScan);
   }
   reset(spd: number) {
     if (!this.body || !this.runner) return;
@@ -182,6 +188,7 @@ class Lane {
     this.runner.reset();
     this.runner.command[0] = spd;
     this.body.redraw();
+    this.syncScan();
   }
   /** One 20 ms decision. Returns the status after it, or null if this robot is already done. */
   async decide(spd: number) {
@@ -189,6 +196,7 @@ class Lane {
     this.body.data.xfrc_applied[6 * this.torso] = this.shoveLeft > 0 ? shoveN : 0;
     if (this.shoveLeft > 0) this.shoveLeft--;
     await this.runner.decide();
+    this.syncScan();
     const s = this.runner.status();
     this.verdict = this.detector!.check(this.runner.time, s.upright, s.height, spd);
     if (this.goalX !== null && this.body.data.qpos[0] >= this.goalX) this.finishedAt = this.runner.time;
@@ -683,6 +691,10 @@ const setLink = (on: boolean) => {
   $("link").setAttribute("aria-pressed", String(on));
 };
 $("link").onclick = () => setLink(!linked);
+$<HTMLInputElement>("showScan").onchange = () => {
+  showScan = $<HTMLInputElement>("showScan").checked;
+  lanes.forEach((l) => l.syncScan());
+};
 const zoom = (d: number) =>
   lanes.forEach((l) => l.renderer.domElement.dispatchEvent(new WheelEvent("wheel", { deltaY: d * 240, bubbles: true, cancelable: true })));
 for (const [id, d] of [
