@@ -24,6 +24,7 @@ import {
   buildReport, familyOf, findings, reportText, summarize,
   type BoundaryFinding, type Check, type ErrorLog, type ModelInfo, type RunMeta, type RunResult,
 } from "./agentReport.ts";
+import { FOG_COLOR, VIEWS, addCourseMarkers, skyTexture } from "./compareStage.ts";
 
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
@@ -63,36 +64,57 @@ class AgentError extends Error {
 // ------------------------------------------------------------------ the 3D preview (optional)
 const stage = $("stage");
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xeef1f4);
-stageTheme.floor = 0xd3d9df;
-stageTheme.gridMajor = 0xaab4be;
-stageTheme.gridMinor = 0xc2cad2;
-const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
-camera.position.set(2.5, 1.5, 3.6);
+scene.background = skyTexture();
+scene.fog = new THREE.Fog(FOG_COLOR, 9, 34);
+stageTheme.floor = 0xd5dbe1;
+stageTheme.gridMajor = 0xb4bdc6;
+stageTheme.gridMinor = 0xc9d0d7;
+const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
+camera.position.copy(new THREE.Vector3(0, 0.4, 0).add(VIEWS.angle));
 let renderer: THREE.WebGLRenderer | null = null;
 let controls: OrbitControls | null = null;
 try {
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   stage.prepend(renderer.domElement);
   controls = new OrbitControls(camera, renderer.domElement);
+  controls.enablePan = false;
+  controls.minDistance = 1.3;
+  controls.maxDistance = 9;
+  controls.maxPolarAngle = Math.PI / 2 - 0.03;
   controls.target.set(0, 0.4, 0);
 } catch {
   renderer = null; // no WebGL on this device: the agent works exactly the same, just without the picture
 }
-scene.add(new THREE.HemisphereLight(0xffffff, 0x7d8791, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 2);
-sun.position.set(2, 5, 3);
-scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a949e, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -3.2;
+sun.shadow.camera.right = 3.2;
+sun.shadow.camera.top = 3.2;
+sun.shadow.camera.bottom = -3.2;
+sun.shadow.camera.near = 0.5;
+sun.shadow.camera.far = 16;
+sun.shadow.intensity = 0.55;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
+sun.position.set(2.4, 5.4, 3);
+scene.add(sun, sun.target);
 const idleGrid = new THREE.Group(); // shown while no run is on screen, so the stage is not blank
-idleGrid.add(new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd3d9df })));
-idleGrid.add(new THREE.GridHelper(60, 120, 0xaab4be, 0xc2cad2).translateY(0.001));
+const idleFloor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: stageTheme.floor }));
+idleFloor.receiveShadow = true;
+idleGrid.add(idleFloor);
+idleGrid.add(new THREE.GridHelper(60, 120, stageTheme.gridMajor, stageTheme.gridMinor).translateY(0.001));
 scene.add(idleGrid);
 function fitStage() {
   const w = stage.clientWidth;
   const h = stage.clientHeight;
   if (!renderer || !w || !h) return;
   camera.aspect = w / h;
+  camera.setViewOffset(w, h, -w * 0.07, 0, w, h); // keep robot clear of the HUD card
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
 }
@@ -165,6 +187,8 @@ async function loadModel(bytes: Uint8Array, name: string): Promise<void> {
     checks.push({ id: "model-contract", name: "Model fits the robot", ok: true, detail: `${input} inputs -> ${last.length} outputs, all finite on 30 test inputs, ${modelInfo.inference_ms} ms per call.` });
     $("modelInfo").textContent = `${name}\n${input} inputs -> ${last.length} outputs | ${(bytes.length / 1024).toFixed(0)} KB | sha ${hash.slice(0, 10)} | ${modelInfo.inference_ms} ms per decision`;
     $("modelInfo").classList.remove("bad");
+    $("stageModel").textContent = name;
+    $("stageSub").textContent = `${input} inputs -> ${last.length} outputs · ${(bytes.length / 1024).toFixed(0)} KB · ${modelInfo.inference_ms} ms/decision`;
     setState("ready");
     setStatus("Model is OK. Ready.");
     refreshPlanInfo();
@@ -176,6 +200,8 @@ async function loadModel(bytes: Uint8Array, name: string): Promise<void> {
     checks.push({ id: "model-contract", name: "Model fits the robot", ok: false, detail: message });
     $("modelInfo").textContent = `${name}\nCannot use this model: ${message}`;
     $("modelInfo").classList.add("bad");
+    $("stageModel").textContent = name;
+    $("stageSub").textContent = message;
     setState("idle");
     setStatus("This model cannot be tested. See the error log on the right; you can still export it.");
     $<HTMLButtonElement>("export").disabled = false;
@@ -236,7 +262,9 @@ let previewOn = true;
 function setState(s: State) {
   state = s;
   const running = s === "running" || s === "paused";
-  $<HTMLButtonElement>("start").disabled = !(s === "ready" || s === "done" || s === "stopped");
+  const startBtn = $<HTMLButtonElement>("start");
+  startBtn.disabled = !(s === "ready" || s === "done" || s === "stopped");
+  startBtn.dataset.on = String(s === "running");
   $<HTMLButtonElement>("pause").disabled = !running;
   $<HTMLButtonElement>("pause").textContent = s === "paused" ? "Resume" : "Pause";
   $<HTMLButtonElement>("stop").disabled = !running;
@@ -244,6 +272,19 @@ function setState(s: State) {
   document.querySelectorAll<HTMLInputElement>("#cats input").forEach((i) => (i.disabled = running));
   $<HTMLInputElement>("boundary").disabled = running;
   $<HTMLInputElement>("frames").disabled = running;
+  $("hud").dataset.tone = s === "running" ? "run" : s === "done" ? "done" : s === "stopped" ? "fell" : "idle";
+  const pill = $("pillState");
+  const pillMap: Record<State, [string, string]> = {
+    idle: ["Idle", ""],
+    loading: ["Loading", "live"],
+    ready: ["Ready", ""],
+    running: ["Running", "live"],
+    paused: ["Paused", "live"],
+    done: ["Done", "win"],
+    stopped: ["Stopped", "lose"],
+  };
+  pill.textContent = pillMap[s][0];
+  pill.dataset.tone = pillMap[s][1];
 }
 function setStatus(text: string, cls = "") {
   $("status").textContent = text;
@@ -307,6 +348,14 @@ async function simulate(tc: TestCase): Promise<Simulated> {
     runner.command[0] = command;
     result.goal_x = world.goalX;
     if (renderer && previewOn) {
+      body.root.children.filter((o) => o instanceof THREE.AxesHelper).forEach((o) => o.removeFromParent());
+      addCourseMarkers(body.root, challenge, world.goalX, world.spawnLift);
+      body.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.receiveShadow = true;
+        m.castShadow = !(m.geometry instanceof THREE.PlaneGeometry);
+      });
       body.redraw();
       scene.add(body.root);
       idleGrid.visible = false;
@@ -841,6 +890,11 @@ renderer?.setAnimationLoop((now) => {
     const target = new THREE.Vector3(q[1], Math.max(q[2], 0.2), q[0]);
     camera.position.add(target.clone().sub(controls.target));
     controls.target.copy(target);
+    sun.target.position.copy(target);
+    sun.position.copy(target).add(new THREE.Vector3(2.4, 5, 3));
+  } else {
+    sun.target.position.copy(controls.target);
+    sun.position.copy(controls.target).add(new THREE.Vector3(2.4, 5, 3));
   }
   controls.update();
   renderer.render(scene, camera);
