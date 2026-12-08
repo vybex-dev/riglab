@@ -6,6 +6,18 @@
       "label": "v1: Phase 3 (model_8250)",
       "file": "riglab_rough_8250.onnx",
       "card": "mountain 399/500, stairs 482/500, slope 490/500, walk 498/500"
+    },
+    {
+      "id": "v0-rough-500",
+      "label": "Earlier: rough terrain (iteration 500)",
+      "file": "riglab_rough_500.onnx",
+      "card": "Earlier checkpoint, kept for comparison."
+    },
+    {
+      "id": "v0-walk-2500",
+      "label": "Earlier: flat walking (iteration 2500)",
+      "file": "riglab_walk_2500.onnx",
+      "card": "Earlier checkpoint, kept for comparison."
     }
   ]
 }

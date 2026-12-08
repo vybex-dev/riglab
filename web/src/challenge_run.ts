@@ -1,11 +1,5 @@
-// Phase 4, step 2: the challenge page with its controls.
-// Open /challenge.html while `npm run dev` is running.
-//
-//   Run / Reset / Shove   start, stop and push the robot
-//   Speed                 changes while it walks
-//   Policy version        pick which trained policy drives the robot (list: models/policies.json)
-//   Challenge             pick a preset, or change any field; the ground is rebuilt when you let go
-//   Challenge as JSON     see, copy or paste the exact challenge (the same object the crash log will save)
+// Simulator page: one robot, any ground, with crash log, replay and re-run.
+// Shares the 3D stage look (compareStage.ts) and telemetry charts (compareCharts.ts) with compare.ts.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as ort from "onnxruntime-web/wasm";
@@ -20,6 +14,8 @@ import {
   REASON_TEXT, describeChallenge, describeCrash, downloadText, exportText, loadCrashes, parseImport, saveCrashes,
   type CrashRecord, type Frame,
 } from "./crashLog.ts";
+import { Telemetry } from "./compareCharts.ts";
+import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, skyTexture, type ViewName } from "./compareStage.ts";
 
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
@@ -29,42 +25,86 @@ const POLICY_DT = 0.02;
 const SHOVE_DECISIONS = 5; // a shove lasts 5 decisions = 0.1 s
 const SHOVE_FORCE_N = 120;
 const SHOVE_COOLDOWN_S = 1.0; // simulated seconds; presses inside this window are ignored
+const SAMPLE_EVERY = 5; // one telemetry chart point per 0.1 s
+const TRACE_SECONDS = 2;
 
 type PolicyVersion = { id: string; label: string; file: string; card?: string };
 type Shove = { t: number; force_n: number };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const statusEl = $("status");
 const stage = $("stage");
 
-// ------------------------------------------------------------------ scene
+// ------------------------------------------------------------------ scene (same look as compareStage.ts)
+stageTheme.floor = 0xd5dbe1;
+stageTheme.gridMajor = 0xb4bdc6;
+stageTheme.gridMinor = 0xc9d0d7;
+
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xeef1f4);
-stageTheme.floor = 0xd3d9df; // a pale, cool lab floor with a fine grid
-stageTheme.gridMajor = 0xaab4be;
-stageTheme.gridMinor = 0xc2cad2;
-const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100);
-camera.position.set(2.5, 1.5, 3.6);
+scene.background = skyTexture();
+scene.fog = new THREE.Fog(FOG_COLOR, 9, 34);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a949e, 1.5));
+
+const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -3.2;
+sun.shadow.camera.right = 3.2;
+sun.shadow.camera.top = 3.2;
+sun.shadow.camera.bottom = -3.2;
+sun.shadow.camera.near = 0.5;
+sun.shadow.camera.far = 16;
+sun.shadow.intensity = 0.55;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+
+const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
+camera.position.copy(new THREE.Vector3(0, 0.4, 0).add(VIEWS.angle));
+
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 stage.prepend(renderer.domElement);
-/** The 3D view fills the stage area, whatever the page layout does around it. */
+
 function fitStage() {
   const w = stage.clientWidth;
   const h = stage.clientHeight;
   if (!w || !h) return;
   camera.aspect = w / h;
+  camera.setViewOffset(w, h, -w * 0.07, 0, w, h); // keep robot clear of the HUD card
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
 }
 new ResizeObserver(fitStage).observe(stage);
 fitStage();
+
 const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan = false;
+controls.minDistance = 1.3;
+controls.maxDistance = 9;
+controls.maxPolarAngle = Math.PI / 2 - 0.03;
 controls.target.set(0, 0.4, 0);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x7d8791, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 2);
-sun.position.set(2, 5, 3);
-scene.add(sun);
+
+let tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null = null;
+controls.addEventListener("start", () => {
+  tween = null;
+});
+
+function setView(name: ViewName) {
+  document.querySelectorAll("#viewGrp button").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.v === name)));
+  const to = new THREE.Spherical().setFromVector3(VIEWS[name]);
+  if (reduceMotion) {
+    tween = null;
+    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(to));
+    return;
+  }
+  const offset = camera.position.clone().sub(controls.target);
+  tween = { from: new THREE.Spherical().setFromVector3(offset), to, t0: performance.now() };
+}
 
 // ------------------------------------------------------------------ policies
 const baseXml = await (await fetch(base + "models/riglab.xml")).text();
@@ -73,7 +113,6 @@ const manifest = (await (await fetch(base + "models/policies.json")).json()) as 
 
 let session!: ort.InferenceSession;
 let currentPolicy!: PolicyVersion;
-// The runner calls this for every decision. It always uses whichever session is current.
 const infer = async (obs: Float32Array) => {
   const result = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]) });
   return result[session.outputNames[0]].data as Float32Array;
@@ -85,41 +124,48 @@ async function loadPolicy(v: PolicyVersion) {
 }
 
 // ------------------------------------------------------------------ the live state
+const tele = new Telemetry($("cvDist"), $("cvUp"));
 let body!: PhysicsBody;
 let runner!: PolicyRunner;
 let torsoId = 0;
 let challenge!: Challenge;
 let running = false;
-let verdict: Verdict | null = null; // why the run failed (null = still fine). Only the FIRST failure is kept.
-let stopOnFail = true; // false = log the failure but let the robot keep trying
-let finishedAt: number | null = null; // time the robot reached the end of the ground
+let rate = 1;
+let verdict: Verdict | null = null; // only the FIRST failure is kept
+let stopOnFail = true;
+let finishedAt: number | null = null;
 let goalX: number | null = null;
 let detector!: FallDetector;
-let busy = false; // a decision is in flight; never replace the body or the policy meanwhile
-let owed = 0; // real time not yet simulated
+let busy = false;
+let owed = 0;
+let steps = 0;
 let shoveLeft = 0;
+let lastShove = -9;
 let nextShoveAllowed = 0;
 let shoves: Shove[] = [];
 
-// What the crash log needs from the current run:
-let initialSpeed = 0.5; // the asked speed when the run started
+let initialSpeed = 0.5;
 let speedChanges: { t: number; speed_mps: number }[] = [];
-let trace: Frame[] = []; // the last 2 seconds of poses, one per decision
-const TRACE_SECONDS = 2;
+let trace: Frame[] = [];
 
 let crashes: CrashRecord[] = loadCrashes();
-/** Watching a saved crash: the saved poses are played back, no physics. */
 let replay: { frames: Frame[]; startedAt: number; rate: number; label: string } | null = null;
-/** Re-running a saved crash: same ground, same policy, same shoves and speed changes at the same times. */
 let script: { record: CrashRecord; shoveIdx: number; speedIdx: number; matched: boolean | null } | null = null;
 
 const idle = async () => {
   while (busy) await new Promise((r) => setTimeout(r, 5));
 };
 
+const runLabel = () => {
+  if (script && script.matched !== null) return "Done";
+  if ((verdict && stopOnFail) || finishedAt !== null) return "Run again";
+  return runner?.time > 0 ? "Resume" : "Run policy";
+};
 function setRunning(on: boolean) {
   running = on;
-  $<HTMLButtonElement>("run").textContent = on ? "Pause" : "Run policy";
+  const b = $<HTMLButtonElement>("run");
+  b.textContent = on ? "Pause" : runLabel();
+  b.dataset.on = String(on);
 }
 
 function resetRobot() {
@@ -127,7 +173,10 @@ function resetRobot() {
   verdict = null;
   finishedAt = null;
   detector.reset();
+  owed = 0;
+  steps = 0;
   shoveLeft = 0;
+  lastShove = -9;
   nextShoveAllowed = 0;
   shoves = [];
   trace = [];
@@ -137,9 +186,13 @@ function resetRobot() {
   runner.reset();
   runner.command[0] = challenge.speed_mps;
   body.redraw();
+  tele.reset();
+  tele.setGoal(goalX);
+  tele.push(0, 0, Math.max(0, body.data.qpos[0]), runner.status().upright);
+  $("announce").textContent = "";
+  cache.delete("announced");
 }
 
-/** Everything a crash replay or a later practice set needs, as one record. */
 function addCrash(v: Verdict) {
   const round = (n: number) => Number(n.toFixed(4));
   const record: CrashRecord = {
@@ -160,7 +213,6 @@ function addCrash(v: Verdict) {
   renderCrashList(record.id);
 }
 
-/** Build the ground for `input` and put a fresh robot on it. */
 async function loadChallenge(input: unknown) {
   setRunning(false);
   script = null;
@@ -173,6 +225,14 @@ async function loadChallenge(input: unknown) {
   await idle();
   if (body) body.dispose();
   body = next;
+  next.root.children.filter((o) => o instanceof THREE.AxesHelper).forEach((o) => o.removeFromParent());
+  addCourseMarkers(next.root, challenge, world.goalX, world.spawnLift);
+  next.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.receiveShadow = true;
+    m.castShadow = !(m.geometry instanceof THREE.PlaneGeometry);
+  });
   scene.add(body.root);
   runner = new PolicyRunner(body.mujoco, body.model, body.data, spec, infer);
   runner.lift = world.spawnLift;
@@ -181,43 +241,62 @@ async function loadChallenge(input: unknown) {
   torsoId = body.bodyId("torso");
   resetRobot();
   showChallenge(cleaned.changes);
+  paintScenario();
 }
 
 // ------------------------------------------------------------------ the challenge controls
-type Slider = { key: keyof Challenge; label: string; grounds: Ground[]; step: number; digits: number };
+type Slider = { key: keyof Challenge; label: string; grounds: Ground[]; step: number; digits: number; unit: string };
+const ALL: Ground[] = ["flat", "stairs", "slope", "mountain", "rough"];
 const SLIDERS: Slider[] = [
-  { key: "steps", label: "stairs", grounds: ["stairs"], step: 1, digits: 0 },
-  { key: "rise_cm", label: "rise (cm)", grounds: ["stairs"], step: 0.5, digits: 1 },
-  { key: "tread_cm", label: "tread (cm)", grounds: ["stairs"], step: 1, digits: 0 },
-  { key: "slope_deg", label: "slope (deg)", grounds: ["slope", "mountain"], step: 0.5, digits: 1 },
-  { key: "rough_cm", label: "bumps (cm)", grounds: ["rough", "mountain"], step: 0.5, digits: 1 },
-  { key: "grip", label: "grip", grounds: ["flat", "stairs", "slope", "mountain", "rough"], step: 0.05, digits: 2 },
+  { key: "steps", label: "Number of stairs", grounds: ["stairs"], step: 1, digits: 0, unit: "" },
+  { key: "rise_cm", label: "Stair height", grounds: ["stairs"], step: 0.5, digits: 1, unit: " cm" },
+  { key: "tread_cm", label: "Stair depth", grounds: ["stairs"], step: 1, digits: 0, unit: " cm" },
+  { key: "slope_deg", label: "Steepness", grounds: ["slope", "mountain"], step: 0.5, digits: 1, unit: "\u00b0" },
+  { key: "rough_cm", label: "Bump size", grounds: ["rough", "mountain"], step: 0.5, digits: 1, unit: " cm" },
+  { key: "grip", label: "Grip (1 = normal)", grounds: ALL, step: 0.05, digits: 2, unit: "" },
 ];
 const rangeOf = (key: keyof Challenge): readonly [number, number] =>
   key === "slope_deg" && challenge.ground === "mountain" ? LIMITS.mountain_slope_deg : (LIMITS as Record<string, readonly [number, number]>)[key];
+const paintRange = (input: HTMLInputElement) => {
+  const lo = Number(input.min);
+  const hi = Number(input.max);
+  input.style.setProperty("--p", `${hi > lo ? ((Number(input.value) - lo) / (hi - lo)) * 100 : 0}%`);
+};
 
 const sliderEls = new Map<keyof Challenge, { row: HTMLElement; input: HTMLInputElement; out: HTMLElement; def: Slider }>();
 for (const def of SLIDERS) {
-  const row = document.createElement("label");
+  const row = document.createElement("div");
   row.className = "f";
-  row.append(def.label);
+  const label = document.createElement("label");
+  label.htmlFor = "f-" + def.key;
+  label.textContent = def.label;
+  const out = document.createElement("output");
   const input = document.createElement("input");
   input.type = "range";
-  const out = document.createElement("span");
-  row.append(input, out);
+  input.id = "f-" + def.key;
+  row.append(label, out, input);
   $("fields").append(row);
   sliderEls.set(def.key, { row, input, out, def });
-  input.oninput = () => (out.textContent = Number(input.value).toFixed(def.digits));
-  input.onchange = () => void applyFields(); // rebuild the ground when the slider is released
+  input.oninput = () => {
+    out.textContent = Number(input.value).toFixed(def.digits) + def.unit;
+    paintRange(input);
+  };
+  input.onchange = () => void applyFields();
 }
+
 const speedInput = $<HTMLInputElement>("speed");
 speedInput.min = String(LIMITS.speed_mps[0]);
 speedInput.max = String(LIMITS.speed_mps[1]);
 speedInput.step = "0.1";
+function syncSpeed() {
+  speedInput.value = String(challenge.speed_mps);
+  $("speedV").textContent = challenge.speed_mps.toFixed(1) + " m/s";
+  paintRange(speedInput);
+}
 speedInput.oninput = () => {
   const v = Number(speedInput.value);
-  $("speed_v").textContent = v.toFixed(1);
   challenge.speed_mps = v;
+  syncSpeed();
   runner.command[0] = v; // live: no rebuild
   const t = Number(runner.time.toFixed(2));
   if (speedChanges.length && speedChanges[speedChanges.length - 1].t === t) speedChanges[speedChanges.length - 1].speed_mps = v;
@@ -225,13 +304,59 @@ speedInput.oninput = () => {
   $<HTMLTextAreaElement>("json").value = JSON.stringify(challenge);
 };
 
-const groundSel = $<HTMLSelectElement>("ground");
-(["flat", "stairs", "slope", "mountain", "rough"] as Ground[]).forEach((g) => groundSel.add(new Option(g, g)));
-const dirSel = $<HTMLSelectElement>("direction");
-dirSel.add(new Option("up", "up"));
-dirSel.add(new Option("down", "down"));
-groundSel.onchange = () => void applyFields();
-dirSel.onchange = () => void applyFields();
+const presetSel = $<HTMLSelectElement>("preset");
+Object.keys(PRESETS).forEach((name) => presetSel.add(new Option(name, name)));
+presetSel.add(new Option("Custom", "__custom"));
+const sameGround = (a: Challenge, b: Challenge) =>
+  (Object.keys(a) as (keyof Challenge)[]).every((k) => k === "speed_mps" || k === "note" || a[k] === b[k]);
+
+function showChallenge(changes: string[] = []) {
+  document.querySelectorAll<HTMLButtonElement>("#groundChips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.g === challenge.ground)));
+  $("dirChips").hidden = challenge.ground !== "stairs" && challenge.ground !== "slope";
+  document.querySelectorAll<HTMLButtonElement>("#dirChips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.d === challenge.direction)));
+  for (const { row, input, out, def } of sliderEls.values()) {
+    const [lo, hi] = rangeOf(def.key);
+    input.min = String(lo);
+    input.max = String(hi);
+    input.step = String(def.step);
+    input.value = String(challenge[def.key]);
+    out.textContent = Number(challenge[def.key]).toFixed(def.digits) + def.unit;
+    input.title = `Trained range: ${lo} to ${hi}`;
+    paintRange(input);
+    row.hidden = !def.grounds.includes(challenge.ground);
+  }
+  syncSpeed();
+  $<HTMLInputElement>("seed").value = String(challenge.seed);
+  $("seedRow").hidden = challenge.ground !== "rough" && challenge.ground !== "mountain";
+  $<HTMLInputElement>("note").value = challenge.note;
+  $<HTMLTextAreaElement>("json").value = JSON.stringify(challenge);
+  const match = Object.keys(PRESETS).find((n) => sameGround(PRESETS[n], challenge));
+  presetSel.value = match ?? "__custom";
+  const changesEl = $("changes");
+  changesEl.className = changes.length ? "note warn" : "note";
+  changesEl.textContent = changes.length ? "Adjusted to the trained range: " + changes.join("; ") : "";
+}
+
+async function applyFields() {
+  const next: Record<string, unknown> = { ...challenge };
+  for (const { input, def } of sliderEls.values()) next[def.key] = Number(input.value);
+  next.seed = Number($<HTMLInputElement>("seed").value);
+  next.note = $<HTMLInputElement>("note").value;
+  await loadChallenge(next);
+}
+
+presetSel.onchange = () => {
+  if (presetSel.value !== "__custom") void loadChallenge(PRESETS[presetSel.value]);
+};
+document.querySelectorAll<HTMLButtonElement>("#groundChips button").forEach((b) => {
+  b.onclick = () => {
+    if (b.dataset.g === challenge.ground) return;
+    void loadChallenge({ ...challenge, ground: b.dataset.g, note: "" });
+  };
+});
+document.querySelectorAll<HTMLButtonElement>("#dirChips button").forEach((b) => {
+  b.onclick = () => void loadChallenge({ ...challenge, direction: b.dataset.d, note: "" });
+});
 $<HTMLInputElement>("seed").onchange = () => void applyFields();
 $<HTMLInputElement>("note").onchange = () => void applyFields();
 $("newSeed").onclick = () => {
@@ -239,60 +364,30 @@ $("newSeed").onclick = () => {
   void applyFields();
 };
 
-/** Make the controls show the current challenge (and hide the ones that do not apply). */
-function showChallenge(changes: string[] = []) {
-  groundSel.value = challenge.ground;
-  dirSel.value = challenge.direction;
-  dirSel.classList.toggle("hidden", challenge.ground !== "stairs" && challenge.ground !== "slope");
-  for (const { row, input, out, def } of sliderEls.values()) {
-    const [lo, hi] = rangeOf(def.key);
-    input.min = String(lo);
-    input.max = String(hi);
-    input.step = String(def.step);
-    input.value = String(challenge[def.key]);
-    out.textContent = Number(challenge[def.key]).toFixed(def.digits);
-    row.classList.toggle("hidden", !def.grounds.includes(challenge.ground));
-  }
-  speedInput.value = String(challenge.speed_mps);
-  $("speed_v").textContent = challenge.speed_mps.toFixed(1);
-  $<HTMLInputElement>("seed").value = String(challenge.seed);
-  $("seedRow").classList.toggle("hidden", challenge.ground !== "rough" && challenge.ground !== "mountain");
-  $<HTMLInputElement>("note").value = challenge.note;
-  $<HTMLTextAreaElement>("json").value = JSON.stringify(challenge);
-  $("changes").textContent = changes.length ? "Adjusted to the trained range: " + changes.join("; ") : "";
-}
-
-/** Read the controls into a challenge and rebuild the ground. */
-async function applyFields() {
-  const next: Record<string, unknown> = { ...challenge, ground: groundSel.value, direction: dirSel.value };
-  for (const { input, def } of sliderEls.values()) next[def.key] = Number(input.value);
-  next.seed = Number($<HTMLInputElement>("seed").value);
-  next.note = $<HTMLInputElement>("note").value;
-  await loadChallenge(next);
-}
-
-const presetSel = $<HTMLSelectElement>("preset");
-Object.keys(PRESETS).forEach((name) => presetSel.add(new Option(name, name)));
-$("loadPreset").onclick = () => void loadChallenge(PRESETS[presetSel.value]);
-
-// ---- words and photo: the AI fills the challenge; the person looks at it and presses Run
+// AI scenario builder
 const aiStatus = $("aiStatus");
+const aiPhoto = $<HTMLInputElement>("aiPhoto");
+aiPhoto.onchange = () => {
+  $("aiPhotoLbl").textContent = aiPhoto.files?.length ? "Photo ready" : "Add photo";
+};
 $("aiAsk").onclick = async () => {
   const button = $<HTMLButtonElement>("aiAsk");
   button.disabled = true;
-  aiStatus.style.color = "";
+  aiStatus.className = "note";
   aiStatus.textContent = "Asking...";
   try {
-    const answer = await askAi($<HTMLTextAreaElement>("aiText").value, $<HTMLInputElement>("aiPhoto").files?.[0] ?? null);
+    const answer = await askAi($<HTMLTextAreaElement>("aiText").value, aiPhoto.files?.[0] ?? null);
     const result = challengeFromAnswer(answer);
     if (!result.ok) throw new AiError(result.reason);
-    await loadChallenge(result.challenge); // sliders and ground are set; nothing runs yet
-    $("changes").textContent = result.changes.length ? "Scaled and adjusted: " + result.changes.join("; ") : "";
-    aiStatus.textContent = "Done. Check the sliders, then press Run.";
+    await loadChallenge(result.challenge);
+    const changesEl = $("changes");
+    changesEl.className = result.changes.length ? "note warn" : "note";
+    changesEl.textContent = result.changes.length ? "Scaled and adjusted: " + result.changes.join("; ") : "";
+    aiStatus.textContent = "Scenario built. Check the sliders, then press Run policy.";
   } catch (e) {
-    aiStatus.style.color = "var(--fall)";
+    aiStatus.className = "note err";
     aiStatus.textContent =
-      (e instanceof AiError ? e.message : "Something went wrong.") + " You can pick a ready-made challenge below instead.";
+      (e instanceof AiError ? e.message : "Something went wrong.") + " You can pick a ready-made scenario below instead.";
     presetSel.focus();
   } finally {
     button.disabled = false;
@@ -303,6 +398,7 @@ $("loadJson").onclick = () => {
   try {
     void loadChallenge(JSON.parse($<HTMLTextAreaElement>("json").value));
   } catch {
+    $("changes").className = "note err";
     $("changes").textContent = "That is not valid JSON.";
   }
 };
@@ -320,14 +416,16 @@ policySel.onchange = async () => {
   setRunning(false);
   await idle();
   await loadPolicy(manifest.versions.find((v) => v.id === policySel.value)!);
-  resetRobot(); // a new policy starts from the beginning, so old and new can be compared fairly
+  resetRobot();
   if (wasRunning) setRunning(true);
 };
 
-// ------------------------------------------------------------------ run, shove, reset
+// ------------------------------------------------------------------ run, shove, reset, rate, camera
 $("run").onclick = () => {
-  if (replay) return;
-  if (!(verdict && stopOnFail) && finishedAt === null && !(script && script.matched !== null)) setRunning(!running);
+  if (replay || (script && script.matched !== null)) return;
+  if (running) return setRunning(false);
+  if (!script && ((verdict && stopOnFail) || finishedAt !== null)) resetRobot();
+  setRunning(true);
 };
 $("reset").onclick = () => {
   script = null;
@@ -339,29 +437,79 @@ $<HTMLInputElement>("stopOnFail").onchange = (e) => {
   stopOnFail = (e.target as HTMLInputElement).checked;
 };
 $("shove").onclick = () => {
-  if (script || replay || !running || shoveLeft > 0 || runner.time < nextShoveAllowed) return; // one push at a time
+  if (script || replay || !running || shoveLeft > 0 || runner.time < nextShoveAllowed) return;
   shoveLeft = SHOVE_DECISIONS;
+  lastShove = runner.time;
   nextShoveAllowed = runner.time + SHOVE_COOLDOWN_S;
   shoves.push({ t: Number(runner.time.toFixed(2)), force_n: SHOVE_FORCE_N });
 };
 
+function setRate(r: number) {
+  rate = r;
+  document.querySelectorAll("#rateGrp button").forEach((b) => b.setAttribute("aria-pressed", String(Number((b as HTMLElement).dataset.r) === r)));
+}
+document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.onclick = () => setRate(Number(b.dataset.r))));
+
+document.querySelectorAll<HTMLButtonElement>("#viewGrp button").forEach((b) => (b.onclick = () => setView(b.dataset.v as ViewName)));
+const zoom = (d: number) =>
+  renderer.domElement.dispatchEvent(new WheelEvent("wheel", { deltaY: d * 240, bubbles: true, cancelable: true }));
+for (const [id, d] of [
+  ["zoomIn", -1],
+  ["zoomOut", 1],
+] as const) {
+  let t: number;
+  const b = $(id);
+  b.onpointerdown = (e) => {
+    e.preventDefault();
+    zoom(d);
+    t = window.setInterval(() => zoom(d), 70);
+  };
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => clearInterval(t)));
+}
+
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = document.activeElement?.tagName ?? "";
+  const k = e.key.toLowerCase();
+  if (tag === "TEXTAREA" || tag === "SELECT") return;
+  if (tag === "INPUT" && (document.activeElement as HTMLInputElement).type !== "range") return;
+  if (tag === "BUTTON" && (k === " " || k === "enter")) return;
+  if (k === " ") {
+    e.preventDefault();
+    $("run").click();
+  } else if (k === "r") $("reset").click();
+  else if (k === "s") $("shove").click();
+  else if (k === "+" || k === "=") zoom(-1);
+  else if (k === "-") zoom(1);
+  else if (/^[1-5]$/.test(k)) setView(VIEW_NAMES[Number(k) - 1]);
+});
+
+// ------------------------------------------------------------------ simulation step
 async function catchUp() {
   busy = true;
   try {
     while (running && owed >= POLICY_DT) {
       owed -= POLICY_DT;
       if (script) applyScript();
-      body.data.xfrc_applied[6 * torsoId] = shoveLeft > 0 ? SHOVE_FORCE_N : 0; // a push on the torso, world x
+      body.data.xfrc_applied[6 * torsoId] = shoveLeft > 0 ? SHOVE_FORCE_N : 0;
       if (shoveLeft > 0) shoveLeft--;
       await runner.decide();
+      steps++;
       trace.push({ t: runner.time, q: Array.from(body.data.qpos.slice(0, body.model.nq)) });
       while (trace.length > 1 && trace[0].t < runner.time - TRACE_SECONDS - 1e-6) trace.shift();
       const s = runner.status();
+      const hadVerdict = verdict !== null;
+      const hadFinish = finishedAt !== null;
       if (!verdict) {
         verdict = detector.check(runner.time, s.upright, s.height, challenge.speed_mps);
         if (verdict && !script) addCrash(verdict); // only real runs are logged, never re-runs
       }
       if (goalX !== null && finishedAt === null && body.data.qpos[0] >= goalX) finishedAt = runner.time;
+      if (steps % SAMPLE_EVERY === 0 || (!hadVerdict && verdict) || (!hadFinish && finishedAt !== null)) {
+        tele.push(0, runner.time, Math.max(0, body.data.qpos[0]), s.upright);
+      }
+      if (!hadVerdict && verdict) tele.end(0, verdict.time, "fell");
+      else if (!hadFinish && !verdict && finishedAt !== null) tele.end(0, finishedAt, "done");
       if (script && script.matched === null) {
         if (verdict) script.matched = verdict.reason === script.record.reason && Math.abs(verdict.time - script.record.time) < 0.05;
         else if (finishedAt !== null || runner.time > script.record.time + 3) script.matched = false;
@@ -390,19 +538,22 @@ function applyScript() {
     const v = rec.speed_changes[script.speedIdx++].speed_mps;
     challenge.speed_mps = v;
     runner.command[0] = v;
+    syncSpeed();
   }
   while (script.shoveIdx < rec.shoves.length && rec.shoves[script.shoveIdx].t <= t) {
     const sh = rec.shoves[script.shoveIdx++];
     shoveLeft = SHOVE_DECISIONS;
+    lastShove = runner.time;
     shoves.push({ ...sh });
   }
 }
 
-/** While a re-run or a replay is on, the controls that would change it are switched off. */
 function lockControls() {
   const locked = script !== null || replay !== null;
   $<HTMLInputElement>("speed").disabled = locked;
   $<HTMLButtonElement>("shove").disabled = locked;
+  $<HTMLInputElement>("stopOnFail").disabled = locked;
+  $<HTMLButtonElement>("run").disabled = replay !== null;
 }
 
 const crashList = $<HTMLSelectElement>("crashList");
@@ -414,14 +565,21 @@ function renderCrashList(select?: string) {
   crashes.forEach((c, i) => crashList.add(new Option(`#${crashes.length - i}   ${describeChallenge(c.challenge)} at ${c.time.toFixed(1)} s`, c.id)));
   if (crashes.some((c) => c.id === keep)) crashList.value = keep;
   else if (crashes.length) crashList.selectedIndex = 0;
-  $("crashCount").textContent = crashes.length ? `${crashes.length} saved on this device` : "No crashes yet. Make it fall and it shows up here.";
+  $("crashCount").textContent = crashes.length ? `${crashes.length} saved` : "0 saved";
+  const empty = crashes.length === 0;
+  crashList.hidden = empty;
+  $<HTMLButtonElement>("watchCrash").disabled = empty;
+  $<HTMLButtonElement>("rerunCrash").disabled = empty;
+  $<HTMLButtonElement>("deleteCrash").disabled = empty;
+  $<HTMLButtonElement>("exportCrashes").disabled = empty;
+  $<HTMLButtonElement>("clearCrashes").disabled = empty;
   showCrashInfo();
 }
 function showCrashInfo() {
   const c = selectedCrash();
   $("crashInfo").textContent = c
-    ? `${REASON_TEXT[c.reason]}. ${c.detail}\n${c.policy.label} | seed ${c.challenge.seed} | ${c.shoves.length} shove(s) | x = ${c.position.x.toFixed(2)} m | ${new Date(c.created).toLocaleString()}`
-    : "";
+    ? `${cap1(REASON_TEXT[c.reason])}. ${c.detail}\n${c.policy.label} | seed ${c.challenge.seed} | ${c.shoves.length} shove(s) | x = ${c.position.x.toFixed(2)} m | ${new Date(c.created).toLocaleString()}`
+    : "No crashes saved on this device yet. Make the robot fall and it will appear here.";
 }
 crashList.onchange = showCrashInfo;
 
@@ -457,7 +615,7 @@ async function rerunCrash() {
     await loadPolicy(version);
     policySel.value = version.id;
   }
-  await loadChallenge(c.challenge); // rebuilds the same ground from the saved seed and resets the robot
+  await loadChallenge(c.challenge);
   script = { record: c, shoveIdx: 0, speedIdx: 0, matched: null };
   lockControls();
   setRunning(true);
@@ -498,8 +656,152 @@ importFile.onchange = async () => {
 };
 renderCrashList();
 
-// ------------------------------------------------------------------ start
+// ------------------------------------------------------------------ telemetry strip
+const cache = new Map<string, string>();
+const put = (id: string, v: string) => {
+  if (cache.get(id) !== v) {
+    cache.set(id, v);
+    $(id).textContent = v;
+  }
+};
+const scenarioLine = () => `${cap1(describeChallenge(challenge))}, grip ${challenge.grip.toFixed(2)}, asked ${challenge.speed_mps.toFixed(1)} m/s`;
+function paintScenario() {
+  $("flag").hidden = goalX === null;
+  put("endLbl", goalX === null ? "Open ground" : `Finish, ${goalX.toFixed(1)} m`);
+}
+$("teleToggle").onclick = () => {
+  const t = $("tele");
+  const min = t.classList.toggle("min");
+  $("teleToggle").textContent = min ? "Show charts" : "Hide charts";
+  $("teleToggle").setAttribute("aria-expanded", String(!min));
+  tele.draw();
+};
+
+function paintUi() {
+  const s = runner.status();
+  const q = body.data.qpos;
+  const dist = Math.max(0, q[0]);
+  const hud = $("hud");
+  const why = $("why");
+  const pill = $("pillState");
+
+  let tone: "idle" | "run" | "fell" | "done" = "idle";
+  let label = runner.time > 0 ? "Paused" : "Ready";
+  let whyText = "";
+  let head = runner.time > 0 ? "Paused" : "Ready to walk";
+  let sub = runner.time > 0 ? `Reached ${dist.toFixed(2)} m so far.` : "Pick a scenario or describe the ground, then press Run policy.";
+  let headTone: "idle" | "win" | "loss" = "idle";
+  let pillText = "";
+  let pillTone = "";
+
+  if (replay) {
+    tone = "run";
+    label = "Replaying fall";
+    whyText = "Last 2 s";
+    head = "Replaying saved crash";
+    sub = replay.label;
+    pillText = "Replay";
+    pillTone = "live";
+  } else if (script && script.matched !== null) {
+    if (script.matched) {
+      tone = "fell";
+      label = `Reproduced at ${verdict!.time.toFixed(1)} s`;
+      whyText = cap1(REASON_TEXT[verdict!.reason]);
+      head = "Crash reproduced";
+      headTone = "loss";
+      sub = `${cap1(REASON_TEXT[verdict!.reason])} at ${verdict!.time.toFixed(1)} s (saved: ${script.record.time.toFixed(1)} s).`;
+      pillText = "Matched";
+      pillTone = "lose";
+    } else if (verdict) {
+      tone = "fell";
+      label = `Fell at ${verdict.time.toFixed(1)} s`;
+      whyText = cap1(REASON_TEXT[verdict.reason]);
+      head = "Crashed differently";
+      headTone = "loss";
+      sub = `${cap1(REASON_TEXT[verdict.reason])} at ${verdict.time.toFixed(1)} s (saved: ${REASON_TEXT[script.record.reason]} at ${script.record.time.toFixed(1)} s).`;
+      pillText = "Changed";
+      pillTone = "live";
+    } else {
+      tone = "done";
+      label = "Did not crash";
+      head = "Re-run stayed up";
+      headTone = "win";
+      sub = `Did not crash (saved: ${REASON_TEXT[script.record.reason]} at ${script.record.time.toFixed(1)} s).`;
+      pillText = "Stayed up";
+      pillTone = "win";
+    }
+  } else if (verdict) {
+    tone = "fell";
+    label = `Fell at ${verdict.time.toFixed(1)} s`;
+    whyText = cap1(REASON_TEXT[verdict.reason]);
+    head = `Fell at ${verdict.time.toFixed(1)} s`;
+    headTone = "loss";
+    sub = `${cap1(REASON_TEXT[verdict.reason])} at x = ${verdict.x.toFixed(2)} m. ${verdict.detail}` + (running ? " Still running." : "");
+    pillText = "Fell";
+    pillTone = "lose";
+  } else if (finishedAt !== null) {
+    tone = "done";
+    label = `Finished in ${finishedAt.toFixed(1)} s`;
+    head = `Finished in ${finishedAt.toFixed(1)} s`;
+    headTone = "win";
+    sub = `Reached the ${goalX!.toFixed(1)} m finish with ${shoves.length} shove(s).`;
+    pillText = "Finished";
+    pillTone = "win";
+  } else if (running) {
+    tone = "run";
+    label = script ? "Re-running crash" : "Walking";
+    head = script ? "Re-running saved crash" : "Walking";
+    sub = `${dist.toFixed(2)} m covered, ${shoves.length} shove(s).`;
+  }
+
+  if (hud.dataset.tone !== tone) hud.dataset.tone = tone;
+  put("status", label);
+  why.hidden = !whyText;
+  if (whyText) {
+    put("why", whyText);
+    why.title = verdict?.detail ?? "";
+  }
+  pill.hidden = !pillText;
+  if (pillText) {
+    put("pillState", pillText);
+    pill.dataset.tone = pillTone;
+  }
+  put("t_time", runner.time.toFixed(1));
+  put("t_x", dist.toFixed(2));
+  put("t_speed", Math.max(0, body.data.qvel[0]).toFixed(2));
+  put("t_upright", s.upright.toFixed(2));
+  put("t_height", Math.max(0, s.height).toFixed(2));
+  $("prog").style.width = goalX ? `${Math.max(0, Math.min(1, dist / goalX)) * 100}%` : "0%";
+  $("push").classList.toggle("on", !replay && !(verdict && stopOnFail) && finishedAt === null && runner.time - lastShove < 0.5);
+
+  put("scenarioLine", scenarioLine());
+  put("headline", head);
+  $("headline").dataset.tone = headTone;
+  put("subline", sub);
+
+  const far = Math.max(0, dist);
+  const scale = goalX ?? Math.max(4, Math.ceil(far + 1));
+  if (goalX === null) put("endLbl", `Open ground, ${scale} m`);
+  const w = Math.max(0, $("trk").clientWidth - 14);
+  const k = Math.max(0, Math.min(1, dist / scale));
+  $("tokA").style.left = `${k * w}px`;
+  $("fillA").style.width = `${k * w}px`;
+  $("tokA").dataset.s = verdict ? "fell" : finishedAt !== null ? "done" : "";
+
+  const isFinal = Boolean(verdict && stopOnFail) || finishedAt !== null || Boolean(script && script.matched !== null);
+  if (isFinal && !cache.get("announced")) {
+    cache.set("announced", "1");
+    $("announce").textContent = `${head}. ${sub}`;
+  }
+  if (!running && $("run").textContent !== runLabel()) {
+    $("run").textContent = runLabel();
+    $("run").dataset.on = "false";
+  }
+}
+
+// ------------------------------------------------------------------ start & render loop
 await loadPolicy(manifest.versions.find((v) => v.id === manifest.default) ?? manifest.versions[0]);
+setView("angle");
 await loadChallenge(PRESETS["Flat ground"]);
 presetSel.value = "Flat ground";
 (window as unknown as { __app: unknown }).__app = {
@@ -523,7 +825,7 @@ renderer.setAnimationLoop((now) => {
   const dt = (now - last) / 1000;
   last = now;
   if (running && !busy) {
-    owed = Math.min(owed + dt, 0.1);
+    owed = Math.min(owed + dt * rate, 0.1 * rate);
     void catchUp();
   }
   if (replay) {
@@ -536,33 +838,29 @@ renderer.setAnimationLoop((now) => {
     body.mujoco.mj_forward(body.model, body.data);
     body.redraw();
   }
-  const s = runner.status();
-  statusEl.textContent = replay
-    ? `Replaying the last 2 s: ${replay.label}`
-    : script && script.matched !== null
-      ? script.matched
-        ? `Re-run reproduced the crash: ${REASON_TEXT[verdict!.reason]} at ${verdict!.time.toFixed(1)} s (saved: ${script.record.time.toFixed(1)} s).`
-        : verdict
-          ? `Re-run crashed differently: ${REASON_TEXT[verdict.reason]} at ${verdict.time.toFixed(1)} s (saved: ${REASON_TEXT[script.record.reason]} at ${script.record.time.toFixed(1)} s).`
-          : `Re-run did NOT crash (saved: ${REASON_TEXT[script.record.reason]} at ${script.record.time.toFixed(1)} s).`
-      : verdict
-    ? `FAILED (${REASON_TEXT[verdict.reason]}) at ${verdict.time.toFixed(1)} s, x = ${verdict.x.toFixed(2)} m. ${verdict.detail}` +
-      (running ? " Still running." : "")
-    : finishedAt !== null
-      ? `Reached the end in ${finishedAt.toFixed(1)} s.`
-      : running ? "running" : "paused";
-  statusEl.className = replay ? "" : script && script.matched !== null ? (script.matched ? "fell" : "done") : verdict ? "fell" : finishedAt !== null ? "done" : "";
-  const q = body.data.qpos;
-  $("t_time").textContent = runner.time.toFixed(2);
-  $("t_height").textContent = s.height.toFixed(3);
-  $("t_upright").textContent = s.upright.toFixed(2);
-  $("t_x").textContent = q[0].toFixed(2);
-  $("t_shoves").textContent = String(shoves.length);
+  paintUi();
+  tele.draw();
 
+  const q = body.data.qpos;
   const target = new THREE.Vector3(q[1], Math.max(q[2], 0.2), q[0]);
-  camera.position.add(target.clone().sub(controls.target));
+  if (tween) {
+    const k = Math.min(1, (now - tween.t0) / 480);
+    const e = 1 - Math.pow(1 - k, 3);
+    const { from, to } = tween;
+    let dTheta = to.theta - from.theta;
+    dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));
+    const off = new THREE.Vector3().setFromSpherical(
+      new THREE.Spherical(from.radius + (to.radius - from.radius) * e, from.phi + (to.phi - from.phi) * e, from.theta + dTheta * e),
+    );
+    camera.position.copy(target).add(off);
+    if (k >= 1) tween = null;
+  } else {
+    camera.position.add(target.clone().sub(controls.target));
+  }
   controls.target.copy(target);
   controls.update();
+  sun.target.position.copy(target);
+  sun.position.copy(target).add(new THREE.Vector3(2.4, 5, 3));
   renderer.render(scene, camera);
 });
 
