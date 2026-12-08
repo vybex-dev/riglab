@@ -91,15 +91,20 @@ export class FallDetector {
    * @param speed    the forward speed we are asking for (m/s)
    */
   check(time: number, upright: number, height: number, speed: number): Verdict | null {
-    const q = this.data.qpos;
-    const at = (reason: FallReason, detail: string): Verdict => ({
-      reason,
-      detail,
-      time: Number(time.toFixed(2)),
-      x: Number(q[0].toFixed(3)),
-      y: Number(q[1].toFixed(3)),
-      z: Number(q[2].toFixed(3)),
-    });
+    // Read qpos fresh every time it is needed. Looking at contacts below can make the physics memory
+    // grow, which detaches an array grabbed earlier: it would then read as undefined, and one NaN in
+    // `best` would switch the "stuck" rule off for the rest of the run.
+    const at = (reason: FallReason, detail: string): Verdict => {
+      const q = this.data.qpos;
+      return {
+        reason,
+        detail,
+        time: Number(time.toFixed(2)),
+        x: Number(q[0].toFixed(3)),
+        y: Number(q[1].toFixed(3)),
+        z: Number(q[2].toFixed(3)),
+      };
+    };
 
     // 1. head or torso hit the ground
     const hit = this.touching();
@@ -120,7 +125,8 @@ export class FallDetector {
     } else this.lowSince = -1;
 
     // 4. stuck: asked to walk, barely moved
-    this.best = Math.max(this.best, q[0]);
+    const x = this.data.qpos[0];
+    if (Number.isFinite(x)) this.best = Math.max(this.best, x);
     this.history.push({ t: time, best: this.best, cmd: speed });
     while (this.history.length > 1 && time - this.history[1].t >= FALL_RULES.stuckWindowS) this.history.shift();
     const first = this.history[0];
