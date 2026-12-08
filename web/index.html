@@ -6,7 +6,7 @@
     <title>riglab: Describe the ground, see if the robot can walk it</title>
     <meta
       name="description"
-      content="A 1.2 m simulated humanoid trained with reinforcement learning on stairs, slopes and rough ground. Physics and policy run in your browser."
+      content="A 1.2 m simulated humanoid trained with reinforcement learning on stairs, slopes and rough ground. Simulate, compare two models, or auto-test your own. Physics and policy run in your browser."
     />
     <meta name="theme-color" content="#eef0f1" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -204,6 +204,75 @@
         color: var(--gr);
         max-width: 34ch;
       }
+      .modes > a {
+        display: flex;
+        flex-direction: column;
+        border-top: 2px solid var(--ink);
+        padding-top: 16px;
+        text-decoration: none;
+        transition: border-color 0.15s;
+      }
+      .modes > a:hover {
+        border-top-color: var(--sig);
+      }
+      .modes .tag {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--gr);
+        margin-bottom: 6px;
+      }
+      .modes p {
+        margin: 0;
+        color: var(--gr);
+        max-width: 34ch;
+      }
+      .modes .go {
+        margin-top: auto;
+        padding-top: 22px;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .modes > a:hover .go {
+        color: var(--sig);
+      }
+      .modes ul {
+        margin: 14px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 14px;
+        color: var(--ink);
+      }
+      .modes li {
+        padding: 6px 0;
+        border-top: 1px solid var(--rule);
+      }
+      #modes .more {
+        margin: 36px 0 0;
+        color: var(--gr);
+        max-width: 62ch;
+      }
+      @media (max-width: 720px) {
+        nav .w {
+          gap: 16px;
+        }
+        nav .l {
+          display: none;
+        }
+        nav .btn {
+          margin-left: auto;
+        }
+      }
+      @media (max-width: 860px) {
+        .three {
+          grid-template-columns: 1fr;
+          gap: 32px;
+        }
+        .three p,
+        .modes p {
+          max-width: 56ch;
+        }
+      }
       table {
         width: 100%;
         border-collapse: collapse;
@@ -389,8 +458,8 @@
             <circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c" /></svg
         ></a>
         <div class="l">
-          <a href="#method">Method</a><a href="#results">Results</a
-          ><a href="#specs">Specs</a
+          <a href="#modes">Modes</a><a href="#method">Method</a
+          ><a href="#results">Results</a><a href="#specs">Specs</a
           ><a href="https://github.com/vybex-dev/riglab">Source</a>
         </div>
         <a class="btn p" href="challenge.html">Open the simulator</a>
@@ -426,6 +495,63 @@
         around the torso.
       </div>
     </div>
+
+    <section id="modes">
+      <div class="w">
+        <h2>Three ways to test the robot</h2>
+        <div class="three modes">
+          <a href="challenge.html">
+            <span class="tag">Simulator</span>
+            <h3>Build a challenge</h3>
+            <p>
+              Describe the ground, upload a photo or pick a preset, then watch
+              one robot try it. Shove it, replay every fall and export the
+              crash log.
+            </p>
+            <ul>
+              <li>Sentence, photo or preset</li>
+              <li>Manual shoves and speed</li>
+              <li>Crash log with replay</li>
+            </ul>
+            <span class="go">Open the simulator &rarr;</span>
+          </a>
+          <a href="compare.html">
+            <span class="tag">Compare</span>
+            <h3>Two models, same ground</h3>
+            <p>
+              Put two policies side by side on identical terrain, speed and
+              shoves, and see which one stays up longer. Load your own .onnx
+              file for either lane.
+            </p>
+            <ul>
+              <li>Live distance and upright charts</li>
+              <li>Benchmark of every ready-made scenario</li>
+              <li>Linked cameras, five views</li>
+            </ul>
+            <span class="go">Compare two models &rarr;</span>
+          </a>
+          <a href="agent.html">
+            <span class="tag">Auto agent</span>
+            <h3>Test a model on everything</h3>
+            <p>
+              Upload a policy and an agent runs it on every ground, grip,
+              shove and speed change the simulator defines, then finds the
+              hardest value it still passes.
+            </p>
+            <ul>
+              <li>Quick, standard or full: about 30 to 670 runs</li>
+              <li>Falls kept as crash logs</li>
+              <li>One JSON file to train from</li>
+            </ul>
+            <span class="go">Run the agent &rarr;</span>
+          </a>
+        </div>
+        <p class="more">
+          All three use the same physics and the same fall rules, so a fall
+          found by the agent can be imported into the simulator and replayed.
+        </p>
+      </div>
+    </section>
 
     <section id="method">
       <div class="w">
@@ -596,6 +722,8 @@
         ></a>
         <div class="fn">
           <a href="challenge.html">Simulator</a
+          ><a href="compare.html">Compare</a
+          ><a href="agent.html">Auto agent</a
           ><a href="https://github.com/vybex-dev/riglab">Source</a
           ><a href="https://github.com/vybex-dev/riglab/blob/main/LICENSE"
             >Apache 2.0</a
