@@ -8,6 +8,12 @@
       name="description"
       content="A 1.2 m simulated humanoid trained with reinforcement learning on stairs, slopes and rough ground. Simulate, compare two models, or auto-test your own. Physics and policy run in your browser."
     />
+    <meta property="og:title" content="riglab: Describe the ground, see if the robot can walk it" />
+    <meta
+      property="og:description"
+      content="A 1.2 m simulated humanoid, trained with reinforcement learning. Physics and policy run in your browser."
+    />
+    <meta property="og:type" content="website" />
     <meta name="theme-color" content="#eef0f1" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="favicon.png" type="image/png" sizes="64x64" />
@@ -19,89 +25,122 @@
       rel="stylesheet"
     />
     <style>
+      /* ------------------------------------------------------------------
+         Tokens. Cool grey paper, ink, and two signal colours with a job each:
+         blue is what the robot senses, orange is contact, shoves and failures.
+         ------------------------------------------------------------------ */
       :root {
-        --bg: #eef0f1;
-        --paper: #f8f9f9;
+        --paper: #eef0f1;
+        --lift: #f8f9f9;
         --ink: #0d1013;
-        --gr: #566069;
+        --slate: #1b2128;
+        --graphite: #566069;
+        --mist: #aab3bb;
         --rule: #c9cfd3;
-        --blue: #2f6fe4;
-        --sig: #f2600c;
+        --scan: #2f6fe4;
+        --signal: #f2600c;
+        --gutter: clamp(20px, 4vw, 56px);
+        --max: 1320px;
+        --nav: 64px;
+        --r: 4px;
+        --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
       }
       * {
         box-sizing: border-box;
       }
       html {
         scroll-behavior: smooth;
+        scroll-padding-top: calc(var(--nav) + 16px);
       }
       body {
         margin: 0;
-        background: var(--bg);
+        background: var(--paper);
         color: var(--ink);
-        font:
-          400 17px/1.6 "Archivo",
-          -apple-system,
-          BlinkMacSystemFont,
-          "Helvetica Neue",
-          Arial,
-          sans-serif;
+        font: 400 17px/1.6 "Archivo", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
         font-stretch: 100%;
         -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
       }
       a {
         color: inherit;
       }
+      :focus-visible {
+        outline: 2px solid var(--scan);
+        outline-offset: 3px;
+      }
       .w {
-        max-width: 1160px;
+        max-width: var(--max);
         margin: 0 auto;
-        padding: 0 28px;
+        padding: 0 var(--gutter);
       }
-      nav {
-        position: sticky;
-        top: 0;
-        z-index: 5;
-        background: var(--bg);
-        border-bottom: 1px solid var(--rule);
+      .skip {
+        position: absolute;
+        left: 12px;
+        top: -60px;
+        z-index: 50;
+        background: var(--ink);
+        color: #fff;
+        padding: 10px 16px;
+        border-radius: var(--r);
+        transition: top 0.15s;
       }
-      nav .w {
-        display: flex;
-        align-items: center;
-        height: 58px;
-        gap: 32px;
+      .skip:focus {
+        top: 12px;
       }
-      .brand {
-        font-weight: 700;
-        font-stretch: 125%;
-        font-size: 19px;
-        letter-spacing: -0.01em;
-        text-decoration: none;
+
+      /* ---------- Type scale: display, heading, title, body, small ---------- */
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        font-weight: 640;
+        letter-spacing: -0.03em;
+        text-wrap: balance;
       }
-      nav .l {
-        display: flex;
-        gap: 26px;
-        margin-left: auto;
-        font-size: 15px;
-        color: var(--gr);
+      h1 {
+        font-size: clamp(42px, 5.3vw, 80px);
+        line-height: 1;
+        font-stretch: 114%;
+        letter-spacing: -0.04em;
       }
-      nav .l a {
-        text-decoration: none;
+      h1 span {
+        display: block;
       }
-      nav .l a:hover {
-        color: var(--ink);
+      h2 {
+        font-size: clamp(30px, 3.7vw, 54px);
+        line-height: 1.04;
+        font-stretch: 110%;
       }
+      h3 {
+        font-size: clamp(22px, 2vw, 28px);
+        line-height: 1.15;
+        font-stretch: 106%;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0;
+        text-wrap: pretty;
+      }
+      .muted {
+        color: var(--graphite);
+      }
+      .small {
+        font-size: 14px;
+      }
+
+      /* ---------- Buttons and links ---------- */
       .btn {
         display: inline-flex;
         align-items: center;
-        height: 46px;
-        padding: 0 24px;
-        border-radius: 6px;
+        justify-content: center;
+        height: 52px;
+        padding: 0 26px;
+        border-radius: var(--r);
         font-weight: 600;
         font-size: 16px;
         text-decoration: none;
         border: 1px solid var(--ink);
-        transition:
-          background 0.15s,
-          color 0.15s;
+        transition: background 0.18s, color 0.18s, border-color 0.18s;
       }
       .btn.p {
         background: var(--ink);
@@ -114,295 +153,624 @@
         background: var(--ink);
         color: #fff;
       }
-      nav .btn {
-        height: 36px;
-        padding: 0 16px;
+      .btn.sm {
+        height: 38px;
+        padding: 0 18px;
         font-size: 14px;
       }
-      .hero {
-        padding: 72px 0 44px;
+      .on-dark .btn {
+        border-color: #fff;
+        color: #fff;
       }
-      h1 {
-        font-size: clamp(40px, 6.4vw, 84px);
-        line-height: 1;
-        letter-spacing: -0.035em;
-        font-weight: 650;
-        font-stretch: 112%;
-        margin: 0 0 24px;
-        max-width: 15ch;
+      .on-dark .btn.p {
+        background: #fff;
+        color: var(--ink);
       }
-      .sub {
-        font-size: clamp(17px, 1.7vw, 20px);
-        color: var(--gr);
-        max-width: 52ch;
-        margin: 0 0 32px;
+      .on-dark .btn.p:hover {
+        background: var(--paper);
+      }
+      .on-dark .btn.o:hover {
+        background: #fff;
+        color: var(--ink);
       }
       .cta {
         display: flex;
-        gap: 12px;
         flex-wrap: wrap;
+        gap: 12px;
       }
-      .stagebox {
-        position: relative;
-        border-block: 1px solid var(--rule);
-        background: #e2e6e8;
-      }
-      #stage {
-        display: block;
-        width: 100%;
-        height: clamp(280px, 34vw, 400px);
-      }
-      .sl,
-      .sr {
-        position: absolute;
-        top: 14px;
-        font-size: 13px;
-        color: var(--gr);
-        max-width: 34ch;
-        line-height: 1.4;
-      }
-      .sl {
-        left: max(28px, calc((100vw - 1104px) / 2));
-      }
-      .sr {
-        right: max(28px, calc((100vw - 1104px) / 2));
-        text-align: right;
-      }
-      .sl b {
-        color: var(--ink);
+      .ul {
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 5px;
         font-weight: 600;
+        transition: text-decoration-thickness 0.15s, color 0.15s;
       }
-      section {
-        padding: 88px 0 0;
+
+      /* ---------- Navigation ---------- */
+      .nav {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        height: var(--nav);
+        background: rgba(238, 240, 241, 0.86);
+        -webkit-backdrop-filter: saturate(1.5) blur(14px);
+        backdrop-filter: saturate(1.5) blur(14px);
+        border-bottom: 1px solid transparent;
+        transition: border-color 0.2s;
       }
-      h2 {
-        font-size: clamp(28px, 3.4vw, 42px);
-        line-height: 1.08;
-        letter-spacing: -0.025em;
-        font-weight: 650;
-        font-stretch: 108%;
-        margin: 0 0 36px;
-        max-width: 22ch;
+      .nav.scrolled {
+        border-bottom-color: var(--rule);
       }
-      .three {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
+      .nav .w {
+        display: flex;
+        align-items: center;
+        height: 100%;
         gap: 40px;
       }
-      .three > div {
-        border-top: 2px solid var(--ink);
-        padding-top: 16px;
-      }
-      h3 {
-        margin: 0 0 8px;
-        font-size: 19px;
-        font-weight: 650;
-        font-stretch: 108%;
-      }
-      .three p {
-        margin: 0;
-        color: var(--gr);
-        max-width: 34ch;
-      }
-      .modes > a {
-        display: flex;
-        flex-direction: column;
-        border-top: 2px solid var(--ink);
-        padding-top: 16px;
+      .brand {
+        display: block;
+        line-height: 0;
         text-decoration: none;
-        transition: border-color 0.15s;
       }
-      .modes > a:hover {
-        border-top-color: var(--sig);
-      }
-      .modes .tag {
-        font-size: 13px;
-        font-weight: 500;
-        color: var(--gr);
-        margin-bottom: 6px;
-      }
-      .modes p {
-        margin: 0;
-        color: var(--gr);
-        max-width: 34ch;
-      }
-      .modes .go {
-        margin-top: auto;
-        padding-top: 22px;
+      .links {
+        display: flex;
+        gap: 30px;
+        margin-left: auto;
         font-size: 15px;
-        font-weight: 600;
+        color: var(--graphite);
+      }
+      .links a {
+        text-decoration: none;
+        padding: 6px 0;
+        transition: color 0.15s;
+      }
+      .links a:hover {
         color: var(--ink);
       }
-      .modes > a:hover .go {
-        color: var(--sig);
+      .menu-btn {
+        display: none;
+        height: 38px;
+        padding: 0 14px;
+        margin-left: auto;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        background: transparent;
+        border: 1px solid var(--ink);
+        border-radius: var(--r);
+        cursor: pointer;
       }
-      .modes ul {
-        margin: 14px 0 0;
+      .menu {
+        display: none;
+      }
+
+      /* ---------- Hero: the live scene is the hero ---------- */
+      .hero {
+        position: relative;
+        min-height: clamp(680px, calc(100svh - var(--nav)), 900px);
+        background: var(--paper);
+        overflow: hidden;
+        isolation: isolate;
+      }
+      .scene {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .hero-copy {
+        position: relative;
+        z-index: 2;
+        padding-top: clamp(44px, 8vh, 96px);
+        pointer-events: none;
+      }
+      .hero-copy a,
+      .hero-copy .cta {
+        pointer-events: auto;
+      }
+      .hero-copy h1 {
+        max-width: 11.5em;
+      }
+      .hero-copy .sub {
+        margin: 26px 0 34px;
+        max-width: 44ch;
+        font-size: clamp(17px, 1.5vw, 20px);
+        line-height: 1.55;
+        color: var(--slate);
+      }
+      .hud {
+        position: absolute;
+        z-index: 2;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        color: var(--mist);
+        font-size: 14px;
+      }
+      .hud .w {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 40px;
+        padding-top: 18px;
+        padding-bottom: 22px;
+      }
+      .hud b {
+        color: #fff;
+        font-weight: 600;
+      }
+      .hud .sw {
+        display: inline-block;
+        width: 20px;
+        border-top: 2px solid var(--scan);
+        margin-right: 10px;
+        vertical-align: middle;
+        position: relative;
+        top: -1px;
+      }
+      .hud button {
+        margin-left: auto;
+        font: inherit;
+        font-size: 14px;
+        color: #fff;
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: var(--r);
+        height: 34px;
+        padding: 0 14px;
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      .hud button:hover {
+        border-color: #fff;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .hud :focus-visible {
+        outline-color: #fff;
+      }
+
+      /* ---------- Sections ---------- */
+      section {
+        padding: clamp(72px, 10vw, 140px) 0;
+      }
+      .sec-head {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 20px var(--gutter);
+        align-items: end;
+        margin-bottom: clamp(36px, 5vw, 64px);
+      }
+      .sec-head h2 {
+        grid-column: 1 / span 7;
+      }
+      .sec-head p {
+        grid-column: 9 / span 4;
+        color: var(--graphite);
+      }
+      .lift {
+        background: var(--lift);
+      }
+
+      /* ---------- Modes: ruled rows, each with its own small diagram ---------- */
+      .mode {
+        display: grid;
+        grid-template-columns: 200px minmax(0, 1.25fr) minmax(0, 1fr);
+        gap: 20px clamp(28px, 4vw, 64px);
+        align-items: start;
+        padding: 40px 0 44px;
+        border-top: 1px solid var(--rule);
+        text-decoration: none;
+        position: relative;
+      }
+      .mode:last-of-type {
+        border-bottom: 1px solid var(--rule);
+      }
+      .mode::before {
+        content: "";
+        position: absolute;
+        inset: 0 calc(var(--gutter) * -1);
+        background: var(--lift);
+        opacity: 0;
+        transition: opacity 0.2s;
+        z-index: -1;
+      }
+      .lift .mode::before {
+        background: var(--paper);
+      }
+      .mode:hover::before,
+      .mode:focus-visible::before {
+        opacity: 1;
+      }
+      .mode svg {
+        display: block;
+        width: 200px;
+        height: auto;
+        color: var(--ink);
+      }
+      .mode h3 {
+        margin-bottom: 10px;
+      }
+      .mode p {
+        color: var(--graphite);
+        max-width: 46ch;
+      }
+      .mode .go {
+        display: inline-block;
+        margin-top: 22px;
+      }
+      .mode:hover .go {
+        text-decoration-thickness: 3px;
+        text-decoration-color: var(--signal);
+      }
+      .mode ul {
+        margin: 4px 0 0;
         padding: 0;
         list-style: none;
-        font-size: 14px;
-        color: var(--ink);
-      }
-      .modes li {
-        padding: 6px 0;
-        border-top: 1px solid var(--rule);
-      }
-      #modes .more {
-        margin: 36px 0 0;
-        color: var(--gr);
-        max-width: 62ch;
-      }
-      @media (max-width: 720px) {
-        nav .w {
-          gap: 16px;
-        }
-        nav .l {
-          display: none;
-        }
-        nav .btn {
-          margin-left: auto;
-        }
-      }
-      @media (max-width: 860px) {
-        .three {
-          grid-template-columns: 1fr;
-          gap: 32px;
-        }
-        .three p,
-        .modes p {
-          max-width: 56ch;
-        }
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-      th {
-        text-align: left;
-        font-weight: 500;
-        font-size: 14px;
-        color: var(--gr);
-        padding: 0 16px 12px 0;
-        border-bottom: 1px solid var(--ink);
-      }
-      td {
-        padding: 18px 16px 18px 0;
-        border-bottom: 1px solid var(--rule);
-        vertical-align: middle;
-      }
-      td.n {
-        font-weight: 650;
-        font-stretch: 108%;
-        white-space: nowrap;
-      }
-      td.r {
-        color: var(--gr);
         font-size: 15px;
       }
-      .bar {
+      .mode li {
+        padding: 11px 0;
+        border-top: 1px solid var(--rule);
+      }
+      .mode li:first-child {
+        border-top: 0;
+        padding-top: 4px;
+      }
+
+      /* ---------- Method: a real sequence, so it is numbered ---------- */
+      .steps {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0;
+        border-top: 1px solid var(--ink);
+      }
+      .step {
+        padding: 28px clamp(20px, 2.6vw, 40px) 8px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .step + .step {
+        padding-left: clamp(20px, 2.6vw, 40px);
+        border-left: 1px solid var(--rule);
+      }
+      .step .n {
+        width: 30px;
+        height: 30px;
+        border: 1px solid var(--ink);
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 14px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .step p {
+        color: var(--graphite);
+        max-width: 38ch;
+      }
+      .figure {
+        margin-top: auto;
+        padding-top: 18px;
+        min-height: 150px;
+      }
+      .field {
         display: flex;
         align-items: center;
         gap: 12px;
-        min-width: 200px;
+        background: #fff;
+        border: 1px solid var(--rule);
+        border-radius: var(--r);
+        padding: 14px 16px;
+        font-size: 16px;
       }
-      .bar i {
-        display: block;
+      .field i {
+        flex: none;
+        width: 36px;
+        height: 36px;
+        border-radius: 2px;
+        background:
+          linear-gradient(135deg, transparent 55%, var(--graphite) 55% 58%, transparent 58%),
+          linear-gradient(var(--rule), var(--rule));
+        position: relative;
+        overflow: hidden;
+      }
+      .field i::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 55%;
+        background: var(--ink);
+        clip-path: polygon(0 100%, 0 70%, 25% 70%, 25% 45%, 50% 45%, 50% 20%, 75% 20%, 75% 0, 100% 0, 100% 100%);
+      }
+      .field span {
+        min-width: 0;
+      }
+      .field-note {
+        margin-top: 10px;
+        font-size: 13.5px;
+        color: var(--graphite);
+      }
+      .clamp {
+        display: grid;
+        gap: 18px;
+      }
+      .clamp div {
+        display: grid;
+        grid-template-columns: 78px 1fr;
+        align-items: center;
+        gap: 12px;
+        font-size: 13.5px;
+      }
+      .track {
+        position: relative;
+        height: 24px;
+      }
+      .track::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 11px;
+        border-top: 1px solid var(--rule);
+      }
+      .track .ok {
+        position: absolute;
+        top: 8px;
         height: 8px;
         background: var(--ink);
-        width: var(--v);
       }
-      .bar.w2 i {
-        background: var(--blue);
+      .track .ask {
+        position: absolute;
+        top: 5px;
+        width: 14px;
+        height: 14px;
+        margin-left: -7px;
+        border: 2px solid var(--signal);
+        border-radius: 50%;
+        background: var(--paper);
       }
-      .bar span {
-        font-variant-numeric: tabular-nums;
-        font-weight: 600;
+      .lift .track .ask {
+        background: var(--lift);
       }
-      .cap {
-        margin: 20px 0 0;
-        color: var(--gr);
-        max-width: 62ch;
+      .track .to {
+        position: absolute;
+        top: 11px;
+        border-top: 2px solid var(--signal);
       }
-      dl {
+      .loop {
+        display: block;
+        width: 100%;
+        height: auto;
+        color: var(--ink);
+      }
+      .loop text {
+        font: 600 13px "Archivo", sans-serif;
+        fill: currentColor;
+      }
+      .loop .sm {
+        font-weight: 400;
+        font-size: 12px;
+        fill: var(--graphite);
+      }
+
+      /* ---------- Results: one square per trial ---------- */
+      .trial {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 0 56px;
-        margin: 0;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 5.4fr) minmax(0, 2fr);
+        gap: 14px clamp(24px, 3.4vw, 56px);
+        align-items: center;
+        padding: 30px 0;
+        border-top: 1px solid var(--rule);
       }
-      dl div {
-        display: flex;
-        justify-content: space-between;
-        gap: 20px;
-        padding: 14px 0;
+      .trial:last-of-type {
         border-bottom: 1px solid var(--rule);
       }
+      .trial h3 {
+        font-size: 21px;
+        margin-bottom: 4px;
+      }
+      .trial .rule {
+        font-size: 14px;
+        color: var(--graphite);
+        max-width: 34ch;
+      }
+      .chart svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        clip-path: inset(0 100% 0 0);
+        transition: clip-path 1.3s var(--ease) var(--d, 0s);
+      }
+      .chart.in svg {
+        clip-path: inset(0 0 0 0);
+      }
+      .chart .p {
+        fill: var(--ink);
+      }
+      .chart .f {
+        fill: var(--signal);
+      }
+      .score {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .score b {
+        display: block;
+        font-size: clamp(30px, 3.2vw, 46px);
+        line-height: 1;
+        font-weight: 620;
+        font-stretch: 108%;
+        letter-spacing: -0.03em;
+      }
+      .score span {
+        font-size: 14px;
+        color: var(--graphite);
+      }
+      .key {
+        display: flex;
+        gap: 24px;
+        margin: 0 0 18px;
+        font-size: 14px;
+        color: var(--graphite);
+      }
+      .key i {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        margin-right: 8px;
+        background: var(--ink);
+      }
+      .key i.f {
+        background: var(--signal);
+      }
+      .weak {
+        margin-top: 36px;
+        padding-left: 20px;
+        border-left: 3px solid var(--signal);
+        max-width: 64ch;
+      }
+      .weak b {
+        display: block;
+        font-weight: 640;
+        margin-bottom: 4px;
+      }
+
+      /* ---------- Specs ---------- */
+      .specs {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        gap: clamp(32px, 6vw, 96px);
+        align-items: center;
+      }
+      .elev {
+        width: 100%;
+        max-width: 420px;
+        height: auto;
+        color: var(--ink);
+      }
+      .elev text {
+        font: 600 14px "Archivo", sans-serif;
+        fill: var(--ink);
+      }
+      .grp {
+        display: grid;
+        grid-template-columns: 170px minmax(0, 1fr);
+        gap: 8px 28px;
+        padding: 22px 0;
+        border-top: 1px solid var(--rule);
+      }
+      .grp:last-child {
+        border-bottom: 1px solid var(--rule);
+      }
+      .grp h3 {
+        font-size: 18px;
+        letter-spacing: -0.01em;
+      }
+      dl {
+        margin: 0;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px 24px;
+      }
       dt {
-        color: var(--gr);
+        color: var(--graphite);
       }
       dd {
         margin: 0;
         font-weight: 600;
         text-align: right;
+        font-variant-numeric: tabular-nums;
       }
+
+      /* ---------- Closing band ---------- */
       .end {
-        padding: 88px 0 96px;
+        background: var(--ink);
+        color: #fff;
       }
-      .end p {
-        color: var(--gr);
-        max-width: 60ch;
-        margin: 0 0 28px;
+      .end .w {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 28px var(--gutter);
+        align-items: end;
       }
+      .end h2 {
+        grid-column: 1 / span 7;
+        font-size: clamp(40px, 6.4vw, 100px);
+        line-height: 0.98;
+        font-stretch: 116%;
+        letter-spacing: -0.04em;
+      }
+      .end .body {
+        grid-column: 9 / span 4;
+        display: grid;
+        gap: 26px;
+        color: var(--mist);
+      }
+
+      /* ---------- Footer ---------- */
       footer {
-        border-top: 1px solid var(--rule);
-        padding: 30px 0;
-        font-size: 14px;
-        color: var(--gr);
+        padding: 72px 0 36px;
+        font-size: 15px;
       }
-      footer .w {
+      .foot {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) repeat(3, minmax(0, 2fr));
+        gap: 40px var(--gutter);
+      }
+      .foot p {
+        max-width: 36ch;
+        color: var(--graphite);
+        margin-top: 18px;
+      }
+      .foot h3 {
+        font-size: 15px;
+        letter-spacing: 0;
+        font-stretch: 100%;
+        margin-bottom: 14px;
+      }
+      .foot ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .foot li + li {
+        margin-top: 10px;
+      }
+      .foot li a {
+        color: var(--graphite);
+        text-decoration: none;
+        transition: color 0.15s;
+      }
+      .foot li a:hover {
+        color: var(--ink);
+      }
+      .legal {
         display: flex;
+        flex-wrap: wrap;
+        gap: 10px 32px;
         align-items: center;
-        gap: 40px;
+        margin-top: 64px;
+        padding-top: 22px;
+        border-top: 1px solid var(--rule);
+        font-size: 13.5px;
+        color: var(--graphite);
       }
-      .fl {
-        color: var(--ink);
-        display: block;
-        line-height: 0;
-      }
-      .fn {
-        display: flex;
-        gap: 28px;
-      }
-      .fn a {
-        color: var(--gr);
-        text-decoration: none;
-      }
-      .fn a:hover {
-        color: var(--ink);
-      }
-      footer .powered-by-vybex {
+      .legal .powered-by-vybex {
         margin-left: auto;
-      }
-      @media (max-width: 720px) {
-        footer .w {
-          flex-direction: column;
-          align-items: flex-start;
-          gap: 18px;
-        }
-        footer .powered-by-vybex {
-          margin-left: 0;
-        }
-        .fn {
-          gap: 22px;
-          flex-wrap: wrap;
-        }
-      }
-      .powered-by-vybex {
         text-decoration: none;
-        color: var(--gr);
+        color: var(--graphite);
         white-space: nowrap;
-        font-size: 13px;
       }
-      .powered-by-vybex:hover {
+      .legal .powered-by-vybex:hover {
         color: var(--ink);
       }
       .pbv-wordmark {
@@ -435,13 +803,510 @@
           animation: vybex-holo-shift 8s ease-in-out infinite;
         }
       }
+
+      /* ---------- Responsive ---------- */
+      @media (max-width: 1080px) {
+        .mode {
+          grid-template-columns: 160px minmax(0, 1fr);
+        }
+        .mode svg {
+          width: 160px;
+        }
+        .mode ul {
+          grid-column: 2;
+        }
+        .trial {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+        .trial .chart {
+          grid-column: 1 / -1;
+          grid-row: 2;
+        }
+        .sec-head h2 {
+          grid-column: 1 / -1;
+        }
+        .sec-head p {
+          grid-column: 1 / span 9;
+        }
+        .end h2,
+        .end .body {
+          grid-column: 1 / -1;
+        }
+        .end .body {
+          max-width: 52ch;
+        }
+      }
+      @media (max-width: 900px) {
+        .hero {
+          display: flex;
+          flex-direction: column;
+          min-height: 0;
+        }
+        .hero-copy {
+          order: 1;
+          padding-top: 40px;
+          padding-bottom: 32px;
+        }
+        .scene {
+          order: 2;
+          position: relative;
+          inset: auto;
+          display: flex;
+          flex-direction: column;
+        }
+        #stage {
+          position: relative;
+          inset: auto;
+          height: clamp(300px, 62vw, 460px);
+        }
+        .hud {
+          position: static;
+          background: var(--ink);
+        }
+        .steps {
+          grid-template-columns: 1fr;
+        }
+        .step,
+        .step + .step {
+          padding: 28px 0 32px;
+          border-left: 0;
+          border-bottom: 1px solid var(--rule);
+        }
+        .step:last-child {
+          border-bottom: 0;
+        }
+        .specs {
+          grid-template-columns: 1fr;
+        }
+        .elev {
+          max-width: 300px;
+        }
+        .foot {
+          grid-template-columns: 1fr 1fr;
+        }
+        .foot > div:first-child {
+          grid-column: 1 / -1;
+        }
+      }
+      @media (max-width: 820px) {
+        .links,
+        .nav .btn {
+          display: none;
+        }
+        .menu-btn {
+          display: block;
+        }
+        .menu {
+          position: absolute;
+          top: var(--nav);
+          left: 0;
+          right: 0;
+          background: var(--paper);
+          border-bottom: 1px solid var(--rule);
+          padding: 8px var(--gutter) 24px;
+          flex-direction: column;
+        }
+        .menu.open {
+          display: flex;
+        }
+        .menu a {
+          padding: 14px 0;
+          border-bottom: 1px solid var(--rule);
+          text-decoration: none;
+          font-size: 18px;
+        }
+        .menu .btn {
+          margin-top: 20px;
+          border-bottom: 1px solid var(--ink);
+          justify-content: center;
+          font-size: 16px;
+        }
+      }
+      @media (max-width: 640px) {
+        .mode {
+          grid-template-columns: 1fr;
+        }
+        .mode ul {
+          grid-column: 1;
+        }
+        .grp {
+          grid-template-columns: 1fr;
+        }
+        .sec-head p {
+          grid-column: 1 / -1;
+        }
+        .cta .btn {
+          flex: 1 1 100%;
+        }
+        .hud button {
+          margin-left: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+        .chart svg {
+          clip-path: none;
+        }
+      }
     </style>
   </head>
   <body>
-    <nav>
+    <a class="skip" href="#modes">Skip to content</a>
+
+    <nav class="nav" id="nav" aria-label="Main">
       <div class="w">
-        <a class="brand" href="./" aria-label="riglab home"
-          ><svg
+        <a class="brand" href="./" aria-label="riglab home"><svg
+            width="62.6"
+            height="22"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="-3 -816 3081 1083"
+            role="img"
+            aria-label="riglab"
+            class="logo"
+            style="display: block; flex: none"
+          >
+            <path
+              fill="currentColor"
+              d="M67.3 0V-527H190.6L201.6 -438.1H209.4Q221.6 -466.6 242.1 -489.6Q262.6 -512.5 291.9 -525.9Q321.1 -539.2 357.6 -539.2Q375.9 -539.2 392.6 -536.4Q409.3 -533.7 421.9 -528.8V-399.3H354.9Q318.8 -399.3 293.1 -387.8Q267.4 -376.4 251 -355.9Q234.6 -335.4 226.8 -309Q219 -282.7 219 -252.4V0Z M487.3 0V-527H639V0Z M861.7 197.1Q820.5 197.1 784.8 183.7Q749.1 170.4 727.4 142.3Q705.8 114.2 705.8 70.8Q705.8 30.5 732.9 1.1Q759.9 -28.3 800.5 -42.4Q771.2 -57.6 756.6 -82.2Q742 -106.9 742 -136.5Q742 -177.2 770.5 -205.9Q799 -234.6 844.8 -241.7Q805.5 -263.7 782.3 -296.9Q759.1 -330 759.1 -369.5Q759.1 -430 793 -467.4Q826.8 -504.8 890.6 -521.9Q954.4 -539 1044 -539Q1077.9 -539 1108.1 -535.7Q1138.3 -532.5 1164.5 -526.4Q1210.2 -548.1 1231.7 -574.2Q1253.1 -600.3 1256.2 -619.4H1397Q1396.5 -582.1 1380.8 -554.9Q1365.1 -527.7 1336.8 -510Q1308.5 -492.3 1268.3 -483.3Q1297.5 -462.5 1313.2 -433.6Q1328.9 -404.7 1328.9 -368.8Q1328.9 -311.6 1298.7 -273.9Q1268.6 -236.2 1211.8 -217.7Q1155.1 -199.2 1074.3 -199.2H953.7Q925.4 -199.2 910.7 -189.6Q896 -180 896 -162.9Q896 -146.5 910.1 -135.9Q924.1 -125.3 955.7 -125.3H1236.2Q1311.9 -125.3 1352.5 -81.7Q1393.1 -38.2 1393.1 28.8Q1393.1 79 1366.6 116.8Q1340.1 154.7 1295.6 175.9Q1251.2 197.1 1196.3 197.1Z M914.5 99H1181.4Q1197.8 99 1211.2 92.6Q1224.6 86.2 1232.5 73.8Q1240.4 61.3 1240.4 45.2Q1240.4 19.9 1223.5 6.3Q1206.7 -7.3 1183.1 -7.3H917.3Q892 -7.3 875.1 6.2Q858.2 19.7 858.2 44.4Q858.2 69.1 874.2 84.1Q890.1 99 914.5 99Z M1044.3 -294.8Q1106.8 -294.8 1142 -312Q1177.2 -329.1 1177.2 -368.9Q1177.2 -408.8 1142 -426.1Q1106.8 -443.4 1044.3 -443.4Q982.1 -443.4 946.8 -426.1Q911.4 -408.8 911.4 -368.9Q911.4 -341.6 927.3 -325.2Q943.1 -308.7 972.9 -301.8Q1002.7 -294.8 1044.3 -294.8Z M1451.3 0V-724H1603V0Z M1907.4 12Q1865.6 12 1827.6 5Q1789.5 -2 1759.9 -18.9Q1730.3 -35.9 1713.4 -65.7Q1696.5 -95.6 1696.5 -141.5Q1696.5 -202.9 1728.2 -238.9Q1759.9 -274.9 1818 -292.4Q1876.2 -309.8 1955.1 -315.2Q2034.1 -320.6 2127.9 -320.6V-345.7Q2127.9 -375.4 2114.2 -394.1Q2100.6 -412.7 2072.1 -421.4Q2043.5 -430.1 1997.1 -430.1Q1959.3 -430.1 1930.4 -423.9Q1901.4 -417.8 1885.3 -406.1Q1869.2 -394.4 1869.2 -377.1V-366.4H1717.9Q1716.9 -370.6 1716.7 -374.5Q1716.4 -378.4 1716.4 -383.7Q1716.4 -430.4 1749.5 -465.3Q1782.7 -500.3 1846.9 -519.6Q1911.2 -539 2004.6 -539Q2093.7 -539 2154.9 -521.3Q2216.2 -503.6 2247.9 -465.3Q2279.6 -427 2279.6 -364.2V-138.6Q2279.6 -120.3 2288 -110.4Q2296.3 -100.5 2313.4 -100.5H2359.9V-5.4Q2348.5 -0.8 2322.4 5.5Q2296.2 11.8 2263.8 11.8Q2222.5 11.8 2197 1.7Q2171.6 -8.3 2158.6 -25.9Q2145.7 -43.5 2140.5 -65.5H2133Q2107.6 -41.8 2073.3 -24.1Q2038.9 -6.3 1997.2 2.8Q1955.6 12 1907.4 12Z M1950.1 -97.5Q1978.2 -97.5 2009 -104.3Q2039.9 -111.1 2067 -124.2Q2094.2 -137.3 2111 -157Q2127.9 -176.8 2127.9 -202.7V-231Q2035.5 -231 1973.2 -223.4Q1910.8 -215.8 1879.6 -198.2Q1848.3 -180.6 1848.3 -149.9Q1848.3 -129.3 1862.6 -118Q1876.9 -106.7 1900.3 -102.1Q1923.7 -97.5 1950.1 -97.5Z M2752.2 12Q2692.8 12 2642.5 -9.1Q2592.3 -30.2 2557.7 -79.5H2549.8L2537.4 0H2414.4V-724H2566V-463.8H2573.1Q2593.6 -489 2622.4 -505.7Q2651.3 -522.5 2686.2 -530.7Q2721.1 -539 2758.8 -539Q2832.3 -539 2888.3 -509.3Q2944.3 -479.5 2976.1 -418.6Q3008 -357.8 3008 -263.5Q3008 -170.1 2976 -108.8Q2943.9 -47.5 2886.6 -17.7Q2829.3 12 2752.2 12Z M2709.6 -109.7Q2756.9 -109.7 2789 -126.5Q2821.2 -143.3 2837.2 -175.8Q2853.3 -208.2 2853.3 -254.5V-272Q2853.3 -318.5 2837.2 -350.7Q2821.2 -382.9 2789.6 -400.1Q2758.1 -417.3 2710.7 -417.3Q2675.4 -417.3 2648.2 -406.9Q2621.1 -396.5 2602.6 -377.5Q2584 -358.5 2574.6 -330.8Q2565.2 -303.1 2565.2 -268V-257.7Q2565.2 -211.4 2581.7 -178.3Q2598.2 -145.2 2630.6 -127.5Q2663.1 -109.7 2709.6 -109.7Z"
+            />
+            <circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c" /></svg></a>
+        <div class="links">
+          <a href="#modes">Modes</a><a href="#method">Method</a><a href="#results">Results</a><a href="#specs">Specs</a
+          ><a href="https://github.com/vybex-dev/riglab">Source</a>
+        </div>
+        <a class="btn p sm" href="challenge.html">Open the simulator</a>
+        <button class="menu-btn" id="menuBtn" aria-expanded="false" aria-controls="menu">Menu</button>
+      </div>
+      <div class="menu" id="menu">
+        <a href="#modes">Modes</a><a href="#method">Method</a><a href="#results">Results</a><a href="#specs">Specs</a
+        ><a href="https://github.com/vybex-dev/riglab">Source</a><a class="btn p" href="challenge.html">Open the simulator</a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div class="scene">
+        <canvas
+          id="stage"
+          role="img"
+          aria-label="The robot walking over stairs, slopes and rough ground, with the ground scan its policy reads shown as blue lines"
+        ></canvas>
+        <div class="hud">
+          <div class="w">
+            <span>Ground <b id="lab">flat</b></span>
+            <span><i class="sw"></i>The ground scan the policy reads: 105 height samples around the torso</span>
+            <button type="button" id="pauseBtn" aria-pressed="false">Pause scene</button>
+          </div>
+        </div>
+      </div>
+      <div class="w hero-copy">
+        <h1><span>Describe the ground.</span> <span>See if the robot can walk it.</span></h1>
+        <p class="sub">
+          riglab is a 1.2 m simulated humanoid, trained with reinforcement learning on stairs, slopes and rough ground.
+          Type a sentence or upload a photo and it builds the terrain, all in your browser.
+        </p>
+        <div class="cta">
+          <a class="btn p" href="challenge.html">Open the simulator</a
+          ><a class="btn o" href="https://github.com/vybex-dev/riglab">Read the source</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section id="modes">
+        <div class="w">
+          <div class="sec-head">
+            <h2>Three ways to test the robot</h2>
+            <p>
+              All three use the same physics and the same fall rules, so a fall found by the agent can be imported into
+              the simulator and replayed.
+            </p>
+          </div>
+
+          <a class="mode" href="challenge.html">
+            <svg viewBox="0 0 200 120" aria-hidden="true">
+              <polygon fill="currentColor" points="0,100 50,100 50,88 76,88 76,76 102,76 102,64 200,64 200,120 0,120" />
+              <g stroke="#2f6fe4" stroke-width="1" opacity=".7">
+                <path d="M118 40V64M130 40V64M142 40V64M154 40V64M166 40V64M178 40V64M190 40V64" />
+              </g>
+              <path d="M150 42l-5 22M150 42l7 22" stroke="#3a424c" stroke-width="3.5" stroke-linecap="round" fill="none" />
+              <rect x="138" y="63" width="14" height="3" fill="#f2600c" />
+              <rect x="152" y="63" width="14" height="3" fill="#f2600c" />
+              <rect x="141" y="20" width="18" height="22" fill="#2f6fe4" />
+              <rect x="137.500" y="2" width="26" height="16" fill="#eef0f1" stroke="currentColor" stroke-width="1.5" />
+              <path d="M62 31H122" stroke="#f2600c" stroke-width="2.5" />
+              <path d="M122 26l12 5-12 5z" fill="#f2600c" />
+            </svg>
+            <div>
+              <h3>Simulator</h3>
+              <p>
+                Build a challenge. Describe the ground, upload a photo or pick a preset, then watch one robot try it.
+                Shove it, replay every fall and export the crash log.
+              </p>
+              <span class="go ul">Open the simulator</span>
+            </div>
+            <ul>
+              <li>Sentence, photo or preset</li>
+              <li>Manual shoves and speed</li>
+              <li>Crash log with replay</li>
+            </ul>
+          </a>
+
+          <a class="mode" href="compare.html">
+            <svg viewBox="0 0 200 120" aria-hidden="true">
+              <g fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M0 50H50V44H76V38H102V32H200" />
+                <path d="M0 102H50V96H76V90H102V84H200" />
+              </g>
+              <path d="M0 40H50V34H76V28H102V22H194" fill="none" stroke="#2f6fe4" stroke-width="2.5" />
+              <circle cx="194" cy="22" r="4" fill="#2f6fe4" />
+              <path d="M0 92H50V86H76V80H98" fill="none" stroke="#2f6fe4" stroke-width="2.5" />
+              <path d="M92 74l12 12M104 74L92 86" stroke="#f2600c" stroke-width="3" />
+              <path d="M104 80H190" stroke="#aab3bb" stroke-width="1.5" stroke-dasharray="3 4" />
+            </svg>
+            <div>
+              <h3>Compare</h3>
+              <p>
+                Two models, same ground. Put two policies side by side on identical terrain, speed and shoves, and see
+                which one stays up longer. Load your own .onnx file for either lane.
+              </p>
+              <span class="go ul">Compare two models</span>
+            </div>
+            <ul>
+              <li>Live distance and upright charts</li>
+              <li>Benchmark of every ready-made scenario</li>
+              <li>Linked cameras, five views</li>
+            </ul>
+          </a>
+
+          <a class="mode" href="agent.html">
+            <svg viewBox="0 0 200 120" aria-hidden="true" data-grid></svg>
+            <div>
+              <h3>Auto agent</h3>
+              <p>
+                Test a model on everything. Upload a policy and an agent runs it on every ground, grip, shove and speed
+                change the simulator defines, then finds the hardest value it still passes.
+              </p>
+              <span class="go ul">Run the agent</span>
+            </div>
+            <ul>
+              <li>Quick, standard or full: about 30 to 670 runs</li>
+              <li>Falls kept as crash logs</li>
+              <li>One JSON file to train from</li>
+            </ul>
+          </a>
+        </div>
+      </section>
+
+      <section id="method" class="lift">
+        <div class="w">
+          <div class="sec-head">
+            <h2>From a sentence to a fall or a finish</h2>
+          </div>
+          <div class="steps">
+            <div class="step">
+              <span class="n">1</span>
+              <h3>Describe it</h3>
+              <p>
+                Write a sentence or upload a photo. Photos are shrunk on your device and stripped of metadata before they
+                leave it.
+              </p>
+              <div class="figure" aria-hidden="true">
+                <div class="field"><i></i><span>six steep stairs going up</span></div>
+                <div class="field-note">A sentence or a photo of real terrain.</div>
+              </div>
+            </div>
+            <div class="step">
+              <span class="n">2</span>
+              <h3>Scale it</h3>
+              <p>
+                An AI fills a fixed form. Plain code shrinks a house step to robot size, clamps it to what the robot
+                trained on, and lists every change.
+              </p>
+              <div class="figure" aria-hidden="true">
+                <div class="clamp">
+                  <div>
+                    <span>Stair rise</span>
+                    <span class="track"><i class="ok" style="left: 26%; width: 30%"></i><i class="to" style="left: 56%; width: 26%"></i><i class="ask" style="left: 82%"></i></span>
+                  </div>
+                  <div>
+                    <span>Slope</span>
+                    <span class="track"><i class="ok" style="left: 8%; width: 52%"></i><i class="to" style="left: 60%; width: 20%"></i><i class="ask" style="left: 80%"></i></span>
+                  </div>
+                  <div>
+                    <span>Speed</span>
+                    <span class="track"><i class="ok" style="left: 8%; width: 58%"></i><i class="to" style="left: 66%; width: 16%"></i><i class="ask" style="left: 82%"></i></span>
+                  </div>
+                </div>
+                <div class="field-note">Black is what the robot trained on. A value outside it is pulled back to the edge.</div>
+              </div>
+            </div>
+            <div class="step">
+              <span class="n">3</span>
+              <h3>Run it</h3>
+              <p>
+                MuJoCo physics and the policy run locally. Each fall is saved with its challenge, so you can replay it or
+                export it.
+              </p>
+              <div class="figure" aria-hidden="true">
+                <svg class="loop" viewBox="0 0 360 132">
+                  <g fill="none" stroke="currentColor" stroke-width="1.5">
+                    <rect x="1" y="14" width="96" height="48" fill="#fff" stroke="#c9cfd3" />
+                    <rect x="132" y="14" width="96" height="48" fill="currentColor" />
+                    <rect x="263" y="14" width="96" height="48" fill="#fff" stroke="#c9cfd3" />
+                    <path d="M97 38H132M228 38H263" />
+                    <path d="M311 62V104H49V66" stroke="#2f6fe4" />
+                  </g>
+                  <path d="M45 66l4-9 4 9zM128 34l8 4-8 4zM259 34l8 4-8 4z" fill="currentColor" />
+                  <text x="49" y="42" text-anchor="middle">153 inputs</text>
+                  <text x="180" y="42" text-anchor="middle" style="fill: #fff">Policy</text>
+                  <text x="311" y="42" text-anchor="middle">12 targets</text>
+                  <text class="sm" x="180" y="124" text-anchor="middle">every 20 ms, with physics stepping 4 times</text>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="results">
+        <div class="w">
+          <div class="sec-head">
+            <h2>Scored on fixed tests with a fixed seed</h2>
+            <p>Each square is one of 500 trials, passes first. Nothing was hidden or re-run.</p>
+          </div>
+          <div class="key" aria-hidden="true"><span><i></i>Passed</span><span><i class="f"></i>Did not pass</span></div>
+
+          <div class="trial">
+            <div>
+              <h3>Flat walking</h3>
+              <p class="rule">Pass rule: no fall.</p>
+            </div>
+            <div class="chart" data-pass="498" style="--d: 0s" aria-hidden="true"></div>
+            <div class="score"><b>99.6%</b><span>498 of 500 passed</span></div>
+          </div>
+          <div class="trial">
+            <div>
+              <h3>Slopes to 15°</h3>
+              <p class="rule">Pass rule: no fall, moves 2.5 m, reaches half the asked speed.</p>
+            </div>
+            <div class="chart" data-pass="490" style="--d: 0.12s" aria-hidden="true"></div>
+            <div class="score"><b>98.0%</b><span>490 of 500 passed</span></div>
+          </div>
+          <div class="trial">
+            <div>
+              <h3>Stairs, 3 to 8 cm</h3>
+              <p class="rule">Pass rule: no fall, moves 2.5 m, reaches half the asked speed.</p>
+            </div>
+            <div class="chart" data-pass="482" style="--d: 0.24s" aria-hidden="true"></div>
+            <div class="score"><b>96.4%</b><span>482 of 500 passed</span></div>
+          </div>
+          <div class="trial">
+            <div>
+              <h3>Mountain, 1.2 m</h3>
+              <p class="rule">Pass rule: no fall, reaches the summit in 20 s.</p>
+            </div>
+            <div class="chart" data-pass="399" style="--d: 0.36s" aria-hidden="true"></div>
+            <div class="score"><b>79.8%</b><span>399 of 500 passed</span></div>
+          </div>
+
+          <p class="weak">
+            <b>The mountain is the weak spot.</b>
+            A longer training run did not improve it (best 385 of 500), and the result is published as is.
+          </p>
+        </div>
+      </section>
+
+      <section id="specs" class="lift">
+        <div class="w specs">
+          <svg class="elev" viewBox="0 0 320 360" role="img" aria-label="Side view of the robot with a dimension line showing a height of 1.2 metres">
+            <path d="M0 330H320" stroke="currentColor" stroke-width="2" />
+            <g stroke="currentColor" stroke-width="1.5" fill="none">
+              <path d="M40 30V330M30 30H50M30 330H50" />
+            </g>
+            <text x="54" y="186">1.2 m</text>
+            <path d="M178 226L164 278L158 322M202 226L216 276L228 322" stroke="#3a424c" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            <rect x="124" y="322" width="70" height="8" fill="#f2600c" />
+            <rect x="196" y="322" width="70" height="8" fill="#f2600c" />
+            <rect x="144" y="118" width="92" height="104" rx="10" fill="#2f6fe4" />
+            <rect x="180" y="104" width="20" height="14" fill="currentColor" />
+            <rect x="134" y="30" width="112" height="76" rx="14" fill="#eef0f1" stroke="currentColor" stroke-width="3" />
+            <rect x="194" y="56" width="44" height="18" rx="6" fill="currentColor" />
+            <g fill="#eef0f1" stroke="currentColor" stroke-width="3">
+              <circle cx="190" cy="226" r="11" />
+              <circle cx="164" cy="278" r="8" />
+              <circle cx="216" cy="276" r="8" />
+            </g>
+          </svg>
+          <div>
+            <h2 style="margin-bottom: clamp(28px, 4vw, 48px)">The robot, in numbers</h2>
+            <div class="grp">
+              <h3>Robot</h3>
+              <dl>
+                <dt>Height</dt>
+                <dd>1.2 m</dd>
+                <dt>Actuated joints</dt>
+                <dd>12</dd>
+              </dl>
+            </div>
+            <div class="grp">
+              <h3>Policy</h3>
+              <dl>
+                <dt>Inputs</dt>
+                <dd>153</dd>
+                <dt>Format</dt>
+                <dd>ONNX, about 1 MB</dd>
+                <dt>Rate</dt>
+                <dd>50 Hz</dd>
+              </dl>
+            </div>
+            <div class="grp">
+              <h3>Simulation</h3>
+              <dl>
+                <dt>Engine</dt>
+                <dd>MuJoCo 3.11.0, WebAssembly</dd>
+                <dt>Physics rate</dt>
+                <dd>200 Hz</dd>
+              </dl>
+            </div>
+            <div class="grp">
+              <h3>Training</h3>
+              <dl>
+                <dt>Framework</dt>
+                <dd>mjlab 1.6.1, PPO</dd>
+              </dl>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="end on-dark">
+        <div class="w">
+          <h2>Try to make it fall.</h2>
+          <div class="body">
+            <p>
+              Pick a preset or describe your own ground. Forward walking up to 1.0 m/s is what it trained for, and
+              anything outside that range is clamped. This is a simulation only; nothing has run on hardware.
+            </p>
+            <div class="cta">
+              <a class="btn p" href="challenge.html">Open the simulator</a
+              ><a class="btn o" href="https://github.com/vybex-dev/riglab">Read the source</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="w">
+        <div class="foot">
+          <div>
+            <a class="brand" href="./" aria-label="riglab home"><svg
             width="56.9"
             height="20"
             xmlns="http://www.w3.org/2000/svg"
@@ -455,295 +1320,315 @@
               fill="currentColor"
               d="M67.3 0V-527H190.6L201.6 -438.1H209.4Q221.6 -466.6 242.1 -489.6Q262.6 -512.5 291.9 -525.9Q321.1 -539.2 357.6 -539.2Q375.9 -539.2 392.6 -536.4Q409.3 -533.7 421.9 -528.8V-399.3H354.9Q318.8 -399.3 293.1 -387.8Q267.4 -376.4 251 -355.9Q234.6 -335.4 226.8 -309Q219 -282.7 219 -252.4V0Z M487.3 0V-527H639V0Z M861.7 197.1Q820.5 197.1 784.8 183.7Q749.1 170.4 727.4 142.3Q705.8 114.2 705.8 70.8Q705.8 30.5 732.9 1.1Q759.9 -28.3 800.5 -42.4Q771.2 -57.6 756.6 -82.2Q742 -106.9 742 -136.5Q742 -177.2 770.5 -205.9Q799 -234.6 844.8 -241.7Q805.5 -263.7 782.3 -296.9Q759.1 -330 759.1 -369.5Q759.1 -430 793 -467.4Q826.8 -504.8 890.6 -521.9Q954.4 -539 1044 -539Q1077.9 -539 1108.1 -535.7Q1138.3 -532.5 1164.5 -526.4Q1210.2 -548.1 1231.7 -574.2Q1253.1 -600.3 1256.2 -619.4H1397Q1396.5 -582.1 1380.8 -554.9Q1365.1 -527.7 1336.8 -510Q1308.5 -492.3 1268.3 -483.3Q1297.5 -462.5 1313.2 -433.6Q1328.9 -404.7 1328.9 -368.8Q1328.9 -311.6 1298.7 -273.9Q1268.6 -236.2 1211.8 -217.7Q1155.1 -199.2 1074.3 -199.2H953.7Q925.4 -199.2 910.7 -189.6Q896 -180 896 -162.9Q896 -146.5 910.1 -135.9Q924.1 -125.3 955.7 -125.3H1236.2Q1311.9 -125.3 1352.5 -81.7Q1393.1 -38.2 1393.1 28.8Q1393.1 79 1366.6 116.8Q1340.1 154.7 1295.6 175.9Q1251.2 197.1 1196.3 197.1Z M914.5 99H1181.4Q1197.8 99 1211.2 92.6Q1224.6 86.2 1232.5 73.8Q1240.4 61.3 1240.4 45.2Q1240.4 19.9 1223.5 6.3Q1206.7 -7.3 1183.1 -7.3H917.3Q892 -7.3 875.1 6.2Q858.2 19.7 858.2 44.4Q858.2 69.1 874.2 84.1Q890.1 99 914.5 99Z M1044.3 -294.8Q1106.8 -294.8 1142 -312Q1177.2 -329.1 1177.2 -368.9Q1177.2 -408.8 1142 -426.1Q1106.8 -443.4 1044.3 -443.4Q982.1 -443.4 946.8 -426.1Q911.4 -408.8 911.4 -368.9Q911.4 -341.6 927.3 -325.2Q943.1 -308.7 972.9 -301.8Q1002.7 -294.8 1044.3 -294.8Z M1451.3 0V-724H1603V0Z M1907.4 12Q1865.6 12 1827.6 5Q1789.5 -2 1759.9 -18.9Q1730.3 -35.9 1713.4 -65.7Q1696.5 -95.6 1696.5 -141.5Q1696.5 -202.9 1728.2 -238.9Q1759.9 -274.9 1818 -292.4Q1876.2 -309.8 1955.1 -315.2Q2034.1 -320.6 2127.9 -320.6V-345.7Q2127.9 -375.4 2114.2 -394.1Q2100.6 -412.7 2072.1 -421.4Q2043.5 -430.1 1997.1 -430.1Q1959.3 -430.1 1930.4 -423.9Q1901.4 -417.8 1885.3 -406.1Q1869.2 -394.4 1869.2 -377.1V-366.4H1717.9Q1716.9 -370.6 1716.7 -374.5Q1716.4 -378.4 1716.4 -383.7Q1716.4 -430.4 1749.5 -465.3Q1782.7 -500.3 1846.9 -519.6Q1911.2 -539 2004.6 -539Q2093.7 -539 2154.9 -521.3Q2216.2 -503.6 2247.9 -465.3Q2279.6 -427 2279.6 -364.2V-138.6Q2279.6 -120.3 2288 -110.4Q2296.3 -100.5 2313.4 -100.5H2359.9V-5.4Q2348.5 -0.8 2322.4 5.5Q2296.2 11.8 2263.8 11.8Q2222.5 11.8 2197 1.7Q2171.6 -8.3 2158.6 -25.9Q2145.7 -43.5 2140.5 -65.5H2133Q2107.6 -41.8 2073.3 -24.1Q2038.9 -6.3 1997.2 2.8Q1955.6 12 1907.4 12Z M1950.1 -97.5Q1978.2 -97.5 2009 -104.3Q2039.9 -111.1 2067 -124.2Q2094.2 -137.3 2111 -157Q2127.9 -176.8 2127.9 -202.7V-231Q2035.5 -231 1973.2 -223.4Q1910.8 -215.8 1879.6 -198.2Q1848.3 -180.6 1848.3 -149.9Q1848.3 -129.3 1862.6 -118Q1876.9 -106.7 1900.3 -102.1Q1923.7 -97.5 1950.1 -97.5Z M2752.2 12Q2692.8 12 2642.5 -9.1Q2592.3 -30.2 2557.7 -79.5H2549.8L2537.4 0H2414.4V-724H2566V-463.8H2573.1Q2593.6 -489 2622.4 -505.7Q2651.3 -522.5 2686.2 -530.7Q2721.1 -539 2758.8 -539Q2832.3 -539 2888.3 -509.3Q2944.3 -479.5 2976.1 -418.6Q3008 -357.8 3008 -263.5Q3008 -170.1 2976 -108.8Q2943.9 -47.5 2886.6 -17.7Q2829.3 12 2752.2 12Z M2709.6 -109.7Q2756.9 -109.7 2789 -126.5Q2821.2 -143.3 2837.2 -175.8Q2853.3 -208.2 2853.3 -254.5V-272Q2853.3 -318.5 2837.2 -350.7Q2821.2 -382.9 2789.6 -400.1Q2758.1 -417.3 2710.7 -417.3Q2675.4 -417.3 2648.2 -406.9Q2621.1 -396.5 2602.6 -377.5Q2584 -358.5 2574.6 -330.8Q2565.2 -303.1 2565.2 -268V-257.7Q2565.2 -211.4 2581.7 -178.3Q2598.2 -145.2 2630.6 -127.5Q2663.1 -109.7 2709.6 -109.7Z"
             />
-            <circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c" /></svg
-        ></a>
-        <div class="l">
-          <a href="#modes">Modes</a><a href="#method">Method</a
-          ><a href="#results">Results</a><a href="#specs">Specs</a
-          ><a href="https://github.com/vybex-dev/riglab">Source</a>
-        </div>
-        <a class="btn p" href="challenge.html">Open the simulator</a>
-      </div>
-    </nav>
-
-    <header class="hero">
-      <div class="w">
-        <h1>Describe the ground. See if the robot can walk it.</h1>
-        <p class="sub">
-          Robotics teams can describe a real site — a warehouse ramp or factory
-          staircase — and stress-test their walking policy in 30 seconds in a
-          browser before risking hardware.
-        </p>
-        <div class="cta">
-          <a class="btn p" href="challenge.html">Open the simulator</a
-          ><a class="btn o" href="https://github.com/vybex-dev/riglab"
-            >Read the source</a
-          >
-        </div>
-      </div>
-    </header>
-
-    <div class="stagebox">
-      <canvas
-        id="stage"
-        aria-label="The robot walking over stairs, slopes and rough ground, with the ground scan its policy reads shown as blue lines"
-        role="img"
-      ></canvas>
-      <div class="sl" id="lab"><b>Ground:</b> flat</div>
-      <div class="sr">
-        Blue lines are the ground scan: 105 height samples around the torso +
-        48 body-sensing inputs = 153 total policy inputs.
-      </div>
-    </div>
-
-    <section id="modes">
-      <div class="w">
-        <h2>Three ways to test the robot</h2>
-        <div class="three modes">
-          <a href="challenge.html">
-            <span class="tag">Simulator</span>
-            <h3>Build a challenge</h3>
-            <p>
-              Describe the ground, upload a photo or pick a preset, then watch
-              one robot try it. Shove it, replay every fall and export the
-              crash log.
-            </p>
+            <circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c" /></svg></a>
+            <p>A 1.2 m simulated humanoid that walks stairs, slopes and rough ground. Physics and policy run in your browser.</p>
+          </div>
+          <div>
+            <h3>Test the robot</h3>
             <ul>
-              <li>Sentence, photo or preset</li>
-              <li>Manual shoves and speed</li>
-              <li>Crash log with replay</li>
+              <li><a href="challenge.html">Simulator</a></li>
+              <li><a href="compare.html">Compare</a></li>
+              <li><a href="agent.html">Auto agent</a></li>
             </ul>
-            <span class="go">Open the simulator &rarr;</span>
-          </a>
-          <a href="compare.html">
-            <span class="tag">Compare</span>
-            <h3>Two models, same ground</h3>
-            <p>
-              Put two policies side by side on identical terrain, speed and
-              shoves, and see which one stays up longer. Load your own .onnx
-              file for either lane.
-            </p>
+          </div>
+          <div>
+            <h3>About</h3>
             <ul>
-              <li>Live distance and upright charts</li>
-              <li>Benchmark of every ready-made scenario</li>
-              <li>Linked cameras, five views</li>
+              <li><a href="#method">Method</a></li>
+              <li><a href="#results">Results</a></li>
+              <li><a href="#specs">Specs</a></li>
             </ul>
-            <span class="go">Compare two models &rarr;</span>
-          </a>
-          <a href="agent.html">
-            <span class="tag">Auto agent</span>
-            <h3>Test a model on everything</h3>
-            <p>
-              Upload a policy and an agent runs it on every ground, grip,
-              shove and speed change the simulator defines, then finds the
-              hardest value it still passes.
-            </p>
+          </div>
+          <div>
+            <h3>Project</h3>
             <ul>
-              <li>Quick, standard or full: about 30 to 670 runs</li>
-              <li>Falls kept as crash logs</li>
-              <li>One JSON file to train from</li>
+              <li><a href="https://github.com/vybex-dev/riglab">Source</a></li>
+              <li><a href="https://github.com/vybex-dev/riglab/blob/main/LICENSE">Apache 2.0 license</a></li>
             </ul>
-            <span class="go">Run the agent &rarr;</span>
-          </a>
-        </div>
-        <p class="more">
-          All three use the same physics and the same fall rules, so a fall
-          found by the agent can be imported into the simulator and replayed.
-        </p>
-      </div>
-    </section>
-
-    <section id="method">
-      <div class="w">
-        <h2>From a sentence to a fall or a finish</h2>
-        <div class="three">
-          <div>
-            <h3>Describe it</h3>
-            <p>
-              Write “six steep stairs going up” or upload a photo. Photos are
-              shrunk on your device and stripped of metadata before they leave
-              it.
-            </p>
-          </div>
-          <div>
-            <h3>Scale it</h3>
-            <p>
-              An AI fills a fixed form. Plain code shrinks a house step to robot
-              size, clamps it to what the robot trained on, and lists every
-              change.
-            </p>
-          </div>
-          <div>
-            <h3>Run it</h3>
-            <p>
-              MuJoCo physics and the policy run locally. Each fall is saved with
-              its challenge, so you can replay it or export it.
-            </p>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section id="results">
-      <div class="w">
-        <h2>Scored on fixed tests with a fixed seed</h2>
-        <table>
-          <tr>
-            <th>Test</th>
-            <th>Passed</th>
-            <th>Rate</th>
-            <th>Pass rule</th>
-          </tr>
-          <tr>
-            <td class="n">Flat walking</td>
-            <td>498 / 500</td>
-            <td>
-              <div class="bar" style="--v: 99.6%">
-                <i></i><span>99.6%</span>
-              </div>
-            </td>
-            <td class="r">No fall</td>
-          </tr>
-          <tr>
-            <td class="n">Slopes to 15°</td>
-            <td>490 / 500</td>
-            <td>
-              <div class="bar" style="--v: 98%"><i></i><span>98.0%</span></div>
-            </td>
-            <td class="r">
-              No fall, moves 2.5 m, reaches half the asked speed
-            </td>
-          </tr>
-          <tr>
-            <td class="n">Stairs, 3–8 cm</td>
-            <td>482 / 500</td>
-            <td>
-              <div class="bar" style="--v: 96.4%">
-                <i></i><span>96.4%</span>
-              </div>
-            </td>
-            <td class="r">
-              No fall, moves 2.5 m, reaches half the asked speed
-            </td>
-          </tr>
-          <tr>
-            <td class="n">Mountain, 1.2 m</td>
-            <td>399 / 500</td>
-            <td>
-              <div class="bar w2" style="--v: 79.8%">
-                <i></i><span>79.8%</span>
-              </div>
-            </td>
-            <td class="r">No fall, reaches the summit in 20 s</td>
-          </tr>
-        </table>
-        <p class="cap">
-          The mountain is the weak spot. The 399 / 500 result above is from the
-          shipped <code>v1</code> policy (<code>rough8</code>, 8,250 iterations);
-          a separate continued run (<code>rough9</code>) peaked at 385 / 500,
-          and both are published as is.
-        </p>
-      </div>
-    </section>
-
-    <section id="specs">
-      <div class="w">
-        <h2>The robot, in numbers</h2>
-        <dl>
-          <div>
-            <dt>Height</dt>
-            <dd>1.2 m</dd>
-          </div>
-          <div>
-            <dt>Engine</dt>
-            <dd>MuJoCo 3.11.0, WebAssembly</dd>
-          </div>
-          <div>
-            <dt>Actuated joints</dt>
-            <dd>12</dd>
-          </div>
-          <div>
-            <dt>Training</dt>
-            <dd>mjlab 1.6.1, PPO</dd>
-          </div>
-          <div>
-            <dt>Policy inputs</dt>
-            <dd>
-              153 (105 height scan + 48 body sensing: velocity, gravity,
-              12&times;3 joint pos/vel/last action, command)
-            </dd>
-          </div>
-          <div>
-            <dt>Policy format</dt>
-            <dd>ONNX, about 1 MB</dd>
-          </div>
-          <div>
-            <dt>Policy rate</dt>
-            <dd>50 Hz</dd>
-          </div>
-          <div>
-            <dt>Physics rate</dt>
-            <dd>200 Hz</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
-
-    <section class="end">
-      <div class="w">
-        <h2>Try to make it fall</h2>
-        <p>
-          Pick a preset or describe your own ground. Forward walking up to 1.0
-          m/s is what it trained for, and anything outside that range is
-          clamped. This is a simulation only; nothing has run on hardware.
-        </p>
-        <div class="cta">
-          <a class="btn p" href="challenge.html">Open the simulator</a
-          ><a class="btn o" href="https://github.com/vybex-dev/riglab"
-            >Read the source</a
+        <div class="legal">
+          <span>Simulation only. Nothing has run on hardware.</span>
+          <a class="powered-by-vybex" href="https://vybex-dev.vercel.app" target="_blank" rel="noopener"
+            >Powered by <span class="pbv-wordmark">VYBEX</span></a
           >
         </div>
-      </div>
-    </section>
-
-    <footer>
-      <div class="w">
-        <a class="fl" href="./" aria-label="riglab home"
-          ><svg
-            width="45.5"
-            height="16"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="-3 -816 3081 1083"
-            role="img"
-            aria-label="riglab"
-            class="logo"
-            style="display: block; flex: none"
-          >
-            <path
-              fill="currentColor"
-              d="M67.3 0V-527H190.6L201.6 -438.1H209.4Q221.6 -466.6 242.1 -489.6Q262.6 -512.5 291.9 -525.9Q321.1 -539.2 357.6 -539.2Q375.9 -539.2 392.6 -536.4Q409.3 -533.7 421.9 -528.8V-399.3H354.9Q318.8 -399.3 293.1 -387.8Q267.4 -376.4 251 -355.9Q234.6 -335.4 226.8 -309Q219 -282.7 219 -252.4V0Z M487.3 0V-527H639V0Z M861.7 197.1Q820.5 197.1 784.8 183.7Q749.1 170.4 727.4 142.3Q705.8 114.2 705.8 70.8Q705.8 30.5 732.9 1.1Q759.9 -28.3 800.5 -42.4Q771.2 -57.6 756.6 -82.2Q742 -106.9 742 -136.5Q742 -177.2 770.5 -205.9Q799 -234.6 844.8 -241.7Q805.5 -263.7 782.3 -296.9Q759.1 -330 759.1 -369.5Q759.1 -430 793 -467.4Q826.8 -504.8 890.6 -521.9Q954.4 -539 1044 -539Q1077.9 -539 1108.1 -535.7Q1138.3 -532.5 1164.5 -526.4Q1210.2 -548.1 1231.7 -574.2Q1253.1 -600.3 1256.2 -619.4H1397Q1396.5 -582.1 1380.8 -554.9Q1365.1 -527.7 1336.8 -510Q1308.5 -492.3 1268.3 -483.3Q1297.5 -462.5 1313.2 -433.6Q1328.9 -404.7 1328.9 -368.8Q1328.9 -311.6 1298.7 -273.9Q1268.6 -236.2 1211.8 -217.7Q1155.1 -199.2 1074.3 -199.2H953.7Q925.4 -199.2 910.7 -189.6Q896 -180 896 -162.9Q896 -146.5 910.1 -135.9Q924.1 -125.3 955.7 -125.3H1236.2Q1311.9 -125.3 1352.5 -81.7Q1393.1 -38.2 1393.1 28.8Q1393.1 79 1366.6 116.8Q1340.1 154.7 1295.6 175.9Q1251.2 197.1 1196.3 197.1Z M914.5 99H1181.4Q1197.8 99 1211.2 92.6Q1224.6 86.2 1232.5 73.8Q1240.4 61.3 1240.4 45.2Q1240.4 19.9 1223.5 6.3Q1206.7 -7.3 1183.1 -7.3H917.3Q892 -7.3 875.1 6.2Q858.2 19.7 858.2 44.4Q858.2 69.1 874.2 84.1Q890.1 99 914.5 99Z M1044.3 -294.8Q1106.8 -294.8 1142 -312Q1177.2 -329.1 1177.2 -368.9Q1177.2 -408.8 1142 -426.1Q1106.8 -443.4 1044.3 -443.4Q982.1 -443.4 946.8 -426.1Q911.4 -408.8 911.4 -368.9Q911.4 -341.6 927.3 -325.2Q943.1 -308.7 972.9 -301.8Q1002.7 -294.8 1044.3 -294.8Z M1451.3 0V-724H1603V0Z M1907.4 12Q1865.6 12 1827.6 5Q1789.5 -2 1759.9 -18.9Q1730.3 -35.9 1713.4 -65.7Q1696.5 -95.6 1696.5 -141.5Q1696.5 -202.9 1728.2 -238.9Q1759.9 -274.9 1818 -292.4Q1876.2 -309.8 1955.1 -315.2Q2034.1 -320.6 2127.9 -320.6V-345.7Q2127.9 -375.4 2114.2 -394.1Q2100.6 -412.7 2072.1 -421.4Q2043.5 -430.1 1997.1 -430.1Q1959.3 -430.1 1930.4 -423.9Q1901.4 -417.8 1885.3 -406.1Q1869.2 -394.4 1869.2 -377.1V-366.4H1717.9Q1716.9 -370.6 1716.7 -374.5Q1716.4 -378.4 1716.4 -383.7Q1716.4 -430.4 1749.5 -465.3Q1782.7 -500.3 1846.9 -519.6Q1911.2 -539 2004.6 -539Q2093.7 -539 2154.9 -521.3Q2216.2 -503.6 2247.9 -465.3Q2279.6 -427 2279.6 -364.2V-138.6Q2279.6 -120.3 2288 -110.4Q2296.3 -100.5 2313.4 -100.5H2359.9V-5.4Q2348.5 -0.8 2322.4 5.5Q2296.2 11.8 2263.8 11.8Q2222.5 11.8 2197 1.7Q2171.6 -8.3 2158.6 -25.9Q2145.7 -43.5 2140.5 -65.5H2133Q2107.6 -41.8 2073.3 -24.1Q2038.9 -6.3 1997.2 2.8Q1955.6 12 1907.4 12Z M1950.1 -97.5Q1978.2 -97.5 2009 -104.3Q2039.9 -111.1 2067 -124.2Q2094.2 -137.3 2111 -157Q2127.9 -176.8 2127.9 -202.7V-231Q2035.5 -231 1973.2 -223.4Q1910.8 -215.8 1879.6 -198.2Q1848.3 -180.6 1848.3 -149.9Q1848.3 -129.3 1862.6 -118Q1876.9 -106.7 1900.3 -102.1Q1923.7 -97.5 1950.1 -97.5Z M2752.2 12Q2692.8 12 2642.5 -9.1Q2592.3 -30.2 2557.7 -79.5H2549.8L2537.4 0H2414.4V-724H2566V-463.8H2573.1Q2593.6 -489 2622.4 -505.7Q2651.3 -522.5 2686.2 -530.7Q2721.1 -539 2758.8 -539Q2832.3 -539 2888.3 -509.3Q2944.3 -479.5 2976.1 -418.6Q3008 -357.8 3008 -263.5Q3008 -170.1 2976 -108.8Q2943.9 -47.5 2886.6 -17.7Q2829.3 12 2752.2 12Z M2709.6 -109.7Q2756.9 -109.7 2789 -126.5Q2821.2 -143.3 2837.2 -175.8Q2853.3 -208.2 2853.3 -254.5V-272Q2853.3 -318.5 2837.2 -350.7Q2821.2 -382.9 2789.6 -400.1Q2758.1 -417.3 2710.7 -417.3Q2675.4 -417.3 2648.2 -406.9Q2621.1 -396.5 2602.6 -377.5Q2584 -358.5 2574.6 -330.8Q2565.2 -303.1 2565.2 -268V-257.7Q2565.2 -211.4 2581.7 -178.3Q2598.2 -145.2 2630.6 -127.5Q2663.1 -109.7 2709.6 -109.7Z"
-            />
-            <circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c" /></svg
-        ></a>
-        <div class="fn">
-          <a href="challenge.html">Simulator</a
-          ><a href="compare.html">Compare</a
-          ><a href="agent.html">Auto agent</a
-          ><a href="https://github.com/vybex-dev/riglab">Source</a
-          ><a href="https://github.com/vybex-dev/riglab/blob/main/LICENSE"
-            >Apache 2.0</a
-          >
-        </div>
-        <a
-          class="powered-by-vybex"
-          href="https://vybex-dev.vercel.app"
-          target="_blank"
-          rel="noopener"
-          >Powered by <span class="pbv-wordmark">VYBEX</span></a
-        >
       </div>
     </footer>
 
-    <script type="module" src="/src/landingStage.ts"></script>
+    <script>
+      /* Page chrome: menu, nav hairline, unit charts, small diagram */
+      (() => {
+        const nav = document.getElementById("nav"),
+          btn = document.getElementById("menuBtn"),
+          menu = document.getElementById("menu");
+        const onScroll = () => nav.classList.toggle("scrolled", scrollY > 8);
+        onScroll();
+        addEventListener("scroll", onScroll, { passive: true });
+        btn.addEventListener("click", () => {
+          const open = menu.classList.toggle("open");
+          btn.setAttribute("aria-expanded", String(open));
+          btn.textContent = open ? "Close" : "Menu";
+        });
+        menu.addEventListener("click", (e) => {
+          if (e.target.closest("a")) {
+            menu.classList.remove("open");
+            btn.setAttribute("aria-expanded", "false");
+            btn.textContent = "Menu";
+          }
+        });
+
+        // One square per trial: 500 squares, 50 across. Passes come first.
+        const COLS = 50, ROWS = 10, Z = 5, G = 2;
+        const W = COLS * (Z + G) - G, H = ROWS * (Z + G) - G;
+        const charts = document.querySelectorAll(".chart[data-pass]");
+        charts.forEach((el) => {
+          const pass = +el.dataset.pass;
+          let p = "", f = "";
+          for (let i = 0; i < COLS * ROWS; i++) {
+            const d = `M${(i % COLS) * (Z + G)} ${Math.floor(i / COLS) * (Z + G)}h${Z}v${Z}h-${Z}z`;
+            if (i < pass) p += d;
+            else f += d;
+          }
+          el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" focusable="false"><path class="p" d="${p}"/><path class="f" d="${f}"/></svg>`;
+        });
+        if ("IntersectionObserver" in window) {
+          const io = new IntersectionObserver(
+            (es) =>
+              es.forEach((e) => {
+                if (e.isIntersecting) {
+                  e.target.classList.add("in");
+                  io.unobserve(e.target);
+                }
+              }),
+            { threshold: 0.4 },
+          );
+          charts.forEach((c) => io.observe(c));
+        } else charts.forEach((c) => c.classList.add("in"));
+
+        // Auto agent diagram: a run of test cells. Done, failed, running, waiting.
+        document.querySelectorAll("[data-grid]").forEach((svg) => {
+          const fails = new Set([7, 23, 31, 38]);
+          let out = "";
+          for (let i = 0; i < 84; i++) {
+            const x = 4 + (i % 14) * 14, y = 18 + Math.floor(i / 14) * 14;
+            if (i === 44) out += `<rect x="${x}" y="${y}" width="10" height="10" fill="none" stroke="#2f6fe4" stroke-width="2"/>`;
+            else out += `<rect x="${x}" y="${y}" width="10" height="10" fill="${i > 44 ? "#c9cfd3" : fails.has(i) ? "#f2600c" : "currentColor"}"/>`;
+          }
+          svg.innerHTML = out;
+        });
+      })();
+
+      /* The hero scene: the same ground the robot trained on, scrolling past a walking robot */
+      (() => {
+        const cv = document.getElementById("stage"),
+          c = cv.getContext("2d"),
+          lab = document.getElementById("lab"),
+          pauseBtn = document.getElementById("pauseBtn");
+        const P = 2400, S = 40, L = 52, A = 27, V = 48;
+        let Hu = 380, BASE = 312; // virtual scene height: taller on wide screens so the robot stays a sensible size
+        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const Hh = new Float32Array(P + 1), Tn = [];
+        let px = 0, h = 0;
+        function seg(n, w, f, keep) {
+          const h0 = h;
+          for (let i = 0; i < w; i++, px++) {
+            Hh[px] = h0 + f(i);
+            Tn[px] = n;
+          }
+          if (!keep) h = h0 + f(w - 1);
+        }
+        seg("flat", 300, () => 0);
+        seg("stairs, going up", 288, (i) => 9 * (Math.floor(i / 48) + 1));
+        seg("flat", 120, () => 0);
+        seg("stairs, going down", 288, (i) => -9 * (Math.floor(i / 48) + 1));
+        seg("flat", 160, () => 0);
+        seg("slope, going up", 260, (i) => (i + 1) * 0.15);
+        seg("flat", 80, () => 0);
+        seg("slope, going down", 260, (i) => -(i + 1) * 0.15);
+        seg("flat", 100, () => 0);
+        seg("rough ground", 220, (i) => 4 * Math.sin(i * 0.19) * Math.sin(i * 0.053) + 2 * Math.sin(i * 0.41), true);
+        while (px <= P) {
+          Hh[px] = 0;
+          Tn[px++] = "flat";
+        }
+        const g = (x) => {
+          x = ((x % P) + P) % P;
+          const i = Math.floor(x), f = x - i;
+          return Hh[i] + (Hh[i + 1] - Hh[i]) * f;
+        };
+        // A far ridge that drifts slower than the ground, so the scene has depth.
+        const ridge = (x) => 22 + 16 * Math.sin(x * 0.0071) + 9 * Math.sin(x * 0.019 + 1.3) + 5 * Math.sin(x * 0.047);
+        let X = 240, HY = L, last = 0, W = 0, u = 1, dpr = 1, run = true, userPaused = false, lastLab = "";
+        function size() {
+          dpr = devicePixelRatio || 1;
+          const r = cv.getBoundingClientRect();
+          W = r.width;
+          Hu = W > 900 ? 380 : 300;
+          BASE = Hu - 68;
+          u = r.height / Hu;
+          cv.width = Math.round(r.width * dpr);
+          cv.height = Math.round(r.height * dpr);
+        }
+        function foot(o) {
+          const q = X / S + o, i = Math.floor(q), f = q - i, p = (i - o) * S + S / 4;
+          if (f < 0.5) return { x: p, y: g(p), pl: 1 };
+          const s = (f - 0.5) * 2, e = s * s * (3 - 2 * s), a = g(p), b = g(p + S);
+          return { x: p + S * e, y: a + (b - a) * e + Math.sin(Math.PI * s) * (8 + Math.abs(b - a) * 1.3), pl: 0 };
+        }
+        function rr(x, y, w, h, r) {
+          c.beginPath();
+          if (c.roundRect) c.roundRect(x, y, w, h, r);
+          else c.rect(x, y, w, h);
+        }
+        function joint(x, y, r) {
+          c.fillStyle = "#eef0f1";
+          c.strokeStyle = "#0d1013";
+          c.lineWidth = 1.6;
+          c.beginPath();
+          c.arc(x, y, r, 0, 7);
+          c.fill();
+          c.stroke();
+        }
+        function leg(hx, hy, f, col) {
+          const fx = f.x, fy = BASE - f.y, dx = fx - hx, dy = fy - hy;
+          const len = Math.hypot(dx, dy) || 1;
+          const d = Math.min(len, 2 * A - 0.2), a = d / 2, k = Math.sqrt(Math.max(0, A * A - a * a));
+          const ux = dx / len, uy = dy / len;
+          let nx = -uy, ny = ux;
+          if (nx < 0) { nx = -nx; ny = -ny; }
+          const kx = hx + ux * a + nx * k, ky = hy + uy * a + ny * k;
+          c.strokeStyle = col;
+          c.lineWidth = 7;
+          c.lineCap = "round";
+          c.lineJoin = "round";
+          c.beginPath();
+          c.moveTo(hx, hy);
+          c.lineTo(kx, ky);
+          c.lineTo(fx, fy - 4);
+          c.stroke();
+          c.fillStyle = "#f2600c";
+          c.fillRect(fx - 13, fy - 8, 35, 8);
+          joint(kx, ky, 4);
+        }
+        function draw() {
+          // The robot sits right of centre when the headline has the left, centred on narrow screens.
+          const frac = W > 900 ? 0.7 : 0.5;
+          const Wu = W / u, cam = X - Wu * frac;
+          c.setTransform(dpr * u, 0, 0, dpr * u, 0, 0);
+          c.clearRect(0, 0, Wu, Hu);
+
+          // far ridge
+          const rc = cam * 0.35;
+          c.beginPath();
+          c.moveTo(0, BASE);
+          for (let sx = 0; sx <= Wu + 6; sx += 6) c.lineTo(sx, BASE - 14 - ridge(rc + sx));
+          c.lineTo(Wu + 6, BASE);
+          c.closePath();
+          c.fillStyle = "#e2e6e8";
+          c.fill();
+
+          // ground
+          c.beginPath();
+          c.moveTo(0, Hu);
+          for (let sx = 0; sx <= Wu + 4; sx += 3) c.lineTo(sx, BASE - g(cam + sx));
+          c.lineTo(Wu + 4, Hu);
+          c.closePath();
+          c.fillStyle = "#0d1013";
+          c.fill();
+
+          const fa = foot(0), fb = foot(0.5);
+          const t = Math.max(fa.y, fb.y) * 0.5 + (fa.y + fb.y) / 4 + L * 0.97;
+          HY += (t - HY) * 0.16;
+          c.setTransform(dpr * u, 0, 0, dpr * u, -cam * dpr * u, 0);
+          const hx = X, hy = BASE - HY, bob = Math.abs(Math.sin((Math.PI * X) / S)) * 1.5;
+
+          // ground scan
+          c.strokeStyle = "rgba(47,111,228,.55)";
+          c.fillStyle = "#2f6fe4";
+          c.lineWidth = 1;
+          for (let sx = -36; sx <= 130; sx += 11) {
+            const wx = X + sx, gy = BASE - g(wx);
+            c.beginPath();
+            c.moveTo(wx, hy - 6);
+            c.lineTo(wx, gy);
+            c.stroke();
+            c.beginPath();
+            c.arc(wx, gy, 2, 0, 7);
+            c.fill();
+          }
+          // robot
+          leg(hx, hy - bob, fb, "#8a939b");
+          c.fillStyle = "#2f6fe4";
+          rr(hx - 23, hy - bob - 54, 46, 52, 5);
+          c.fill();
+          c.fillStyle = "#0d1013";
+          c.fillRect(hx - 5, hy - bob - 60, 10, 7);
+          c.fillStyle = "#eef0f1";
+          c.strokeStyle = "#0d1013";
+          c.lineWidth = 2;
+          rr(hx - 28, hy - bob - 98, 56, 38, 7);
+          c.fill();
+          c.stroke();
+          c.fillStyle = "#0d1013";
+          rr(hx + 3, hy - bob - 86, 22, 9, 3);
+          c.fill();
+          leg(hx, hy - bob, fa, "#3a424c");
+          joint(hx, hy - bob, 5.5);
+          [fa, fb].forEach((f) => {
+            if (f.pl) {
+              c.strokeStyle = "#f2600c";
+              c.lineWidth = 1.5;
+              c.beginPath();
+              c.arc(f.x + 4, BASE - f.y, 7, 0, 7);
+              c.stroke();
+            }
+          });
+          const name = Tn[Math.floor(((X % P) + P) % P)];
+          if (name !== lastLab) {
+            lab.textContent = name;
+            lastLab = name;
+          }
+        }
+        function tick(ts) {
+          if (!run) { last = 0; return; }
+          const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0;
+          last = ts;
+          X += V * dt;
+          draw();
+          requestAnimationFrame(tick);
+        }
+        function go() {
+          if (run) return;
+          run = true;
+          last = 0;
+          requestAnimationFrame(tick);
+        }
+        size();
+        addEventListener("resize", () => { size(); draw(); });
+        if (still) {
+          X = 318;
+          draw();
+          pauseBtn.hidden = true;
+        } else {
+          new IntersectionObserver((e) => {
+            if (e[0].isIntersecting && !userPaused) go();
+            else run = false;
+          }).observe(cv);
+          document.addEventListener("visibilitychange", () => {
+            if (document.hidden) run = false;
+            else if (!userPaused) go();
+          });
+          pauseBtn.addEventListener("click", () => {
+            userPaused = !userPaused;
+            pauseBtn.setAttribute("aria-pressed", String(userPaused));
+            pauseBtn.textContent = userPaused ? "Play scene" : "Pause scene";
+            if (userPaused) run = false;
+            else go();
+          });
+          requestAnimationFrame(tick);
+        }
+      })();
+    </script>
   </body>
 </html>
