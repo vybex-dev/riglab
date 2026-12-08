@@ -1,322 +1,1531 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>riglab : Simulator, test the robot on any ground</title>
-<meta name="description" content="Describe a staircase, slope or rough ground and watch the riglab humanoid try to walk it, live in your browser." />
-<meta name="theme-color" content="#eceff2" />
-<link rel="icon" href="favicon.svg" type="image/svg+xml" /><link rel="icon" href="favicon.png" type="image/png" sizes="64x64" /><link rel="apple-touch-icon" href="apple-touch-icon.png" />
-<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet" />
-<style>
-/* Colour carries meaning: ink = robot and actions, blue = focus/live accent, green = finished, red = fell, amber = adjusted, orange = live signal and brand dot. */
-:root{
-  --bg:#eceff2;--panel:#fbfcfd;--raise:#fff;--ink:#0b1117;--ink2:#2a323b;--steel:#5d6874;--mist:#8b95a0;
-  --line:#d8dde2;--line2:#e6eaed;--a:#0b1117;--b:#2f6fe4;--ok:#14804a;--fall:#c0281d;--adjust:#8f5600;--signal:#f2600c;
-  --rail:316px;--log-rail:296px;--bar:54px;--foot:32px;--r:10px;--rs:7px;
-  --num:"Archivo",-apple-system,"Segoe UI",sans-serif;
-}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{display:grid;grid-template-rows:var(--bar) minmax(0,1fr) var(--foot);background:var(--bg);color:var(--ink);font:400 13.5px/1.45 "Archivo",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow:hidden}
-a{color:inherit}
-button,select,input,textarea{font:inherit;color:inherit}
-[hidden]{display:none!important}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>riglab : Simulator, test the robot on any ground</title>
+    <meta
+      name="description"
+      content="Describe a staircase, slope or rough ground and watch the riglab humanoid try to walk it, live in your browser."
+    />
+    <meta name="theme-color" content="#eceff2" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="favicon.png" type="image/png" sizes="64x64" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* Colour carries meaning: ink = robot and actions, blue = focus/live accent, green = finished, red = fell, amber = adjusted, orange = live signal and brand dot. */
+      :root {
+        --bg: #eceff2;
+        --panel: #fbfcfd;
+        --raise: #fff;
+        --ink: #0b1117;
+        --ink2: #2a323b;
+        --steel: #5d6874;
+        --mist: #8b95a0;
+        --line: #d8dde2;
+        --line2: #e6eaed;
+        --a: #0b1117;
+        --b: #2f6fe4;
+        --ok: #14804a;
+        --fall: #c0281d;
+        --adjust: #8f5600;
+        --signal: #f2600c;
+        --rail: 316px;
+        --log-rail: 296px;
+        --bar: 54px;
+        --foot: 32px;
+        --r: 10px;
+        --rs: 7px;
+        --num: "Archivo", -apple-system, "Segoe UI", sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: grid;
+        grid-template-rows: var(--bar) minmax(0, 1fr) var(--foot);
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          400 13.5px/1.45 "Archivo",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Helvetica Neue",
+          Arial,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+      }
+      a {
+        color: inherit;
+      }
+      button,
+      select,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+      }
 
-/* ---- top bar */
-.bar{display:flex;align-items:center;gap:20px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--panel)}
-.bar .tool{color:var(--steel);padding-left:20px;border-left:1px solid var(--line);font-weight:500}
-.bar .sp{flex:1}.bar a.l{color:var(--steel);text-decoration:none}.bar a.l:hover{color:var(--ink)}
-.brand{display:block;line-height:0;flex:none}
+      /* ---- top bar */
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 0 20px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+      .bar .tool {
+        color: var(--steel);
+        padding-left: 20px;
+        border-left: 1px solid var(--line);
+        font-weight: 500;
+      }
+      .bar .sp {
+        flex: 1;
+      }
+      .bar a.l {
+        color: var(--steel);
+        text-decoration: none;
+      }
+      .bar a.l:hover {
+        color: var(--ink);
+      }
+      .brand {
+        display: block;
+        line-height: 0;
+        flex: none;
+      }
 
-/* ---- generic controls */
-.btn{height:32px;padding:0 12px;border:1px solid var(--line);border-radius:var(--rs);background:var(--raise);font-weight:600;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
-.btn:hover:not(:disabled){border-color:var(--ink)}
-.btn.solid{background:var(--ink);border-color:var(--ink);color:#fff}.btn.solid:hover:not(:disabled){background:#2a3138}
-.btn.sm{height:28px;padding:0 10px;font-size:12.5px}
-button:disabled,select:disabled,input:disabled,textarea:disabled{opacity:.45;cursor:default}
-select,textarea,input[type=number],input[type=text]{border:1px solid var(--line);border-radius:var(--rs);background:var(--raise)}
-select{height:34px;padding:0 30px 0 10px;-webkit-appearance:none;appearance:none;max-width:100%;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%235d6874' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;cursor:pointer}
-select:hover:not(:disabled){border-color:var(--mist)}
-textarea{width:100%;padding:8px 10px;resize:vertical;min-height:58px;line-height:1.4}
-input[type=number],input[type=text]{height:30px;padding:0 9px;width:100%}
-input::placeholder,textarea::placeholder{color:var(--mist)}
-input[type=checkbox]{accent-color:var(--ink);width:15px;height:15px;margin:0;cursor:pointer}
-:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+      /* ---- generic controls */
+      .btn {
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      .btn:hover:not(:disabled) {
+        border-color: var(--ink);
+      }
+      .btn.solid {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+      .btn.solid:hover:not(:disabled) {
+        background: #2a3138;
+      }
+      .btn.sm {
+        height: 28px;
+        padding: 0 10px;
+        font-size: 12.5px;
+      }
+      button:disabled,
+      select:disabled,
+      input:disabled,
+      textarea:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      select,
+      textarea,
+      input[type="number"],
+      input[type="text"] {
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+      }
+      select {
+        height: 34px;
+        padding: 0 30px 0 10px;
+        -webkit-appearance: none;
+        appearance: none;
+        max-width: 100%;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%235d6874' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 11px center;
+        cursor: pointer;
+      }
+      select:hover:not(:disabled) {
+        border-color: var(--mist);
+      }
+      textarea {
+        width: 100%;
+        padding: 8px 10px;
+        resize: vertical;
+        min-height: 58px;
+        line-height: 1.4;
+      }
+      input[type="number"],
+      input[type="text"] {
+        height: 30px;
+        padding: 0 9px;
+        width: 100%;
+      }
+      input::placeholder,
+      textarea::placeholder {
+        color: var(--mist);
+      }
+      input[type="checkbox"] {
+        accent-color: var(--ink);
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--b);
+        outline-offset: 2px;
+      }
 
-/* segmented choice chips */
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips button{height:30px;padding:0 11px;border:1px solid var(--line);border-radius:var(--rs);background:var(--raise);font-weight:500;cursor:pointer}
-.chips.tight{gap:4px}.chips.tight button{padding:0 8px}
-.chips button:hover:not(:disabled){border-color:var(--ink)}
-.chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+      /* segmented choice chips */
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chips button {
+        height: 30px;
+        padding: 0 11px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .chips.tight {
+        gap: 4px;
+      }
+      .chips.tight button {
+        padding: 0 8px;
+      }
+      .chips button:hover:not(:disabled) {
+        border-color: var(--ink);
+      }
+      .chips button[aria-pressed="true"] {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+        font-weight: 600;
+      }
 
-/* sliders */
-input[type=range]{--p:50%;-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:0;background:transparent;cursor:pointer}
-input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,var(--ink) var(--p),var(--line) var(--p))}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5.5px;border-radius:50%;background:#fff;border:2px solid var(--ink);box-shadow:0 1px 3px rgba(11,17,23,.25)}
-input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:var(--line)}
-input[type=range]::-moz-range-progress{height:3px;border-radius:2px;background:var(--ink)}
-input[type=range]::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--ink)}
-input[type=range]:disabled{cursor:default}
+      /* sliders */
+      input[type="range"] {
+        --p: 50%;
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 22px;
+        margin: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+      input[type="range"]::-webkit-slider-runnable-track {
+        height: 3px;
+        border-radius: 2px;
+        background: linear-gradient(
+          to right,
+          var(--ink) var(--p),
+          var(--line) var(--p)
+        );
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 14px;
+        height: 14px;
+        margin-top: -5.5px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid var(--ink);
+        box-shadow: 0 1px 3px rgba(11, 17, 23, 0.25);
+      }
+      input[type="range"]::-moz-range-track {
+        height: 3px;
+        border-radius: 2px;
+        background: var(--line);
+      }
+      input[type="range"]::-moz-range-progress {
+        height: 3px;
+        border-radius: 2px;
+        background: var(--ink);
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid var(--ink);
+      }
+      input[type="range"]:disabled {
+        cursor: default;
+      }
 
-/* ---- app: setup rail left, 3D stage center, crash log rail right */
-.app{display:grid;grid-template-columns:var(--rail) minmax(0,1fr) var(--log-rail);min-height:0}
-.rail{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;background:var(--panel);border-right:1px solid var(--line)}
-.rail.log{border-right:0;border-left:1px solid var(--line);grid-template-rows:minmax(0,1fr)}
-.rail-scroll{overflow-y:auto;padding:0 20px 18px;scrollbar-width:thin}
-.rail section{padding:16px 0 18px;border-top:1px solid var(--line2)}
-.rail section:first-child{border-top:0}
-.rail h2{margin:0 0 10px;font-size:13.5px;font-weight:650;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.rail h2 small{font-size:12px;font-weight:400;color:var(--mist)}
-.rail .stack{display:grid;gap:10px}
-.f{display:grid;grid-template-columns:1fr auto;align-items:center;row-gap:0;color:var(--steel)}
-.f label{grid-column:1}.f output{grid-column:2;color:var(--ink);font-weight:600}.f input{grid-column:1/-1}
-.note{margin:0;font-size:12px;color:var(--steel);line-height:1.4}
-.note:empty{display:none}
-.note.err{color:var(--fall)}
-.note.warn{color:var(--adjust)}
-.row2{display:flex;gap:8px}.row2>*{flex:1}
-.row3{display:flex;gap:6px}.row3>*{flex:1}
-.photo{position:relative;overflow:hidden}.photo input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
-.chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink2);cursor:pointer;user-select:none}
-.keys{margin:0;padding:11px 20px;border-top:1px solid var(--line2);font-size:12px;color:var(--steel);display:flex;flex-wrap:wrap;gap:4px 12px}
-kbd{display:inline-block;min-width:18px;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--raise);font:600 11px/16px var(--num);text-align:center;color:var(--ink)}
-details.json summary{cursor:pointer;font-weight:600;list-style:none}
-details.json summary::-webkit-details-marker{display:none}
-details.json summary::after{content:"";display:inline-block;width:6px;height:6px;margin-left:8px;border-right:1.6px solid var(--steel);border-bottom:1.6px solid var(--steel);transform:translateY(-3px) rotate(45deg);transition:transform .15s}
-details.json[open] summary::after{transform:translateY(0) rotate(-135deg)}
-details.json textarea{margin-top:10px;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;min-height:96px}
+      /* ---- app: setup rail left, 3D stage center, crash log rail right */
+      .app {
+        display: grid;
+        grid-template-columns: var(--rail) minmax(0, 1fr) var(--log-rail);
+        min-height: 0;
+      }
+      .rail {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        min-height: 0;
+        background: var(--panel);
+        border-right: 1px solid var(--line);
+      }
+      .rail.log {
+        border-right: 0;
+        border-left: 1px solid var(--line);
+        grid-template-rows: minmax(0, 1fr);
+      }
+      .rail-scroll {
+        overflow-y: auto;
+        padding: 0 20px 18px;
+        scrollbar-width: thin;
+      }
+      .rail section {
+        padding: 16px 0 18px;
+        border-top: 1px solid var(--line2);
+      }
+      .rail section:first-child {
+        border-top: 0;
+      }
+      .rail h2 {
+        margin: 0 0 10px;
+        font-size: 13.5px;
+        font-weight: 650;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .rail h2 small {
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--mist);
+      }
+      .rail .stack {
+        display: grid;
+        gap: 10px;
+      }
+      .f {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        row-gap: 0;
+        color: var(--steel);
+      }
+      .f label {
+        grid-column: 1;
+      }
+      .f output {
+        grid-column: 2;
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .f input {
+        grid-column: 1/-1;
+      }
+      .note {
+        margin: 0;
+        font-size: 12px;
+        color: var(--steel);
+        line-height: 1.4;
+      }
+      .note:empty {
+        display: none;
+      }
+      .note.err {
+        color: var(--fall);
+      }
+      .note.warn {
+        color: var(--adjust);
+      }
+      .row2 {
+        display: flex;
+        gap: 8px;
+      }
+      .row2 > * {
+        flex: 1;
+      }
+      .row3 {
+        display: flex;
+        gap: 6px;
+      }
+      .row3 > * {
+        flex: 1;
+      }
+      .photo {
+        position: relative;
+        overflow: hidden;
+      }
+      .photo input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+        width: 100%;
+      }
+      .chk {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        color: var(--ink2);
+        cursor: pointer;
+        user-select: none;
+      }
+      .keys {
+        margin: 0;
+        padding: 11px 20px;
+        border-top: 1px solid var(--line2);
+        font-size: 12px;
+        color: var(--steel);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+      }
+      kbd {
+        display: inline-block;
+        min-width: 18px;
+        padding: 0 5px;
+        border: 1px solid var(--line);
+        border-bottom-width: 2px;
+        border-radius: 4px;
+        background: var(--raise);
+        font: 600 11px/16px var(--num);
+        text-align: center;
+        color: var(--ink);
+      }
+      details.json summary {
+        cursor: pointer;
+        font-weight: 600;
+        list-style: none;
+      }
+      details.json summary::-webkit-details-marker {
+        display: none;
+      }
+      details.json summary::after {
+        content: "";
+        display: inline-block;
+        width: 6px;
+        height: 6px;
+        margin-left: 8px;
+        border-right: 1.6px solid var(--steel);
+        border-bottom: 1.6px solid var(--steel);
+        transform: translateY(-3px) rotate(45deg);
+        transition: transform 0.15s;
+      }
+      details.json[open] summary::after {
+        transform: translateY(0) rotate(-135deg);
+      }
+      details.json textarea {
+        margin-top: 10px;
+        font:
+          12px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        min-height: 96px;
+      }
 
-/* ---- stage */
-.stage{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0}
-.arena{position:relative;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--bg);--lane:var(--a)}
-.lh{display:flex;align-items:center;gap:10px;padding:9px 16px;min-height:62px;background:var(--panel);border-bottom:1px solid var(--line)}
-.tag{width:28px;height:28px;display:grid;place-items:center;font-weight:700;color:#fff;background:var(--lane);border-radius:7px;flex:none}
-.who{flex:1;min-width:0;display:grid;gap:3px}.who select{width:min(360px,100%)}
-.who small{font-size:11.5px;color:var(--steel);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:2px}.who small:empty{display:none}
-.pill{height:24px;padding:0 10px;border-radius:12px;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:650;white-space:nowrap;background:var(--line2);color:var(--ink2)}
-.pill[data-tone=win]{background:rgba(20,128,74,.12);color:var(--ok)}
-.pill[data-tone=lose]{background:rgba(192,40,29,.1);color:var(--fall)}
-.pill[data-tone=live]{background:rgba(47,111,228,.12);color:var(--b)}
-.view{position:relative;min-height:0;overflow:hidden;background:#e4e9ee}
-.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+      /* ---- stage */
+      .stage {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+        min-width: 0;
+        min-height: 0;
+      }
+      .arena {
+        position: relative;
+        min-height: 0;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        background: var(--bg);
+        --lane: var(--a);
+      }
+      .lh {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 16px;
+        min-height: 62px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--line);
+      }
+      .tag {
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        color: #fff;
+        background: var(--lane);
+        border-radius: 7px;
+        flex: none;
+      }
+      .who {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        gap: 3px;
+      }
+      .who select {
+        width: min(360px, 100%);
+      }
+      .who small {
+        font-size: 11.5px;
+        color: var(--steel);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding-left: 2px;
+      }
+      .who small:empty {
+        display: none;
+      }
+      .pill {
+        height: 24px;
+        padding: 0 10px;
+        border-radius: 12px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        font-weight: 650;
+        white-space: nowrap;
+        background: var(--line2);
+        color: var(--ink2);
+      }
+      .pill[data-tone="win"] {
+        background: rgba(20, 128, 74, 0.12);
+        color: var(--ok);
+      }
+      .pill[data-tone="lose"] {
+        background: rgba(192, 40, 29, 0.1);
+        color: var(--fall);
+      }
+      .pill[data-tone="live"] {
+        background: rgba(47, 111, 228, 0.12);
+        color: var(--b);
+      }
+      .view {
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+        background: #e4e9ee;
+      }
+      .view canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
 
-/* live readout card */
-.hud{position:absolute;left:16px;top:16px;width:224px;padding:12px 14px;border-radius:var(--r);background:rgba(251,252,253,.82);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);border:1px solid rgba(11,17,23,.08);box-shadow:inset 0 2px 0 var(--lane),0 14px 32px -20px rgba(11,17,23,.55);pointer-events:none}
-.hud[data-tone=done]{box-shadow:inset 0 2px 0 var(--ok),0 14px 32px -20px rgba(11,17,23,.55)}
-.hud[data-tone=fell]{box-shadow:inset 0 2px 0 var(--fall),0 14px 32px -20px rgba(11,17,23,.55)}
-.st{display:flex;align-items:center;gap:8px;font-weight:650;font-size:13px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--mist);flex:none}
-.hud[data-tone=run] .dot{background:var(--signal)}
-.hud[data-tone=done] .st{color:var(--ok)}.hud[data-tone=done] .dot{background:var(--ok)}
-.hud[data-tone=fell] .st{color:var(--fall)}.hud[data-tone=fell] .dot{background:var(--fall)}
-.why{margin:2px 0 0 16px;font-size:12px;color:var(--steel)}
-.clock{margin:8px 0 12px;font-size:42px;line-height:1;font-weight:600;font-stretch:70%;font-variation-settings:"wdth" 70;letter-spacing:-.01em}
-.clock small{font-size:13px;font-weight:500;font-stretch:100%;font-variation-settings:"wdth" 100;color:var(--steel);margin-left:5px;letter-spacing:0}
-.mg{display:grid;grid-template-columns:1fr 1fr;gap:9px 14px}
-.mg span{display:block;font-size:11.5px;color:var(--steel);line-height:1.2}
-.mg b{font-size:15px;font-weight:600}.mg b em{font-style:normal;font-weight:400;font-size:12px;color:var(--steel);margin-left:2px}
-.prog{height:3px;margin-top:12px;border-radius:2px;background:var(--line2);overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--lane)}
-.push{position:absolute;right:16px;top:16px;padding:4px 10px;border-radius:12px;background:var(--signal);color:#fff;font-size:12px;font-weight:650;opacity:0;transform:translateY(-4px);transition:opacity .12s,transform .12s;pointer-events:none}
-.push.on{opacity:1;transform:none}
+      /* live readout card */
+      .hud {
+        position: absolute;
+        left: 16px;
+        top: 16px;
+        width: 224px;
+        padding: 12px 14px;
+        border-radius: var(--r);
+        background: rgba(251, 252, 253, 0.82);
+        -webkit-backdrop-filter: blur(14px) saturate(1.3);
+        backdrop-filter: blur(14px) saturate(1.3);
+        border: 1px solid rgba(11, 17, 23, 0.08);
+        box-shadow:
+          inset 0 2px 0 var(--lane),
+          0 14px 32px -20px rgba(11, 17, 23, 0.55);
+        pointer-events: none;
+      }
+      .hud[data-tone="done"] {
+        box-shadow:
+          inset 0 2px 0 var(--ok),
+          0 14px 32px -20px rgba(11, 17, 23, 0.55);
+      }
+      .hud[data-tone="fell"] {
+        box-shadow:
+          inset 0 2px 0 var(--fall),
+          0 14px 32px -20px rgba(11, 17, 23, 0.55);
+      }
+      .st {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 650;
+        font-size: 13px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--mist);
+        flex: none;
+      }
+      .hud[data-tone="run"] .dot {
+        background: var(--signal);
+      }
+      .hud[data-tone="done"] .st {
+        color: var(--ok);
+      }
+      .hud[data-tone="done"] .dot {
+        background: var(--ok);
+      }
+      .hud[data-tone="fell"] .st {
+        color: var(--fall);
+      }
+      .hud[data-tone="fell"] .dot {
+        background: var(--fall);
+      }
+      .why {
+        margin: 2px 0 0 16px;
+        font-size: 12px;
+        color: var(--steel);
+      }
+      .clock {
+        margin: 8px 0 12px;
+        font-size: 42px;
+        line-height: 1;
+        font-weight: 600;
+        font-stretch: 70%;
+        font-variation-settings: "wdth" 70;
+        letter-spacing: -0.01em;
+      }
+      .clock small {
+        font-size: 13px;
+        font-weight: 500;
+        font-stretch: 100%;
+        font-variation-settings: "wdth" 100;
+        color: var(--steel);
+        margin-left: 5px;
+        letter-spacing: 0;
+      }
+      .mg {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 9px 14px;
+      }
+      .mg span {
+        display: block;
+        font-size: 11.5px;
+        color: var(--steel);
+        line-height: 1.2;
+      }
+      .mg b {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .mg b em {
+        font-style: normal;
+        font-weight: 400;
+        font-size: 12px;
+        color: var(--steel);
+        margin-left: 2px;
+      }
+      .prog {
+        height: 3px;
+        margin-top: 12px;
+        border-radius: 2px;
+        background: var(--line2);
+        overflow: hidden;
+      }
+      .prog i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--lane);
+      }
+      .push {
+        position: absolute;
+        right: 16px;
+        top: 16px;
+        padding: 4px 10px;
+        border-radius: 12px;
+        background: var(--signal);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 650;
+        opacity: 0;
+        transform: translateY(-4px);
+        transition:
+          opacity 0.12s,
+          transform 0.12s;
+        pointer-events: none;
+      }
+      .push.on {
+        opacity: 1;
+        transform: none;
+      }
 
-/* command dock */
-.dock{position:absolute;left:0;right:0;margin:0 auto;width:max-content;bottom:16px;z-index:4;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;padding:6px;max-width:calc(100% - 24px);border-radius:15px;background:var(--ink);color:#e9eef2;box-shadow:0 22px 44px -18px rgba(11,17,23,.75),inset 0 0 0 1px rgba(255,255,255,.07)}
-.dock button{height:34px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:inherit;font-weight:600;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:7px}
-.dock button:hover:not(:disabled){background:rgba(255,255,255,.1)}
-.dock button[aria-pressed=true]{background:rgba(255,255,255,.17)}
-.dock .go{background:#fff;color:var(--ink);padding:0 16px}.dock .go:hover:not(:disabled){background:#dfe6ec}
-.dock .go::before{content:"";width:0;height:0;border-left:9px solid currentColor;border-top:6px solid transparent;border-bottom:6px solid transparent}
-.dock .go[data-on=true]::before{width:8px;height:8px;border:0;border-radius:50%;background:var(--signal)}
-.dock .sep{width:1px;height:20px;margin:0 4px;background:rgba(255,255,255,.16)}
-.dock .grp{display:flex;gap:2px}.dock .grp button{padding:0 10px;font-weight:500}
+      /* command dock */
+      .dock {
+        position: absolute;
+        left: 0;
+        right: 0;
+        margin: 0 auto;
+        width: max-content;
+        bottom: 16px;
+        z-index: 4;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 4px;
+        padding: 6px;
+        max-width: calc(100% - 24px);
+        border-radius: 15px;
+        background: var(--ink);
+        color: #e9eef2;
+        box-shadow:
+          0 22px 44px -18px rgba(11, 17, 23, 0.75),
+          inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+      }
+      .dock button {
+        height: 34px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .dock button:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.1);
+      }
+      .dock button[aria-pressed="true"] {
+        background: rgba(255, 255, 255, 0.17);
+      }
+      .dock .go {
+        background: #fff;
+        color: var(--ink);
+        padding: 0 16px;
+      }
+      .dock .go:hover:not(:disabled) {
+        background: #dfe6ec;
+      }
+      .dock .go::before {
+        content: "";
+        width: 0;
+        height: 0;
+        border-left: 9px solid currentColor;
+        border-top: 6px solid transparent;
+        border-bottom: 6px solid transparent;
+      }
+      .dock .go[data-on="true"]::before {
+        width: 8px;
+        height: 8px;
+        border: 0;
+        border-radius: 50%;
+        background: var(--signal);
+      }
+      .dock .sep {
+        width: 1px;
+        height: 20px;
+        margin: 0 4px;
+        background: rgba(255, 255, 255, 0.16);
+      }
+      .dock .grp {
+        display: flex;
+        gap: 2px;
+      }
+      .dock .grp button {
+        padding: 0 10px;
+        font-weight: 500;
+      }
 
-/* ---- telemetry strip */
-.tele{display:grid;grid-template-columns:minmax(210px,260px) minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:4px 22px;height:212px;padding:14px 20px 12px;border-top:1px solid var(--line);background:var(--panel)}
-.tele.min{height:auto}.tele.min .trk,.tele.min .chart{display:none}.tele.min .verdict{grid-row:1/3}
-.verdict{grid-row:1/3;display:flex;flex-direction:column;min-width:0}
-.verdict .sc{font-size:12px;color:var(--steel);margin:0 0 6px}
-.verdict h2{margin:0;font-size:21px;line-height:1.18;font-weight:650;letter-spacing:-.01em}
-.verdict h2[data-tone=win]{color:var(--ok)}.verdict h2[data-tone=loss]{color:var(--fall)}
-.verdict p{margin:6px 0 0;color:var(--steel);font-size:12.5px}
-.verdict .acts{margin-top:auto;display:flex;gap:8px;padding-top:10px}
-.trk{grid-column:2/4;position:relative;height:40px;margin-right:4px}
-.lnr{position:absolute;left:0;right:14px;top:6px;height:20px}
-.lnr::before{content:"";position:absolute;left:0;right:0;top:9px;height:2px;border-radius:1px;background:var(--line)}
-.lnr i{position:absolute;left:0;top:9px;height:2px;border-radius:1px;background:var(--a);width:0}
-.tok{position:absolute;top:1px;left:0;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--a);color:#fff;font-size:10.5px;font-weight:700;display:grid;place-items:center;box-shadow:0 0 0 3px var(--panel)}
-.tok[data-s=fell]{background:var(--fall)}.tok[data-s=done]{background:var(--ok)}
-.flag{position:absolute;right:14px;top:4px;width:8px;height:24px;border-radius:2px;background:repeating-conic-gradient(var(--ink) 0 25%,#fff 0 50%) 0 0/8px 8px;border:1px solid var(--line)}
-.trk .ends{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;font-size:11px;color:var(--mist)}
-.chart{min-width:0;min-height:0;display:flex;flex-direction:column}
-.chart h3{margin:0 0 2px;font-size:12.5px;font-weight:650;display:flex;gap:8px;align-items:baseline}.chart h3 small{font-weight:400;color:var(--steel);font-size:12px}
-.chart .cv{position:relative;flex:1;min-height:0}.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+      /* ---- telemetry strip */
+      .tele {
+        display: grid;
+        grid-template-columns: minmax(210px, 260px) minmax(0, 1fr) minmax(
+            0,
+            1fr
+          );
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 4px 22px;
+        height: 212px;
+        padding: 14px 20px 12px;
+        border-top: 1px solid var(--line);
+        background: var(--panel);
+      }
+      .tele.min {
+        height: auto;
+      }
+      .tele.min .trk,
+      .tele.min .chart {
+        display: none;
+      }
+      .tele.min .verdict {
+        grid-row: 1/3;
+      }
+      .verdict {
+        grid-row: 1/3;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .verdict .sc {
+        font-size: 12px;
+        color: var(--steel);
+        margin: 0 0 6px;
+      }
+      .verdict h2 {
+        margin: 0;
+        font-size: 21px;
+        line-height: 1.18;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+      .verdict h2[data-tone="win"] {
+        color: var(--ok);
+      }
+      .verdict h2[data-tone="loss"] {
+        color: var(--fall);
+      }
+      .verdict p {
+        margin: 6px 0 0;
+        color: var(--steel);
+        font-size: 12.5px;
+      }
+      .verdict .acts {
+        margin-top: auto;
+        display: flex;
+        gap: 8px;
+        padding-top: 10px;
+      }
+      .trk {
+        grid-column: 2/4;
+        position: relative;
+        height: 40px;
+        margin-right: 4px;
+      }
+      .lnr {
+        position: absolute;
+        left: 0;
+        right: 14px;
+        top: 6px;
+        height: 20px;
+      }
+      .lnr::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 9px;
+        height: 2px;
+        border-radius: 1px;
+        background: var(--line);
+      }
+      .lnr i {
+        position: absolute;
+        left: 0;
+        top: 9px;
+        height: 2px;
+        border-radius: 1px;
+        background: var(--a);
+        width: 0;
+      }
+      .tok {
+        position: absolute;
+        top: 1px;
+        left: 0;
+        width: 18px;
+        height: 18px;
+        margin-left: -9px;
+        border-radius: 50%;
+        background: var(--a);
+        color: #fff;
+        font-size: 10.5px;
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        box-shadow: 0 0 0 3px var(--panel);
+      }
+      .tok[data-s="fell"] {
+        background: var(--fall);
+      }
+      .tok[data-s="done"] {
+        background: var(--ok);
+      }
+      .flag {
+        position: absolute;
+        right: 14px;
+        top: 4px;
+        width: 8px;
+        height: 24px;
+        border-radius: 2px;
+        background: repeating-conic-gradient(var(--ink) 0 25%, #fff 0 50%) 0
+          0/8px 8px;
+        border: 1px solid var(--line);
+      }
+      .trk .ends {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: var(--mist);
+      }
+      .chart {
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .chart h3 {
+        margin: 0 0 2px;
+        font-size: 12.5px;
+        font-weight: 650;
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+      }
+      .chart h3 small {
+        font-weight: 400;
+        color: var(--steel);
+        font-size: 12px;
+      }
+      .chart .cv {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+      }
+      .chart canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
 
-/* ---- crash log rail */
-#crashList{width:100%;height:auto;padding:4px;background:var(--raise);border:1px solid var(--line);border-radius:var(--rs);background-image:none;cursor:pointer}
-#crashList option{padding:7px 8px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
-#crashList option:checked{background:var(--ink) linear-gradient(var(--ink),var(--ink));color:#fff;font-weight:600}
-.crash-card{padding:10px 12px;border:1px solid var(--line);border-radius:var(--rs);background:var(--raise);font-size:12px;line-height:1.45;color:var(--ink2);white-space:pre-wrap}
-.crash-card:empty{display:none}
+      /* ---- crash log rail */
+      #crashList {
+        width: 100%;
+        height: auto;
+        padding: 4px;
+        background: var(--raise);
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background-image: none;
+        cursor: pointer;
+      }
+      #crashList option {
+        padding: 7px 8px;
+        border-radius: 5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 12.5px;
+      }
+      #crashList option:checked {
+        background: var(--ink) linear-gradient(var(--ink), var(--ink));
+        color: #fff;
+        font-weight: 600;
+      }
+      .crash-card {
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--ink2);
+        white-space: pre-wrap;
+      }
+      .crash-card:empty {
+        display: none;
+      }
 
-/* ---- footer */
-.foot{display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-top:1px solid var(--line);background:var(--panel);font-size:12.5px;color:var(--steel)}
-.foot .fr{display:flex;gap:22px;align-items:center}.foot a{text-decoration:none}
-.powered-by-vybex{text-decoration:none;color:var(--steel);white-space:nowrap;font-size:13px}.powered-by-vybex:hover{color:var(--ink)}
-.pbv-wordmark{font-weight:700;letter-spacing:.01em;color:#6d4aff}
-@keyframes vybex-holo-shift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
-@supports (color:oklch(.5 .1 100)){.pbv-wordmark{background-image:linear-gradient(135deg,oklch(.65 .22 295) 0%,oklch(.72 .22 340) 30%,oklch(.85 .16 200) 60%,oklch(.88 .18 130) 100%);background-size:200% 200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:vybex-holo-shift 8s ease-in-out infinite}}
+      /* ---- footer */
+      .foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 20px;
+        border-top: 1px solid var(--line);
+        background: var(--panel);
+        font-size: 12.5px;
+        color: var(--steel);
+      }
+      .foot .fr {
+        display: flex;
+        gap: 22px;
+        align-items: center;
+      }
+      .foot a {
+        text-decoration: none;
+      }
+      .powered-by-vybex {
+        text-decoration: none;
+        color: var(--steel);
+        white-space: nowrap;
+        font-size: 13px;
+      }
+      .powered-by-vybex:hover {
+        color: var(--ink);
+      }
+      .pbv-wordmark {
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        color: #6d4aff;
+      }
+      @keyframes vybex-holo-shift {
+        0%,
+        100% {
+          background-position: 0% 50%;
+        }
+        50% {
+          background-position: 100% 50%;
+        }
+      }
+      @supports (color: oklch(0.5 0.1 100)) {
+        .pbv-wordmark {
+          background-image: linear-gradient(
+            135deg,
+            oklch(0.65 0.22 295) 0%,
+            oklch(0.72 0.22 340) 30%,
+            oklch(0.85 0.16 200) 60%,
+            oklch(0.88 0.18 130) 100%
+          );
+          background-size: 200% 200%;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          animation: vybex-holo-shift 8s ease-in-out infinite;
+        }
+      }
 
-@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-@media(max-width:1320px),(max-height:820px){.hud{width:202px;padding:10px 12px}.clock{font-size:36px;margin:6px 0 10px}.mg{gap:6px 12px}.prog{margin-top:9px}}
-@media(max-width:1200px){:root{--rail:276px;--log-rail:264px}}
-@media(max-width:980px){
-  html,body{height:auto}body{display:block;overflow:auto}
-  .app{display:flex;flex-direction:column}
-  .stage{order:1}.rail.setup{order:2;border-right:0;border-top:1px solid var(--line)}.rail.log{order:3;border-left:0;border-top:1px solid var(--line)}.rail-scroll{overflow:visible}
-  .bar{height:var(--bar)}
-  .view{height:44vh;min-height:260px}
-  .hud{width:176px;padding:9px 11px}.clock{font-size:30px;margin:5px 0 8px}.mg span{font-size:11px}.mg b{font-size:14px}
-  .arena{display:block}.dock{position:sticky;bottom:10px;margin:10px auto}
-  .tele{grid-template-columns:1fr;height:auto}.verdict{grid-row:auto}.trk{grid-column:1;margin-bottom:8px}.chart{height:140px}
-  .foot>span:first-child{display:none}.foot{justify-content:flex-end;height:44px}
-}
-</style>
-</head>
-<body>
-<header class="bar"><a class="brand" href="./" aria-label="riglab home"><svg width="56.9" height="20" xmlns="http://www.w3.org/2000/svg" viewBox="-3 -816 3081 1083" role="img" aria-label="riglab" class="logo" style="display:block;flex:none"><path fill="currentColor" d="M67.3 0V-527H190.6L201.6 -438.1H209.4Q221.6 -466.6 242.1 -489.6Q262.6 -512.5 291.9 -525.9Q321.1 -539.2 357.6 -539.2Q375.9 -539.2 392.6 -536.4Q409.3 -533.7 421.9 -528.8V-399.3H354.9Q318.8 -399.3 293.1 -387.8Q267.4 -376.4 251 -355.9Q234.6 -335.4 226.8 -309Q219 -282.7 219 -252.4V0Z M487.3 0V-527H639V0Z M861.7 197.1Q820.5 197.1 784.8 183.7Q749.1 170.4 727.4 142.3Q705.8 114.2 705.8 70.8Q705.8 30.5 732.9 1.1Q759.9 -28.3 800.5 -42.4Q771.2 -57.6 756.6 -82.2Q742 -106.9 742 -136.5Q742 -177.2 770.5 -205.9Q799 -234.6 844.8 -241.7Q805.5 -263.7 782.3 -296.9Q759.1 -330 759.1 -369.5Q759.1 -430 793 -467.4Q826.8 -504.8 890.6 -521.9Q954.4 -539 1044 -539Q1077.9 -539 1108.1 -535.7Q1138.3 -532.5 1164.5 -526.4Q1210.2 -548.1 1231.7 -574.2Q1253.1 -600.3 1256.2 -619.4H1397Q1396.5 -582.1 1380.8 -554.9Q1365.1 -527.7 1336.8 -510Q1308.5 -492.3 1268.3 -483.3Q1297.5 -462.5 1313.2 -433.6Q1328.9 -404.7 1328.9 -368.8Q1328.9 -311.6 1298.7 -273.9Q1268.6 -236.2 1211.8 -217.7Q1155.1 -199.2 1074.3 -199.2H953.7Q925.4 -199.2 910.7 -189.6Q896 -180 896 -162.9Q896 -146.5 910.1 -135.9Q924.1 -125.3 955.7 -125.3H1236.2Q1311.9 -125.3 1352.5 -81.7Q1393.1 -38.2 1393.1 28.8Q1393.1 79 1366.6 116.8Q1340.1 154.7 1295.6 175.9Q1251.2 197.1 1196.3 197.1Z M914.5 99H1181.4Q1197.8 99 1211.2 92.6Q1224.6 86.2 1232.5 73.8Q1240.4 61.3 1240.4 45.2Q1240.4 19.9 1223.5 6.3Q1206.7 -7.3 1183.1 -7.3H917.3Q892 -7.3 875.1 6.2Q858.2 19.7 858.2 44.4Q858.2 69.1 874.2 84.1Q890.1 99 914.5 99Z M1044.3 -294.8Q1106.8 -294.8 1142 -312Q1177.2 -329.1 1177.2 -368.9Q1177.2 -408.8 1142 -426.1Q1106.8 -443.4 1044.3 -443.4Q982.1 -443.4 946.8 -426.1Q911.4 -408.8 911.4 -368.9Q911.4 -341.6 927.3 -325.2Q943.1 -308.7 972.9 -301.8Q1002.7 -294.8 1044.3 -294.8Z M1451.3 0V-724H1603V0Z M1907.4 12Q1865.6 12 1827.6 5Q1789.5 -2 1759.9 -18.9Q1730.3 -35.9 1713.4 -65.7Q1696.5 -95.6 1696.5 -141.5Q1696.5 -202.9 1728.2 -238.9Q1759.9 -274.9 1818 -292.4Q1876.2 -309.8 1955.1 -315.2Q2034.1 -320.6 2127.9 -320.6V-345.7Q2127.9 -375.4 2114.2 -394.1Q2100.6 -412.7 2072.1 -421.4Q2043.5 -430.1 1997.1 -430.1Q1959.3 -430.1 1930.4 -423.9Q1901.4 -417.8 1885.3 -406.1Q1869.2 -394.4 1869.2 -377.1V-366.4H1717.9Q1716.9 -370.6 1716.7 -374.5Q1716.4 -378.4 1716.4 -383.7Q1716.4 -430.4 1749.5 -465.3Q1782.7 -500.3 1846.9 -519.6Q1911.2 -539 2004.6 -539Q2093.7 -539 2154.9 -521.3Q2216.2 -503.6 2247.9 -465.3Q2279.6 -427 2279.6 -364.2V-138.6Q2279.6 -120.3 2288 -110.4Q2296.3 -100.5 2313.4 -100.5H2359.9V-5.4Q2348.5 -0.8 2322.4 5.5Q2296.2 11.8 2263.8 11.8Q2222.5 11.8 2197 1.7Q2171.6 -8.3 2158.6 -25.9Q2145.7 -43.5 2140.5 -65.5H2133Q2107.6 -41.8 2073.3 -24.1Q2038.9 -6.3 1997.2 2.8Q1955.6 12 1907.4 12Z M1950.1 -97.5Q1978.2 -97.5 2009 -104.3Q2039.9 -111.1 2067 -124.2Q2094.2 -137.3 2111 -157Q2127.9 -176.8 2127.9 -202.7V-231Q2035.5 -231 1973.2 -223.4Q1910.8 -215.8 1879.6 -198.2Q1848.3 -180.6 1848.3 -149.9Q1848.3 -129.3 1862.6 -118Q1876.9 -106.7 1900.3 -102.1Q1923.7 -97.5 1950.1 -97.5Z M2752.2 12Q2692.8 12 2642.5 -9.1Q2592.3 -30.2 2557.7 -79.5H2549.8L2537.4 0H2414.4V-724H2566V-463.8H2573.1Q2593.6 -489 2622.4 -505.7Q2651.3 -522.5 2686.2 -530.7Q2721.1 -539 2758.8 -539Q2832.3 -539 2888.3 -509.3Q2944.3 -479.5 2976.1 -418.6Q3008 -357.8 3008 -263.5Q3008 -170.1 2976 -108.8Q2943.9 -47.5 2886.6 -17.7Q2829.3 12 2752.2 12Z M2709.6 -109.7Q2756.9 -109.7 2789 -126.5Q2821.2 -143.3 2837.2 -175.8Q2853.3 -208.2 2853.3 -254.5V-272Q2853.3 -318.5 2837.2 -350.7Q2821.2 -382.9 2789.6 -400.1Q2758.1 -417.3 2710.7 -417.3Q2675.4 -417.3 2648.2 -406.9Q2621.1 -396.5 2602.6 -377.5Q2584 -358.5 2574.6 -330.8Q2565.2 -303.1 2565.2 -268V-257.7Q2565.2 -211.4 2581.7 -178.3Q2598.2 -145.2 2630.6 -127.5Q2663.1 -109.7 2709.6 -109.7Z"/><circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c"/></svg></a><span class="tool">Simulator</span><span class="sp"></span><a class="l" href="compare.html">Compare</a><a class="l" href="./">Overview</a></header>
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+      @media (max-width: 1320px), (max-height: 820px) {
+        .hud {
+          width: 202px;
+          padding: 10px 12px;
+        }
+        .clock {
+          font-size: 36px;
+          margin: 6px 0 10px;
+        }
+        .mg {
+          gap: 6px 12px;
+        }
+        .prog {
+          margin-top: 9px;
+        }
+      }
+      @media (max-width: 1200px) {
+        :root {
+          --rail: 276px;
+          --log-rail: 264px;
+        }
+      }
+      @media (max-width: 980px) {
+        html,
+        body {
+          height: auto;
+        }
+        body {
+          display: block;
+          overflow: auto;
+        }
+        .app {
+          display: flex;
+          flex-direction: column;
+        }
+        .stage {
+          order: 1;
+        }
+        .rail.setup {
+          order: 2;
+          border-right: 0;
+          border-top: 1px solid var(--line);
+        }
+        .rail.log {
+          order: 3;
+          border-left: 0;
+          border-top: 1px solid var(--line);
+        }
+        .rail-scroll {
+          overflow: visible;
+        }
+        .bar {
+          height: var(--bar);
+        }
+        .view {
+          height: 44vh;
+          min-height: 260px;
+        }
+        .hud {
+          width: 176px;
+          padding: 9px 11px;
+        }
+        .clock {
+          font-size: 30px;
+          margin: 5px 0 8px;
+        }
+        .mg span {
+          font-size: 11px;
+        }
+        .mg b {
+          font-size: 14px;
+        }
+        .arena {
+          display: block;
+        }
+        .dock {
+          position: sticky;
+          bottom: 10px;
+          margin: 10px auto;
+        }
+        .tele {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+        .verdict {
+          grid-row: auto;
+        }
+        .trk {
+          grid-column: 1;
+          margin-bottom: 8px;
+        }
+        .chart {
+          height: 140px;
+        }
+        .foot > span:first-child {
+          display: none;
+        }
+        .foot {
+          justify-content: flex-end;
+          height: 44px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="./" aria-label="riglab home"
+        ><svg
+          width="56.9"
+          height="20"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="-3 -816 3081 1083"
+          role="img"
+          aria-label="riglab"
+          class="logo"
+          style="display: block; flex: none"
+        >
+          <path
+            fill="currentColor"
+            d="M67.3 0V-527H190.6L201.6 -438.1H209.4Q221.6 -466.6 242.1 -489.6Q262.6 -512.5 291.9 -525.9Q321.1 -539.2 357.6 -539.2Q375.9 -539.2 392.6 -536.4Q409.3 -533.7 421.9 -528.8V-399.3H354.9Q318.8 -399.3 293.1 -387.8Q267.4 -376.4 251 -355.9Q234.6 -335.4 226.8 -309Q219 -282.7 219 -252.4V0Z M487.3 0V-527H639V0Z M861.7 197.1Q820.5 197.1 784.8 183.7Q749.1 170.4 727.4 142.3Q705.8 114.2 705.8 70.8Q705.8 30.5 732.9 1.1Q759.9 -28.3 800.5 -42.4Q771.2 -57.6 756.6 -82.2Q742 -106.9 742 -136.5Q742 -177.2 770.5 -205.9Q799 -234.6 844.8 -241.7Q805.5 -263.7 782.3 -296.9Q759.1 -330 759.1 -369.5Q759.1 -430 793 -467.4Q826.8 -504.8 890.6 -521.9Q954.4 -539 1044 -539Q1077.9 -539 1108.1 -535.7Q1138.3 -532.5 1164.5 -526.4Q1210.2 -548.1 1231.7 -574.2Q1253.1 -600.3 1256.2 -619.4H1397Q1396.5 -582.1 1380.8 -554.9Q1365.1 -527.7 1336.8 -510Q1308.5 -492.3 1268.3 -483.3Q1297.5 -462.5 1313.2 -433.6Q1328.9 -404.7 1328.9 -368.8Q1328.9 -311.6 1298.7 -273.9Q1268.6 -236.2 1211.8 -217.7Q1155.1 -199.2 1074.3 -199.2H953.7Q925.4 -199.2 910.7 -189.6Q896 -180 896 -162.9Q896 -146.5 910.1 -135.9Q924.1 -125.3 955.7 -125.3H1236.2Q1311.9 -125.3 1352.5 -81.7Q1393.1 -38.2 1393.1 28.8Q1393.1 79 1366.6 116.8Q1340.1 154.7 1295.6 175.9Q1251.2 197.1 1196.3 197.1Z M914.5 99H1181.4Q1197.8 99 1211.2 92.6Q1224.6 86.2 1232.5 73.8Q1240.4 61.3 1240.4 45.2Q1240.4 19.9 1223.5 6.3Q1206.7 -7.3 1183.1 -7.3H917.3Q892 -7.3 875.1 6.2Q858.2 19.7 858.2 44.4Q858.2 69.1 874.2 84.1Q890.1 99 914.5 99Z M1044.3 -294.8Q1106.8 -294.8 1142 -312Q1177.2 -329.1 1177.2 -368.9Q1177.2 -408.8 1142 -426.1Q1106.8 -443.4 1044.3 -443.4Q982.1 -443.4 946.8 -426.1Q911.4 -408.8 911.4 -368.9Q911.4 -341.6 927.3 -325.2Q943.1 -308.7 972.9 -301.8Q1002.7 -294.8 1044.3 -294.8Z M1451.3 0V-724H1603V0Z M1907.4 12Q1865.6 12 1827.6 5Q1789.5 -2 1759.9 -18.9Q1730.3 -35.9 1713.4 -65.7Q1696.5 -95.6 1696.5 -141.5Q1696.5 -202.9 1728.2 -238.9Q1759.9 -274.9 1818 -292.4Q1876.2 -309.8 1955.1 -315.2Q2034.1 -320.6 2127.9 -320.6V-345.7Q2127.9 -375.4 2114.2 -394.1Q2100.6 -412.7 2072.1 -421.4Q2043.5 -430.1 1997.1 -430.1Q1959.3 -430.1 1930.4 -423.9Q1901.4 -417.8 1885.3 -406.1Q1869.2 -394.4 1869.2 -377.1V-366.4H1717.9Q1716.9 -370.6 1716.7 -374.5Q1716.4 -378.4 1716.4 -383.7Q1716.4 -430.4 1749.5 -465.3Q1782.7 -500.3 1846.9 -519.6Q1911.2 -539 2004.6 -539Q2093.7 -539 2154.9 -521.3Q2216.2 -503.6 2247.9 -465.3Q2279.6 -427 2279.6 -364.2V-138.6Q2279.6 -120.3 2288 -110.4Q2296.3 -100.5 2313.4 -100.5H2359.9V-5.4Q2348.5 -0.8 2322.4 5.5Q2296.2 11.8 2263.8 11.8Q2222.5 11.8 2197 1.7Q2171.6 -8.3 2158.6 -25.9Q2145.7 -43.5 2140.5 -65.5H2133Q2107.6 -41.8 2073.3 -24.1Q2038.9 -6.3 1997.2 2.8Q1955.6 12 1907.4 12Z M1950.1 -97.5Q1978.2 -97.5 2009 -104.3Q2039.9 -111.1 2067 -124.2Q2094.2 -137.3 2111 -157Q2127.9 -176.8 2127.9 -202.7V-231Q2035.5 -231 1973.2 -223.4Q1910.8 -215.8 1879.6 -198.2Q1848.3 -180.6 1848.3 -149.9Q1848.3 -129.3 1862.6 -118Q1876.9 -106.7 1900.3 -102.1Q1923.7 -97.5 1950.1 -97.5Z M2752.2 12Q2692.8 12 2642.5 -9.1Q2592.3 -30.2 2557.7 -79.5H2549.8L2537.4 0H2414.4V-724H2566V-463.8H2573.1Q2593.6 -489 2622.4 -505.7Q2651.3 -522.5 2686.2 -530.7Q2721.1 -539 2758.8 -539Q2832.3 -539 2888.3 -509.3Q2944.3 -479.5 2976.1 -418.6Q3008 -357.8 3008 -263.5Q3008 -170.1 2976 -108.8Q2943.9 -47.5 2886.6 -17.7Q2829.3 12 2752.2 12Z M2709.6 -109.7Q2756.9 -109.7 2789 -126.5Q2821.2 -143.3 2837.2 -175.8Q2853.3 -208.2 2853.3 -254.5V-272Q2853.3 -318.5 2837.2 -350.7Q2821.2 -382.9 2789.6 -400.1Q2758.1 -417.3 2710.7 -417.3Q2675.4 -417.3 2648.2 -406.9Q2621.1 -396.5 2602.6 -377.5Q2584 -358.5 2574.6 -330.8Q2565.2 -303.1 2565.2 -268V-257.7Q2565.2 -211.4 2581.7 -178.3Q2598.2 -145.2 2630.6 -127.5Q2663.1 -109.7 2709.6 -109.7Z"
+          />
+          <circle cx="563.1" cy="-665.3" r="80.4" fill="#f2600c" /></svg></a
+      ><span class="tool">Simulator</span><span class="sp"></span
+      ><a class="l" href="agent.html">Agent</a
+      ><a class="l" href="compare.html">Compare</a
+      ><a class="l" href="./">Overview</a>
+    </header>
 
-<div class="app">
-<aside class="rail setup" aria-label="Challenge setup">
-<div class="rail-scroll">
-<section>
-<h2>Scenario</h2>
-<div class="stack">
-<select id="preset" aria-label="Ready-made scenario"></select>
-<textarea id="aiText" rows="2" maxlength="500" placeholder="Or describe it: six steep wet stairs going up" aria-label="Describe the ground"></textarea>
-<div class="row2"><label class="btn sm photo"><span id="aiPhotoLbl">Add photo</span><input id="aiPhoto" type="file" accept="image/*" aria-label="Photo of the ground" /></label><button id="aiAsk" class="btn sm solid" type="button">Build scenario</button></div>
-<p class="note">Photos are shrunk on your device before they are sent. Avoid people and private places.</p>
-<p class="note" id="aiStatus" aria-live="polite"></p>
-</div>
-</section>
+    <div class="app">
+      <aside class="rail setup" aria-label="Challenge setup">
+        <div class="rail-scroll">
+          <section>
+            <h2>Scenario</h2>
+            <div class="stack">
+              <select id="preset" aria-label="Ready-made scenario"></select>
+              <textarea
+                id="aiText"
+                rows="2"
+                maxlength="500"
+                placeholder="Or describe it: six steep wet stairs going up"
+                aria-label="Describe the ground"
+              ></textarea>
+              <div class="row2">
+                <label class="btn sm photo"
+                  ><span id="aiPhotoLbl">Add photo</span
+                  ><input
+                    id="aiPhoto"
+                    type="file"
+                    accept="image/*"
+                    aria-label="Photo of the ground" /></label
+                ><button id="aiAsk" class="btn sm solid" type="button">
+                  Build scenario
+                </button>
+              </div>
+              <p class="note">
+                Photos are shrunk on your device before they are sent. Avoid
+                people and private places.
+              </p>
+              <p class="note" id="aiStatus" aria-live="polite"></p>
+            </div>
+          </section>
 
-<section>
-<h2>Ground</h2>
-<div class="stack">
-<div class="chips" id="groundChips" role="group" aria-label="Ground type">
-<button type="button" data-g="flat" aria-pressed="false">Flat</button><button type="button" data-g="stairs" aria-pressed="false">Stairs</button><button type="button" data-g="slope" aria-pressed="false">Slope</button><button type="button" data-g="mountain" aria-pressed="false">Mountain</button><button type="button" data-g="rough" aria-pressed="false">Rough</button>
-</div>
-<div class="chips" id="dirChips" role="group" aria-label="Direction"><button type="button" data-d="up" aria-pressed="true">Up</button><button type="button" data-d="down" aria-pressed="false">Down</button></div>
-<div class="stack" id="fields"></div>
-<div id="seedRow" class="row2" style="align-items:end"><label class="f" style="display:block"><span>Seed for the bumps</span><input id="seed" type="number" min="0" step="1" /></label><button id="newSeed" class="btn sm" type="button" style="flex:none;max-width:104px">Shuffle</button></div>
-<input id="note" type="text" maxlength="200" placeholder="Scenario note (optional)" aria-label="Note" />
-<p class="note" id="changes" aria-live="polite"></p>
-</div>
-</section>
+          <section>
+            <h2>Ground</h2>
+            <div class="stack">
+              <div
+                class="chips"
+                id="groundChips"
+                role="group"
+                aria-label="Ground type"
+              >
+                <button type="button" data-g="flat" aria-pressed="false">
+                  Flat</button
+                ><button type="button" data-g="stairs" aria-pressed="false">
+                  Stairs</button
+                ><button type="button" data-g="slope" aria-pressed="false">
+                  Slope</button
+                ><button type="button" data-g="mountain" aria-pressed="false">
+                  Mountain</button
+                ><button type="button" data-g="rough" aria-pressed="false">
+                  Rough
+                </button>
+              </div>
+              <div
+                class="chips"
+                id="dirChips"
+                role="group"
+                aria-label="Direction"
+              >
+                <button type="button" data-d="up" aria-pressed="true">Up</button
+                ><button type="button" data-d="down" aria-pressed="false">
+                  Down
+                </button>
+              </div>
+              <div class="stack" id="fields"></div>
+              <div id="seedRow" class="row2" style="align-items: end">
+                <label class="f" style="display: block"
+                  ><span>Seed for the bumps</span
+                  ><input id="seed" type="number" min="0" step="1" /></label
+                ><button
+                  id="newSeed"
+                  class="btn sm"
+                  type="button"
+                  style="flex: none; max-width: 104px"
+                >
+                  Shuffle
+                </button>
+              </div>
+              <input
+                id="note"
+                type="text"
+                maxlength="200"
+                placeholder="Scenario note (optional)"
+                aria-label="Note"
+              />
+              <p class="note" id="changes" aria-live="polite"></p>
+            </div>
+          </section>
 
-<section>
-<h2>Walk command</h2>
-<div class="stack">
-<div class="f"><label for="speed">Forward speed</label><output id="speedV">0.5 m/s</output><input id="speed" type="range" min="0" max="1" step="0.1" /></div>
-<label class="chk"><input type="checkbox" id="stopOnFail" checked /> Stop at first fall</label>
-</div>
-</section>
+          <section>
+            <h2>Walk command</h2>
+            <div class="stack">
+              <div class="f">
+                <label for="speed">Forward speed</label
+                ><output id="speedV">0.5 m/s</output
+                ><input id="speed" type="range" min="0" max="1" step="0.1" />
+              </div>
+              <label class="chk"
+                ><input type="checkbox" id="stopOnFail" checked /> Stop at first
+                fall</label
+              >
+            </div>
+          </section>
 
-<section>
-<h2>Camera</h2>
-<div class="stack">
-<div class="chips tight" id="viewGrp" role="group" aria-label="Camera view"><button type="button" data-v="angle" aria-pressed="true">Angle</button><button type="button" data-v="side" aria-pressed="false">Side</button><button type="button" data-v="chase" aria-pressed="false">Chase</button><button type="button" data-v="front" aria-pressed="false">Front</button><button type="button" data-v="top" aria-pressed="false">Top</button></div>
-<div class="row2"><span class="note" style="align-self:center">Orbit with mouse or trackpad</span><button id="zoomOut" class="btn sm" type="button" aria-label="Zoom out" title="Zoom out (-)" style="flex:none;width:36px">&minus;</button><button id="zoomIn" class="btn sm" type="button" aria-label="Zoom in" title="Zoom in (+)" style="flex:none;width:36px">+</button></div>
-</div>
-</section>
+          <section>
+            <h2>Camera</h2>
+            <div class="stack">
+              <div
+                class="chips tight"
+                id="viewGrp"
+                role="group"
+                aria-label="Camera view"
+              >
+                <button type="button" data-v="angle" aria-pressed="true">
+                  Angle</button
+                ><button type="button" data-v="side" aria-pressed="false">
+                  Side</button
+                ><button type="button" data-v="chase" aria-pressed="false">
+                  Chase</button
+                ><button type="button" data-v="front" aria-pressed="false">
+                  Front</button
+                ><button type="button" data-v="top" aria-pressed="false">
+                  Top
+                </button>
+              </div>
+              <div class="row2">
+                <span class="note" style="align-self: center"
+                  >Orbit with mouse or trackpad</span
+                ><button
+                  id="zoomOut"
+                  class="btn sm"
+                  type="button"
+                  aria-label="Zoom out"
+                  title="Zoom out (-)"
+                  style="flex: none; width: 36px"
+                >
+                  &minus;</button
+                ><button
+                  id="zoomIn"
+                  class="btn sm"
+                  type="button"
+                  aria-label="Zoom in"
+                  title="Zoom in (+)"
+                  style="flex: none; width: 36px"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </section>
 
-<section>
-<details class="json"><summary>Scenario as JSON</summary>
-<textarea id="json" spellcheck="false" aria-label="Scenario JSON"></textarea>
-<div class="row2" style="margin-top:8px"><button id="loadJson" class="btn sm" type="button">Apply</button><button id="copyJson" class="btn sm" type="button">Copy</button></div>
-</details>
-</section>
-</div>
-<p class="keys"><span><kbd>Space</kbd> run</span><span><kbd>R</kbd> reset</span><span><kbd>S</kbd> shove</span><span><kbd>1</kbd>&ndash;<kbd>5</kbd> view</span><span><kbd>+</kbd><kbd>&minus;</kbd> zoom</span></p>
-</aside>
+          <section>
+            <details class="json">
+              <summary>Scenario as JSON</summary>
+              <textarea
+                id="json"
+                spellcheck="false"
+                aria-label="Scenario JSON"
+              ></textarea>
+              <div class="row2" style="margin-top: 8px">
+                <button id="loadJson" class="btn sm" type="button">Apply</button
+                ><button id="copyJson" class="btn sm" type="button">
+                  Copy
+                </button>
+              </div>
+            </details>
+          </section>
+        </div>
+        <p class="keys">
+          <span><kbd>Space</kbd> run</span><span><kbd>R</kbd> reset</span
+          ><span><kbd>S</kbd> shove</span
+          ><span><kbd>1</kbd>&ndash;<kbd>5</kbd> view</span
+          ><span><kbd>+</kbd><kbd>&minus;</kbd> zoom</span>
+        </p>
+      </aside>
 
-<main class="stage">
-<div class="arena">
-<div class="lh">
-<span class="tag" aria-hidden="true">R</span>
-<div class="who"><select id="policy" aria-label="Policy version"></select><small id="card"></small></div>
-<span class="pill" id="pillState" hidden></span>
-</div>
-<div class="view" id="stage">
-<div class="hud" id="hud" data-tone="idle">
-<div class="st"><span class="dot"></span><span id="status">Loading...</span></div>
-<div class="why" id="why" hidden></div>
-<div class="clock"><span id="t_time">0.0</span><small>s</small></div>
-<div class="mg">
-<div><span>Distance</span><b><i id="t_x" style="font-style:normal">0.00</i><em>m</em></b></div>
-<div><span>Speed</span><b><i id="t_speed" style="font-style:normal">0.00</i><em>m/s</em></b></div>
-<div><span>Upright</span><b id="t_upright">1.00</b></div>
-<div><span>Height</span><b><i id="t_height" style="font-style:normal">0.00</i><em>m</em></b></div>
-</div>
-<div class="prog"><i id="prog"></i></div>
-</div>
-<div class="push" id="push">Shoved</div>
-</div>
-<div class="dock" role="toolbar" aria-label="Run controls">
-<button id="run" class="go" type="button" data-on="false">Run policy</button>
-<button id="reset" type="button">Reset</button>
-<button id="shove" type="button">Shove</button>
-<span class="sep"></span>
-<div class="grp" id="rateGrp" role="group" aria-label="Playback speed"><button type="button" data-r="0.5" aria-pressed="false">0.5&times;</button><button type="button" data-r="1" aria-pressed="true">1&times;</button><button type="button" data-r="2" aria-pressed="false">2&times;</button><button type="button" data-r="4" aria-pressed="false">4&times;</button></div>
-</div>
-</div>
+      <main class="stage">
+        <div class="arena">
+          <div class="lh">
+            <span class="tag" aria-hidden="true">R</span>
+            <div class="who">
+              <select id="policy" aria-label="Policy version"></select
+              ><small id="card"></small>
+            </div>
+            <span class="pill" id="pillState" hidden></span>
+          </div>
+          <div class="view" id="stage">
+            <div class="hud" id="hud" data-tone="idle">
+              <div class="st">
+                <span class="dot"></span><span id="status">Loading...</span>
+              </div>
+              <div class="why" id="why" hidden></div>
+              <div class="clock">
+                <span id="t_time">0.0</span><small>s</small>
+              </div>
+              <div class="mg">
+                <div>
+                  <span>Distance</span
+                  ><b
+                    ><i id="t_x" style="font-style: normal">0.00</i
+                    ><em>m</em></b
+                  >
+                </div>
+                <div>
+                  <span>Speed</span
+                  ><b
+                    ><i id="t_speed" style="font-style: normal">0.00</i
+                    ><em>m/s</em></b
+                  >
+                </div>
+                <div><span>Upright</span><b id="t_upright">1.00</b></div>
+                <div>
+                  <span>Height</span
+                  ><b
+                    ><i id="t_height" style="font-style: normal">0.00</i
+                    ><em>m</em></b
+                  >
+                </div>
+              </div>
+              <div class="prog"><i id="prog"></i></div>
+            </div>
+            <div class="push" id="push">Shoved</div>
+          </div>
+          <div class="dock" role="toolbar" aria-label="Run controls">
+            <button id="run" class="go" type="button" data-on="false">
+              Run policy
+            </button>
+            <button id="reset" type="button">Reset</button>
+            <button id="shove" type="button">Shove</button>
+            <span class="sep"></span>
+            <div
+              class="grp"
+              id="rateGrp"
+              role="group"
+              aria-label="Playback speed"
+            >
+              <button type="button" data-r="0.5" aria-pressed="false">
+                0.5&times;</button
+              ><button type="button" data-r="1" aria-pressed="true">
+                1&times;</button
+              ><button type="button" data-r="2" aria-pressed="false">
+                2&times;</button
+              ><button type="button" data-r="4" aria-pressed="false">
+                4&times;
+              </button>
+            </div>
+          </div>
+        </div>
 
-<section class="tele" id="tele" aria-label="Run telemetry">
-<div class="verdict">
-<p class="sc" id="scenarioLine"></p>
-<h2 id="headline" data-tone="idle">Loading policy...</h2>
-<p id="subline"></p>
-<div class="acts"><button id="teleToggle" class="btn sm" type="button" aria-expanded="true">Hide charts</button></div>
-</div>
-<div class="trk" id="trk" aria-hidden="true">
-<div class="lnr"><i id="fillA"></i><span class="tok" id="tokA">R</span></div>
-<span class="flag" id="flag"></span>
-<div class="ends"><span>Start</span><span id="endLbl">Finish</span></div>
-</div>
-<div class="chart"><h3>Distance <small>metres over time</small></h3><div class="cv"><canvas id="cvDist"></canvas></div></div>
-<div class="chart"><h3>Upright <small>1 is standing straight</small></h3><div class="cv"><canvas id="cvUp"></canvas></div></div>
-</section>
-</main>
+        <section class="tele" id="tele" aria-label="Run telemetry">
+          <div class="verdict">
+            <p class="sc" id="scenarioLine"></p>
+            <h2 id="headline" data-tone="idle">Loading policy...</h2>
+            <p id="subline"></p>
+            <div class="acts">
+              <button
+                id="teleToggle"
+                class="btn sm"
+                type="button"
+                aria-expanded="true"
+              >
+                Hide charts
+              </button>
+            </div>
+          </div>
+          <div class="trk" id="trk" aria-hidden="true">
+            <div class="lnr">
+              <i id="fillA"></i><span class="tok" id="tokA">R</span>
+            </div>
+            <span class="flag" id="flag"></span>
+            <div class="ends">
+              <span>Start</span><span id="endLbl">Finish</span>
+            </div>
+          </div>
+          <div class="chart">
+            <h3>Distance <small>metres over time</small></h3>
+            <div class="cv"><canvas id="cvDist"></canvas></div>
+          </div>
+          <div class="chart">
+            <h3>Upright <small>1 is standing straight</small></h3>
+            <div class="cv"><canvas id="cvUp"></canvas></div>
+          </div>
+        </section>
+      </main>
 
-<aside class="rail log" aria-label="Crash log">
-<div class="rail-scroll">
-<section>
-<h2>Crash log <small id="crashCount"></small></h2>
-<div class="stack">
-<select id="crashList" size="6" aria-label="Saved crashes"></select>
-<div id="crashInfo" class="crash-card"></div>
-<div class="row3"><button id="watchCrash" class="btn sm solid" type="button">Watch</button><button id="rerunCrash" class="btn sm" type="button">Re-run</button><button id="deleteCrash" class="btn sm" type="button">Delete</button></div>
-<label class="chk"><input type="checkbox" id="slowmo" /> Watch in slow motion</label>
-</div>
-</section>
+      <aside class="rail log" aria-label="Crash log">
+        <div class="rail-scroll">
+          <section>
+            <h2>Crash log <small id="crashCount"></small></h2>
+            <div class="stack">
+              <select
+                id="crashList"
+                size="6"
+                aria-label="Saved crashes"
+              ></select>
+              <div id="crashInfo" class="crash-card"></div>
+              <div class="row3">
+                <button id="watchCrash" class="btn sm solid" type="button">
+                  Watch</button
+                ><button id="rerunCrash" class="btn sm" type="button">
+                  Re-run</button
+                ><button id="deleteCrash" class="btn sm" type="button">
+                  Delete
+                </button>
+              </div>
+              <label class="chk"
+                ><input type="checkbox" id="slowmo" /> Watch in slow
+                motion</label
+              >
+            </div>
+          </section>
 
-<section>
-<h2>Share falls</h2>
-<div class="stack">
-<div class="row3"><button id="exportCrashes" class="btn sm" type="button">Export</button><button id="importCrashes" class="btn sm" type="button">Import</button><button id="clearCrashes" class="btn sm" type="button">Clear all</button></div>
-<input type="file" id="importFile" accept=".json,application/json" hidden />
-<p class="note">Falls are saved on this device. Export them to keep a copy or use them for training.</p>
-</div>
-</section>
-</div>
-</aside>
-</div>
+          <section>
+            <h2>Share falls</h2>
+            <div class="stack">
+              <div class="row3">
+                <button id="exportCrashes" class="btn sm" type="button">
+                  Export</button
+                ><button id="importCrashes" class="btn sm" type="button">
+                  Import</button
+                ><button id="clearCrashes" class="btn sm" type="button">
+                  Clear all
+                </button>
+              </div>
+              <input
+                type="file"
+                id="importFile"
+                accept=".json,application/json"
+                hidden
+              />
+              <p class="note">
+                Falls are saved on this device. Export them to keep a copy or
+                use them for training.
+              </p>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
 
-<footer class="foot"><span>Simulation only. Nothing has run on hardware.</span><span class="fr"><a href="https://github.com/vybex-dev/riglab">Source</a><a class="powered-by-vybex" href="https://vybex-dev.vercel.app" target="_blank" rel="noopener">Powered by <span class="pbv-wordmark">VYBEX</span></a></span></footer>
-<p class="sr" id="announce" aria-live="polite"></p>
-<script type="module" src="/src/challenge_run.ts"></script>
-</body>
+    <footer class="foot">
+      <span>Simulation only. Nothing has run on hardware.</span
+      ><span class="fr"
+        ><a href="https://github.com/vybex-dev/riglab">Source</a
+        ><a
+          class="powered-by-vybex"
+          href="https://vybex-dev.vercel.app"
+          target="_blank"
+          rel="noopener"
+          >Powered by <span class="pbv-wordmark">VYBEX</span></a
+        ></span
+      >
+    </footer>
+    <p class="sr" id="announce" aria-live="polite"></p>
+    <script type="module" src="/src/challenge_run.ts"></script>
+  </body>
 </html>

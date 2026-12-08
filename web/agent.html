@@ -14,7 +14,10 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap"
+      rel="stylesheet"
+    />
     <style>
       /* Same look as challenge.html: colour carries meaning only (red = fall, green = pass, amber = slow). */
       :root {
@@ -33,10 +36,21 @@
         --right: 340px;
         --bar: 52px;
       }
-      * { box-sizing: border-box; }
-      html, body { height: 100%; margin: 0; }
+      * {
+        box-sizing: border-box;
+      }
+      html,
       body {
-        font: 400 14px/1.45 "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        font:
+          400 14px/1.45 "Archivo",
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
         color: var(--ink);
         background: var(--sunk);
         font-variant-numeric: tabular-nums;
@@ -49,100 +63,459 @@
         grid-template-rows: var(--bar) minmax(0, 1fr);
         grid-template-areas: "bar bar bar" "setup stage log";
       }
-      .bar { grid-area: bar; display: flex; align-items: center; gap: 20px; padding: 0 20px; border-bottom: 1px solid var(--rule); background: var(--sunk); }
-      a.brand { color: var(--ink); text-decoration: none; }
-      .bar .tool { color: var(--muted); font-size: 13px; padding-left: 20px; border-left: 1px solid var(--rule); }
-      .bar .spacer { flex: 1; }
-      .bar .home { font-size: 13px; color: var(--muted); text-decoration: none; }
-      .bar .home:hover { color: var(--ink); }
-      .side { overflow-y: auto; background: var(--paper); padding: 0 20px 28px; }
-      .setup { grid-area: setup; border-right: 1px solid var(--rule); }
-      .log { grid-area: log; border-left: 1px solid var(--rule); }
-      .side section { padding: 18px 0; border-top: 1px solid var(--rule); }
-      .side section:first-child { border-top: 0; }
-      .side h2 { margin: 0 0 12px; font-size: 14px; font-weight: 650; font-stretch: 108%; }
-      .hint, small { color: var(--muted); font-size: 12px; }
-      .hint { margin-top: 8px; }
+      .bar {
+        grid-area: bar;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 0 20px;
+        border-bottom: 1px solid var(--rule);
+        background: var(--sunk);
+      }
+      a.brand {
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .bar .tool {
+        color: var(--muted);
+        font-size: 13px;
+        padding-left: 20px;
+        border-left: 1px solid var(--rule);
+      }
+      .bar .spacer {
+        flex: 1;
+      }
+      .bar .home {
+        font-size: 13px;
+        color: var(--muted);
+        text-decoration: none;
+      }
+      .bar .home:hover {
+        color: var(--ink);
+      }
+      .side {
+        overflow-y: auto;
+        background: var(--paper);
+        padding: 0 20px 28px;
+      }
+      .setup {
+        grid-area: setup;
+        border-right: 1px solid var(--rule);
+      }
+      .log {
+        grid-area: log;
+        border-left: 1px solid var(--rule);
+      }
+      .side section {
+        padding: 18px 0;
+        border-top: 1px solid var(--rule);
+      }
+      .side section:first-child {
+        border-top: 0;
+      }
+      .side h2 {
+        margin: 0 0 12px;
+        font-size: 14px;
+        font-weight: 650;
+        font-stretch: 108%;
+      }
+      .hint,
+      small {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .hint {
+        margin-top: 8px;
+      }
 
-      .stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; background: #e2e6e8; overflow: hidden; }
-      .stage canvas { position: absolute; inset: 0; display: block; }
-      .overlay { position: absolute; pointer-events: none; }
-      .overlay > * { pointer-events: auto; }
-      .readout { top: 20px; left: 22px; right: 22px; display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; pointer-events: none; }
-      .state { max-width: 52ch; padding: 12px 16px; background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--ink); pointer-events: auto; }
-      .state:has(#status.done) { border-left-color: var(--done); }
-      #status { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-      #status.done { color: var(--done); }
-      .clock { margin-top: 6px; font-size: 38px; font-weight: 600; font-stretch: 112%; letter-spacing: -0.03em; line-height: 1; }
-      .clock small { font-size: 14px; font-weight: 500; margin-left: 4px; }
-      .telemetry { display: grid; grid-template-columns: auto auto; gap: 3px 18px; margin: 0; font-size: 12.5px; background: rgba(248, 249, 249, 0.9); padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--radius); }
-      .telemetry dt { color: var(--muted); }
-      .telemetry dd { margin: 0; text-align: right; font-weight: 500; }
-      .telemetry .f { color: var(--fall); }
-      .telemetry .p { color: var(--done); }
-      .progress { left: 22px; right: 22px; bottom: 78px; height: 6px; background: rgba(13, 16, 19, 0.12); border-radius: 3px; overflow: hidden; }
-      .progress div { height: 100%; width: 0; background: var(--blue); transition: width 0.2s; }
-      .transport { left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); white-space: nowrap; }
-      .drop { left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; color: var(--muted); font-size: 13px; background: rgba(248, 249, 249, 0.8); padding: 10px 16px; border-radius: var(--radius); pointer-events: none; }
+      .stage {
+        grid-area: stage;
+        position: relative;
+        min-width: 0;
+        min-height: 0;
+        background: #e2e6e8;
+        overflow: hidden;
+      }
+      .stage canvas {
+        position: absolute;
+        inset: 0;
+        display: block;
+      }
+      .overlay {
+        position: absolute;
+        pointer-events: none;
+      }
+      .overlay > * {
+        pointer-events: auto;
+      }
+      .readout {
+        top: 20px;
+        left: 22px;
+        right: 22px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 24px;
+        pointer-events: none;
+      }
+      .state {
+        max-width: 52ch;
+        padding: 12px 16px;
+        background: var(--paper);
+        border: 1px solid var(--rule);
+        border-left: 4px solid var(--ink);
+        pointer-events: auto;
+      }
+      .state:has(#status.done) {
+        border-left-color: var(--done);
+      }
+      #status {
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+      }
+      #status.done {
+        color: var(--done);
+      }
+      .clock {
+        margin-top: 6px;
+        font-size: 38px;
+        font-weight: 600;
+        font-stretch: 112%;
+        letter-spacing: -0.03em;
+        line-height: 1;
+      }
+      .clock small {
+        font-size: 14px;
+        font-weight: 500;
+        margin-left: 4px;
+      }
+      .telemetry {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 3px 18px;
+        margin: 0;
+        font-size: 12.5px;
+        background: rgba(248, 249, 249, 0.9);
+        padding: 10px 12px;
+        border: 1px solid var(--rule);
+        border-radius: var(--radius);
+      }
+      .telemetry dt {
+        color: var(--muted);
+      }
+      .telemetry dd {
+        margin: 0;
+        text-align: right;
+        font-weight: 500;
+      }
+      .telemetry .f {
+        color: var(--fall);
+      }
+      .telemetry .p {
+        color: var(--done);
+      }
+      .progress {
+        left: 22px;
+        right: 22px;
+        bottom: 78px;
+        height: 6px;
+        background: rgba(13, 16, 19, 0.12);
+        border-radius: 3px;
+        overflow: hidden;
+      }
+      .progress div {
+        height: 100%;
+        width: 0;
+        background: var(--blue);
+        transition: width 0.2s;
+      }
+      .transport {
+        left: 50%;
+        bottom: 20px;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px;
+        background: var(--paper);
+        border: 1px solid var(--rule);
+        border-radius: var(--radius);
+        white-space: nowrap;
+      }
+      .drop {
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        color: var(--muted);
+        font-size: 13px;
+        background: rgba(248, 249, 249, 0.8);
+        padding: 10px 16px;
+        border-radius: var(--radius);
+        pointer-events: none;
+      }
 
-      button, select, input, textarea { font: inherit; color: inherit; }
-      button { height: 34px; padding: 0 14px; cursor: pointer; background: transparent; border: 1px solid var(--ink); border-radius: var(--radius); font-weight: 600; white-space: nowrap; }
-      button:hover:not(:disabled) { background: var(--ink); color: #fff; }
-      button:disabled { border-color: var(--rule); color: #9aa2ab; cursor: not-allowed; }
-      button.primary { background: var(--ink); color: #fff; min-width: 110px; }
-      button.primary:hover:not(:disabled) { background: #2a3138; }
-      button.primary:disabled { background: transparent; color: #9aa2ab; }
-      :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-      select { width: 100%; height: 34px; padding: 0 30px 0 10px; border: 1px solid var(--rule); border-radius: var(--radius); background-color: #fff; appearance: none; cursor: pointer;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2312161c' stroke-width='1.4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; }
-      input[type="file"] { font-size: 12.5px; width: 100%; min-width: 0; }
-      input[type="file"]::file-selector-button { height: 32px; margin-right: 10px; padding: 0 12px; background: var(--ink); color: #fff; border: 1px solid var(--ink); border-radius: var(--radius); font: inherit; font-weight: 600; cursor: pointer; }
-      input[type="checkbox"] { accent-color: var(--ink); width: 15px; height: 15px; margin: 0; flex: none; }
-      .row { display: flex; gap: 8px; align-items: center; }
-      .row + .row, .stack > * + * { margin-top: 8px; }
-      .row > select { flex: 1; min-width: 0; }
-      label.check { display: grid; grid-template-columns: 15px 1fr; column-gap: 8px; align-items: baseline; padding: 4px 0; cursor: pointer; }
-      label.check small { grid-column: 2; margin-top: -2px; }
-      .opts { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--rule); }
-      #modelInfo { font-size: 12.5px; color: var(--ink-2); white-space: pre-wrap; margin-top: 10px; overflow-wrap: anywhere; }
-      #modelInfo:empty { display: none; }
-      #modelInfo.bad { color: var(--fall); }
-      #planInfo { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
-      ol.how { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; }
-      ol.how li + li { margin-top: 4px; }
+      button,
+      select,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        height: 34px;
+        padding: 0 14px;
+        cursor: pointer;
+        background: transparent;
+        border: 1px solid var(--ink);
+        border-radius: var(--radius);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      button:hover:not(:disabled) {
+        background: var(--ink);
+        color: #fff;
+      }
+      button:disabled {
+        border-color: var(--rule);
+        color: #9aa2ab;
+        cursor: not-allowed;
+      }
+      button.primary {
+        background: var(--ink);
+        color: #fff;
+        min-width: 110px;
+      }
+      button.primary:hover:not(:disabled) {
+        background: #2a3138;
+      }
+      button.primary:disabled {
+        background: transparent;
+        color: #9aa2ab;
+      }
+      :focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 2px;
+      }
+      select {
+        width: 100%;
+        height: 34px;
+        padding: 0 30px 0 10px;
+        border: 1px solid var(--rule);
+        border-radius: var(--radius);
+        background-color: #fff;
+        appearance: none;
+        cursor: pointer;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2312161c' stroke-width='1.4'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 11px center;
+      }
+      input[type="file"] {
+        font-size: 12.5px;
+        width: 100%;
+        min-width: 0;
+      }
+      input[type="file"]::file-selector-button {
+        height: 32px;
+        margin-right: 10px;
+        padding: 0 12px;
+        background: var(--ink);
+        color: #fff;
+        border: 1px solid var(--ink);
+        border-radius: var(--radius);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      input[type="checkbox"] {
+        accent-color: var(--ink);
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        flex: none;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .row + .row,
+      .stack > * + * {
+        margin-top: 8px;
+      }
+      .row > select {
+        flex: 1;
+        min-width: 0;
+      }
+      label.check {
+        display: grid;
+        grid-template-columns: 15px 1fr;
+        column-gap: 8px;
+        align-items: baseline;
+        padding: 4px 0;
+        cursor: pointer;
+      }
+      label.check small {
+        grid-column: 2;
+        margin-top: -2px;
+      }
+      .opts {
+        margin-top: 12px;
+        padding-top: 8px;
+        border-top: 1px solid var(--rule);
+      }
+      #modelInfo {
+        font-size: 12.5px;
+        color: var(--ink-2);
+        white-space: pre-wrap;
+        margin-top: 10px;
+        overflow-wrap: anywhere;
+      }
+      #modelInfo:empty {
+        display: none;
+      }
+      #modelInfo.bad {
+        color: var(--fall);
+      }
+      #planInfo {
+        font-size: 12.5px;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      ol.how {
+        margin: 0;
+        padding-left: 18px;
+        color: var(--ink-2);
+        font-size: 13px;
+      }
+      ol.how li + li {
+        margin-top: 4px;
+      }
 
-      .banner { background: #fff4e0; border-bottom: 1px solid #e3c88f; padding: 10px 20px; font-size: 13px; color: var(--adjust); }
-      .banner .row { margin-top: 8px; }
+      .banner {
+        background: #fff4e0;
+        border-bottom: 1px solid #e3c88f;
+        padding: 10px 20px;
+        font-size: 13px;
+        color: var(--adjust);
+      }
+      .banner .row {
+        margin-top: 8px;
+      }
 
       /* results */
-      #summary .big { font-size: 32px; font-weight: 600; font-stretch: 112%; letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 8px; }
-      #summary .line { font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-      #summary .line.bad { color: var(--fall); }
-      #summary .line.warn { color: var(--adjust); }
-      .list { max-height: 340px; overflow-y: auto; border: 1px solid var(--rule); border-radius: var(--radius); background: #fff; }
-      .list:empty { display: none; }
-      .r { padding: 6px 10px; border-bottom: 1px solid var(--rule); font-size: 12px; line-height: 1.35; }
-      .r:last-child { border-bottom: 0; }
-      .r b { font-size: 11px; letter-spacing: 0.03em; }
-      .r small { display: block; }
-      .r.pass b { color: var(--done); }
-      .r.fall b, .r.error b { color: var(--fall); }
-      .r.timeout b { color: var(--adjust); }
-      .r.error { color: var(--fall); }
-      .hidden { display: none !important; }
-      #status.done ~ * { }
+      #summary .big {
+        font-size: 32px;
+        font-weight: 600;
+        font-stretch: 112%;
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+        margin-bottom: 8px;
+      }
+      #summary .line {
+        font:
+          12.5px/1.5 ui-monospace,
+          "SF Mono",
+          Menlo,
+          monospace;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      #summary .line.bad {
+        color: var(--fall);
+      }
+      #summary .line.warn {
+        color: var(--adjust);
+      }
+      .list {
+        max-height: 340px;
+        overflow-y: auto;
+        border: 1px solid var(--rule);
+        border-radius: var(--radius);
+        background: #fff;
+      }
+      .list:empty {
+        display: none;
+      }
+      .r {
+        padding: 6px 10px;
+        border-bottom: 1px solid var(--rule);
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      .r:last-child {
+        border-bottom: 0;
+      }
+      .r b {
+        font-size: 11px;
+        letter-spacing: 0.03em;
+      }
+      .r small {
+        display: block;
+      }
+      .r.pass b {
+        color: var(--done);
+      }
+      .r.fall b,
+      .r.error b {
+        color: var(--fall);
+      }
+      .r.timeout b {
+        color: var(--adjust);
+      }
+      .r.error {
+        color: var(--fall);
+      }
+      .hidden {
+        display: none !important;
+      }
+      #status.done ~ * {
+      }
 
       @media (max-width: 980px) {
-        body { overflow: auto; }
-        .app { height: auto; grid-template-columns: 1fr; grid-template-rows: var(--bar) 62vh auto auto; grid-template-areas: "bar" "stage" "setup" "log"; }
-        .setup, .log { border: 0; border-top: 1px solid var(--rule); }
-        .bar { padding: 0 14px; gap: 10px; }
-        .telemetry { display: none; }
-        .readout { top: 12px; left: 14px; right: 14px; }
-        .transport { bottom: 12px; }
-        .progress { bottom: 66px; left: 14px; right: 14px; }
+        body {
+          overflow: auto;
+        }
+        .app {
+          height: auto;
+          grid-template-columns: 1fr;
+          grid-template-rows: var(--bar) 62vh auto auto;
+          grid-template-areas: "bar" "stage" "setup" "log";
+        }
+        .setup,
+        .log {
+          border: 0;
+          border-top: 1px solid var(--rule);
+        }
+        .bar {
+          padding: 0 14px;
+          gap: 10px;
+        }
+        .telemetry {
+          display: none;
+        }
+        .readout {
+          top: 12px;
+          left: 14px;
+          right: 14px;
+        }
+        .transport {
+          bottom: 12px;
+        }
+        .progress {
+          bottom: 66px;
+          left: 14px;
+          right: 14px;
+        }
       }
-      @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
     </style>
   </head>
   <body>
@@ -167,6 +540,7 @@
         ></a>
         <span class="tool">Auto agent</span>
         <span class="spacer"></span>
+        <a class="home" href="compare.html">Compare</a>
         <a class="home" href="challenge.html">Simulator</a>
         <a class="home" href="./">Overview</a>
       </header>
@@ -175,10 +549,21 @@
         <section>
           <h2>1. Your model</h2>
           <div class="stack">
-            <input type="file" id="modelFile" accept=".onnx" aria-label="Your .onnx policy" />
-            <div class="row"><select id="bundled" aria-label="Bundled model"></select><button id="loadBundled" type="button">Use</button></div>
+            <input
+              type="file"
+              id="modelFile"
+              accept=".onnx"
+              aria-label="Your .onnx policy"
+            />
+            <div class="row">
+              <select id="bundled" aria-label="Bundled model"></select
+              ><button id="loadBundled" type="button">Use</button>
+            </div>
           </div>
-          <div class="hint">Upload the policy you want tested. You can also drop the file on the 3D view.</div>
+          <div class="hint">
+            Upload the policy you want tested. You can also drop the file on the
+            3D view.
+          </div>
           <div id="modelInfo"></div>
         </section>
 
@@ -186,15 +571,40 @@
           <h2>2. What the agent tests</h2>
           <select id="level" aria-label="How thorough">
             <option value="quick">Quick: corners of every ground</option>
-            <option value="standard" selected>Standard: grid of every ground</option>
+            <option value="standard" selected>
+              Standard: grid of every ground
+            </option>
             <option value="full">Full: dense grid, more seeds</option>
           </select>
           <div id="cats" style="margin-top: 10px"></div>
           <div class="opts">
-            <label class="check"><input type="checkbox" id="boundary" checked /><span>Boundary search</span><small>finds the hardest value of each slider your model still passes</small></label>
-            <label class="check"><input type="checkbox" id="frames" checked /><span>Keep the last 2 s of every fall</span><small>lets the Simulator replay it; makes the file larger</small></label>
-            <label class="check"><input type="checkbox" id="preview" checked /><span>Live 3D preview <small id="previewNote"></small></span><small>runs at most 6x real time; turn off for full speed</small></label>
-            <label class="check"><input type="checkbox" id="autostart" checked /><span>Start as soon as the model is checked</span></label>
+            <label class="check"
+              ><input type="checkbox" id="boundary" checked /><span
+                >Boundary search</span
+              ><small
+                >finds the hardest value of each slider your model still
+                passes</small
+              ></label
+            >
+            <label class="check"
+              ><input type="checkbox" id="frames" checked /><span
+                >Keep the last 2 s of every fall</span
+              ><small
+                >lets the Simulator replay it; makes the file larger</small
+              ></label
+            >
+            <label class="check"
+              ><input type="checkbox" id="preview" checked /><span
+                >Live 3D preview <small id="previewNote"></small></span
+              ><small
+                >runs at most 6x real time; turn off for full speed</small
+              ></label
+            >
+            <label class="check"
+              ><input type="checkbox" id="autostart" checked /><span
+                >Start as soon as the model is checked</span
+              ></label
+            >
           </div>
           <div id="planInfo"></div>
         </section>
@@ -203,9 +613,18 @@
           <h2>What happens</h2>
           <ol class="how">
             <li>Your model is checked: right input and output size, no NaN.</li>
-            <li>Odd inputs are fed to the challenge builder to catch software crashes.</li>
-            <li>Every ground, grip, speed, shove and speed change is run, with the same physics and fall rules as the Simulator.</li>
-            <li>Each fall is saved as a crash log. Each software error is saved as an error log.</li>
+            <li>
+              Odd inputs are fed to the challenge builder to catch software
+              crashes.
+            </li>
+            <li>
+              Every ground, grip, speed, shove and speed change is run, with the
+              same physics and fall rules as the Simulator.
+            </li>
+            <li>
+              Each fall is saved as a crash log. Each software error is saved as
+              an error log.
+            </li>
             <li>You press Export and get one JSON file.</li>
           </ol>
         </section>
@@ -215,19 +634,30 @@
         <div class="overlay readout">
           <div class="state">
             <div id="status">loading...</div>
-            <div class="clock"><span id="t_time">0.00</span><small>s</small></div>
+            <div class="clock">
+              <span id="t_time">0.00</span><small>s</small>
+            </div>
           </div>
           <dl class="telemetry">
-            <dt>Runs</dt><dd id="t_done">0 / 0</dd>
-            <dt>Passed</dt><dd class="p" id="t_pass">0</dd>
-            <dt>Fell</dt><dd class="f" id="t_fall">0</dd>
-            <dt>Too slow</dt><dd id="t_slow">0</dd>
-            <dt>Errors</dt><dd class="f" id="t_err">0</dd>
-            <dt>Speed</dt><dd id="t_speedup">-</dd>
-            <dt>Time left</dt><dd id="t_eta">-</dd>
+            <dt>Runs</dt>
+            <dd id="t_done">0 / 0</dd>
+            <dt>Passed</dt>
+            <dd class="p" id="t_pass">0</dd>
+            <dt>Fell</dt>
+            <dd class="f" id="t_fall">0</dd>
+            <dt>Too slow</dt>
+            <dd id="t_slow">0</dd>
+            <dt>Errors</dt>
+            <dd class="f" id="t_err">0</dd>
+            <dt>Speed</dt>
+            <dd id="t_speedup">-</dd>
+            <dt>Time left</dt>
+            <dd id="t_eta">-</dd>
           </dl>
         </div>
-        <div class="overlay progress" aria-hidden="true"><div id="barFill"></div></div>
+        <div class="overlay progress" aria-hidden="true">
+          <div id="barFill"></div>
+        </div>
         <div class="overlay transport">
           <button id="start" class="primary" disabled>Start agent</button>
           <button id="pause" disabled>Pause</button>
@@ -238,13 +668,22 @@
       <aside class="side log" aria-label="Results">
         <div id="recover" class="banner hidden" style="margin: 0 -20px">
           <div id="recoverText"></div>
-          <div class="row"><button id="recoverDownload" type="button">Download partial log</button><button id="recoverDismiss" type="button">Dismiss</button></div>
+          <div class="row">
+            <button id="recoverDownload" type="button">
+              Download partial log</button
+            ><button id="recoverDismiss" type="button">Dismiss</button>
+          </div>
         </div>
         <section>
           <h2>Result</h2>
           <div id="summary"></div>
-          <div class="row" style="margin-top: 14px"><button id="export" class="primary" disabled>Export JSON</button></div>
-          <div class="hint">One file: results, crash logs, error logs and training hints. Import it on the Simulator page to watch any fall.</div>
+          <div class="row" style="margin-top: 14px">
+            <button id="export" class="primary" disabled>Export JSON</button>
+          </div>
+          <div class="hint">
+            One file: results, crash logs, error logs and training hints. Import
+            it on the Simulator page to watch any fall.
+          </div>
         </section>
         <section>
           <h2>Live results</h2>
@@ -253,7 +692,10 @@
         <section>
           <h2>Error log</h2>
           <div id="errors" class="list"></div>
-          <div class="hint">Software problems only (a model that returns NaN, a crashed run). Falls go to the crash log in the export.</div>
+          <div class="hint">
+            Software problems only (a model that returns NaN, a crashed run).
+            Falls go to the crash log in the export.
+          </div>
         </section>
       </aside>
     </div>
