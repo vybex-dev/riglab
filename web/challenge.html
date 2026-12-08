@@ -373,6 +373,79 @@
       }
       .note.warn {
         color: var(--adjust);
+        font-weight: 500;
+      }
+      .ai-spin {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        margin-right: 6px;
+        border: 2px solid var(--line);
+        border-top-color: var(--b);
+        border-radius: 50%;
+        vertical-align: -1px;
+        animation: aiSpin 0.7s linear infinite;
+      }
+      @keyframes aiSpin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .photo-prev {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+      }
+      .photo-prev img {
+        max-height: 72px;
+        max-width: 120px;
+        border-radius: 4px;
+        object-fit: cover;
+      }
+      .feel {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px 12px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(11, 17, 23, 0.08);
+        font-size: 11px;
+        color: var(--steel);
+      }
+      .feel-row {
+        display: grid;
+        gap: 3px;
+      }
+      .feel-hd {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .slip-tag {
+        color: var(--fall);
+        font-weight: 700;
+        opacity: 0;
+        transition: opacity 0.1s;
+      }
+      .slip-tag.on {
+        opacity: 1;
+      }
+      .feel-bar {
+        height: 4px;
+        border-radius: 2px;
+        background: var(--line2);
+        overflow: hidden;
+      }
+      .feel-bar i {
+        display: block;
+        height: 100%;
+        width: 0%;
+        background: var(--b);
+        transition: width 0.06s linear;
       }
       .row2 {
         display: flex;
@@ -1065,6 +1138,44 @@
           --log-rail: 264px;
         }
       }
+      @media (max-height: 700px) and (min-width: 981px) {
+        .lh {
+          min-height: 48px;
+          padding: 6px 14px;
+        }
+        .hud {
+          width: 184px;
+          padding: 8px 10px;
+          top: 10px;
+          left: 10px;
+        }
+        .clock {
+          font-size: 28px;
+          margin: 4px 0 6px;
+        }
+        .mg {
+          gap: 4px 10px;
+        }
+        .feel {
+          margin-top: 5px;
+          padding-top: 5px;
+        }
+        .prog {
+          margin-top: 6px;
+        }
+        .dock {
+          bottom: 10px;
+          padding: 4px;
+        }
+        .dock button {
+          height: 30px;
+          padding: 0 10px;
+        }
+        .tele {
+          height: 158px;
+          padding: 10px 20px 8px;
+        }
+      }
       @media (max-width: 980px) {
         html,
         body {
@@ -1119,8 +1230,7 @@
           display: block;
         }
         .dock {
-          position: sticky;
-          bottom: 10px;
+          position: static;
           margin: 10px auto;
         }
         .tele {
@@ -1197,11 +1307,18 @@
                   Build scenario
                 </button>
               </div>
+              <div id="aiPhotoWrap" class="photo-prev" hidden>
+                <img id="aiPhotoImg" alt="Uploaded terrain photo" />
+                <button id="aiPhotoClear" class="btn sm" type="button">
+                  Remove
+                </button>
+              </div>
               <p class="note">
                 Photos are shrunk on your device before they are sent. Avoid
                 people and private places.
               </p>
               <p class="note" id="aiStatus" aria-live="polite"></p>
+              <p class="note" id="aiClamp" aria-live="polite"></p>
             </div>
           </section>
 
@@ -1238,6 +1355,12 @@
                 </button>
               </div>
               <div class="stack" id="fields"></div>
+              <label
+                class="chk"
+                title="Turn off the trained-range clamp to test terrain beyond what the policy trained on"
+                ><input type="checkbox" id="unclamped" /> Push past training
+                (off-clamp)</label
+              >
               <div id="seedRow" class="row2" style="align-items: end">
                 <label class="f" style="display: block"
                   ><span>Seed for the bumps</span
@@ -1270,10 +1393,34 @@
                 ><output id="speedV">0.5 m/s</output
                 ><input id="speed" type="range" min="0" max="1" step="0.1" />
               </div>
-              <label class="chk"
-                ><input type="checkbox" id="stopOnFail" checked /> Stop at first
-                fall</label
-              >
+              <div class="f">
+                <label for="turn">Turn rate</label
+                ><output id="turnV">0.0 rad/s</output
+                ><input
+                  id="turn"
+                  type="range"
+                  min="-0.5"
+                  max="0.5"
+                  step="0.1"
+                  value="0"
+                />
+              </div>
+              <div class="row2" style="align-items: center">
+                <label class="chk"
+                  ><input type="checkbox" id="stopOnFail" checked /> Stop at
+                  first fall</label
+                ><button
+                  id="voiceBtn"
+                  class="btn sm"
+                  type="button"
+                  hidden
+                  style="flex: none"
+                  title="Voice commands: faster, slower, stop, left, right, straight, shove, run, reset"
+                >
+                  Voice
+                </button>
+              </div>
+              <p class="note" id="voiceStatus" aria-live="polite"></p>
             </div>
           </section>
 
@@ -1298,6 +1445,10 @@
                   Top
                 </button>
               </div>
+              <label class="chk"
+                ><input type="checkbox" id="showScan" checked /> Show height
+                scan rays (105)</label
+              >
               <div class="row2">
                 <span class="note" style="align-self: center"
                   >Orbit with mouse or trackpad</span
@@ -1326,24 +1477,71 @@
 
           <section>
             <details class="json">
+              <summary>Sim-to-real test</summary>
+              <div class="stack" style="margin-top: 10px">
+                <div class="f">
+                  <label for="simMass">Body mass</label
+                  ><output id="simMassV">1.00&times;</output
+                  ><input
+                    id="simMass"
+                    type="range"
+                    min="0.8"
+                    max="1.2"
+                    step="0.05"
+                    value="1"
+                  />
+                </div>
+                <div class="f">
+                  <label for="simMotor">Motor strength</label
+                  ><output id="simMotorV">1.00&times;</output
+                  ><input
+                    id="simMotor"
+                    type="range"
+                    min="0.8"
+                    max="1.2"
+                    step="0.05"
+                    value="1"
+                  />
+                </div>
+                <div class="f">
+                  <label for="simDelay">Sensor delay</label
+                  ><output id="simDelayV">0 ms</output
+                  ><input
+                    id="simDelay"
+                    type="range"
+                    min="0"
+                    max="40"
+                    step="20"
+                    value="0"
+                  />
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <section>
+            <details class="json">
               <summary>Scenario as JSON</summary>
               <textarea
                 id="json"
                 spellcheck="false"
                 aria-label="Scenario JSON"
               ></textarea>
-              <div class="row2" style="margin-top: 8px">
+              <div class="row3" style="margin-top: 8px">
                 <button id="loadJson" class="btn sm" type="button">Apply</button
-                ><button id="copyJson" class="btn sm" type="button">
-                  Copy
+                ><button id="copyJson" class="btn sm" type="button">Copy</button
+                ><button id="shareLink" class="btn sm" type="button">
+                  Share link
                 </button>
               </div>
+              <p class="note" id="shareNote" aria-live="polite"></p>
             </details>
           </section>
         </div>
         <p class="keys">
           <span><kbd>Space</kbd> run</span><span><kbd>R</kbd> reset</span
           ><span><kbd>S</kbd> shove</span
+          ><span><kbd>&larr;</kbd><kbd>&rarr;</kbd> steer</span
           ><span><kbd>1</kbd>&ndash;<kbd>5</kbd> view</span
           ><span><kbd>+</kbd><kbd>&minus;</kbd> zoom</span>
         </p>
@@ -1357,7 +1555,21 @@
               <select id="policy" aria-label="Policy version"></select
               ><small id="card"></small>
             </div>
-            <span class="pill" id="pillState" hidden></span>
+            <button
+              id="ghostBtn"
+              class="btn sm"
+              type="button"
+              disabled
+              title="Pin this run as a translucent ghost for the next policy run"
+            >
+              Pin ghost</button
+            ><a
+              id="openCompare"
+              class="btn sm"
+              href="compare.html"
+              title="Race two models side by side on this terrain"
+              >Race in Compare</a
+            ><span class="pill" id="pillState" hidden></span>
           </div>
           <div class="view" id="stage">
             <div class="hud" id="hud" data-tone="idle">
@@ -1385,11 +1597,27 @@
                 </div>
                 <div><span>Upright</span><b id="t_upright">1.00</b></div>
                 <div>
-                  <span>Height</span
+                  <span
+                    title="Torso origin height above ground (1.2 m robot stands at ~0.36 m)"
+                    >Torso height</span
                   ><b
                     ><i id="t_height" style="font-style: normal">0.00</i
                     ><em>m</em></b
                   >
+                </div>
+              </div>
+              <div class="feel">
+                <div class="feel-row">
+                  <div class="feel-hd">
+                    <span>Left leg</span><span id="slipL" class="slip-tag">SLIP</span>
+                  </div>
+                  <div class="feel-bar"><i id="effL"></i></div>
+                </div>
+                <div class="feel-row">
+                  <div class="feel-hd">
+                    <span>Right leg</span><span id="slipR" class="slip-tag">SLIP</span>
+                  </div>
+                  <div class="feel-bar"><i id="effR"></i></div>
                 </div>
               </div>
               <div class="prog"><i id="prog"></i></div>

@@ -470,9 +470,9 @@
       <div class="w">
         <h1>Describe the ground. See if the robot can walk it.</h1>
         <p class="sub">
-          riglab is a 1.2 m simulated humanoid, trained with reinforcement
-          learning on stairs, slopes and rough ground. Type a sentence or upload
-          a photo and it builds the terrain, all in your browser.
+          Robotics teams can describe a real site — a warehouse ramp or factory
+          staircase — and stress-test their walking policy in 30 seconds in a
+          browser before risking hardware.
         </p>
         <div class="cta">
           <a class="btn p" href="challenge.html">Open the simulator</a
@@ -491,8 +491,8 @@
       ></canvas>
       <div class="sl" id="lab"><b>Ground:</b> flat</div>
       <div class="sr">
-        Blue lines are the ground scan the policy reads: 105 height samples
-        around the torso.
+        Blue lines are the ground scan: 105 height samples around the torso +
+        48 body-sensing inputs = 153 total policy inputs.
       </div>
     </div>
 
@@ -638,8 +638,10 @@
           </tr>
         </table>
         <p class="cap">
-          The mountain is the weak spot. A longer training run did not improve
-          it (best 385 of 500), and the result is published as is.
+          The mountain is the weak spot. The 399 / 500 result above is from the
+          shipped <code>v1</code> policy (<code>rough8</code>, 8,250 iterations);
+          a separate continued run (<code>rough9</code>) peaked at 385 / 500,
+          and both are published as is.
         </p>
       </div>
     </section>
@@ -666,7 +668,10 @@
           </div>
           <div>
             <dt>Policy inputs</dt>
-            <dd>153</dd>
+            <dd>
+              153 (105 height scan + 48 body sensing: velocity, gravity,
+              12&times;3 joint pos/vel/last action, command)
+            </dd>
           </div>
           <div>
             <dt>Policy format</dt>
@@ -739,213 +744,6 @@
       </div>
     </footer>
 
-    <script>
-      (() => {
-        const cv = document.getElementById("stage"),
-          c = cv.getContext("2d"),
-          lab = document.getElementById("lab");
-        const P = 2400,
-          Hu = 300,
-          BASE = 232,
-          S = 40,
-          L = 52,
-          A = 27,
-          V = 48,
-          still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const Hh = new Float32Array(P + 1),
-          Tn = [];
-        let px = 0,
-          h = 0;
-        function seg(n, w, f, keep) {
-          const h0 = h;
-          for (let i = 0; i < w; i++, px++) {
-            Hh[px] = h0 + f(i);
-            Tn[px] = n;
-          }
-          if (!keep) h = h0 + f(w - 1);
-        }
-        seg("flat", 300, () => 0);
-        seg("stairs, going up", 288, (i) => 9 * (Math.floor(i / 48) + 1));
-        seg("flat", 120, () => 0);
-        seg("stairs, going down", 288, (i) => -9 * (Math.floor(i / 48) + 1));
-        seg("flat", 160, () => 0);
-        seg("slope, going up", 260, (i) => (i + 1) * 0.15);
-        seg("flat", 80, () => 0);
-        seg("slope, going down", 260, (i) => -(i + 1) * 0.15);
-        seg("flat", 100, () => 0);
-        seg(
-          "rough ground",
-          220,
-          (i) =>
-            4 * Math.sin(i * 0.19) * Math.sin(i * 0.053) +
-            2 * Math.sin(i * 0.41),
-          true,
-        );
-        while (px <= P) {
-          Hh[px] = 0;
-          Tn[px++] = "flat";
-        }
-        const g = (x) => {
-          x = ((x % P) + P) % P;
-          const i = Math.floor(x),
-            f = x - i;
-          return Hh[i] + (Hh[i + 1] - Hh[i]) * f;
-        };
-        let X = 240,
-          HY = L,
-          last = 0,
-          W = 0,
-          u = 1,
-          dpr = 1,
-          run = true;
-        function size() {
-          dpr = devicePixelRatio || 1;
-          const r = cv.getBoundingClientRect();
-          W = r.width;
-          u = r.height / Hu;
-          cv.width = r.width * dpr;
-          cv.height = r.height * dpr;
-        }
-        function foot(o) {
-          const q = X / S + o,
-            i = Math.floor(q),
-            f = q - i,
-            p = (i - o) * S + S / 4;
-          if (f < 0.5) return { x: p, y: g(p), pl: 1 };
-          const s = (f - 0.5) * 2,
-            e = s * s * (3 - 2 * s),
-            a = g(p),
-            b = g(p + S);
-          return {
-            x: p + S * e,
-            y:
-              a +
-              (b - a) * e +
-              Math.sin(Math.PI * s) * (8 + Math.abs(b - a) * 1.3),
-            pl: 0,
-          };
-        }
-        function leg(hx, hy, f, col) {
-          const fx = f.x,
-            fy = BASE - f.y,
-            dx = fx - hx,
-            dy = fy - hy;
-          let d = Math.hypot(dx, dy);
-          d = Math.min(d, 2 * A - 0.2);
-          const a = d / 2,
-            k = Math.sqrt(Math.max(0, A * A - a * a)),
-            ux = dx / (Math.hypot(dx, dy) || 1),
-            uy = dy / (Math.hypot(dx, dy) || 1);
-          let nx = -uy,
-            ny = ux;
-          if (nx < 0) {
-            nx = -nx;
-            ny = -ny;
-          }
-          const kx = hx + ux * a + nx * k,
-            ky = hy + uy * a + ny * k;
-          c.strokeStyle = col;
-          c.lineWidth = 8;
-          c.lineCap = "round";
-          c.lineJoin = "round";
-          c.beginPath();
-          c.moveTo(hx, hy);
-          c.lineTo(kx, ky);
-          c.lineTo(fx, fy - 4);
-          c.stroke();
-          c.fillStyle = "#f2600c";
-          c.fillRect(fx - 13, fy - 8, 35, 8);
-        }
-        function draw() {
-          c.setTransform(dpr * u, 0, 0, dpr * u, 0, 0);
-          const Wu = W / u,
-            cam = X - Wu * 0.3;
-          c.clearRect(0, 0, Wu, Hu);
-          c.beginPath();
-          c.moveTo(0, Hu);
-          for (let sx = 0; sx <= Wu + 4; sx += 3)
-            c.lineTo(sx, BASE - g(cam + sx));
-          c.lineTo(Wu + 4, Hu);
-          c.closePath();
-          c.fillStyle = "#0d1013";
-          c.fill();
-          const fa = foot(0),
-            fb = foot(0.5),
-            t = Math.max(fa.y, fb.y) * 0.5 + (fa.y + fb.y) / 4 + L * 0.97;
-          HY += (t - HY) * Math.min(1, 0.16);
-          c.setTransform(dpr * u, 0, 0, dpr * u, -cam * dpr * u, 0);
-          const hx = X,
-            hy = BASE - HY,
-            bob = Math.abs(Math.sin((Math.PI * X) / S)) * 1.5;
-          c.strokeStyle = "rgba(47,111,228,.55)";
-          c.fillStyle = "#2f6fe4";
-          c.lineWidth = 1;
-          for (let sx = -36; sx <= 130; sx += 11) {
-            const wx = X + sx,
-              gy = BASE - g(wx);
-            c.beginPath();
-            c.moveTo(wx, hy - 6);
-            c.lineTo(wx, gy);
-            c.stroke();
-            c.beginPath();
-            c.arc(wx, gy, 2, 0, 7);
-            c.fill();
-          }
-          leg(hx, hy - bob, fb, "#8a939b");
-          c.fillStyle = "#2f6fe4";
-          c.fillRect(hx - 24, hy - bob - 52, 48, 50);
-          c.fillStyle = "#eef0f1";
-          c.strokeStyle = "#0d1013";
-          c.lineWidth = 2;
-          c.beginPath();
-          c.rect(hx - 34, hy - bob - 98, 72, 44);
-          c.fill();
-          c.stroke();
-          c.fillStyle = "#0d1013";
-          c.fillRect(hx + 14, hy - bob - 82, 12, 10);
-          leg(hx, hy - bob, fa, "#3a424c");
-          [fa, fb].forEach((f) => {
-            if (f.pl) {
-              c.strokeStyle = "#f2600c";
-              c.lineWidth = 1.5;
-              c.beginPath();
-              c.arc(f.x + 4, BASE - f.y, 7, 0, 7);
-              c.stroke();
-            }
-          });
-          lab.innerHTML = "<b>Ground:</b> " + Tn[Math.floor(((X % P) + P) % P)];
-        }
-        function tick(ts) {
-          if (!run) {
-            last = 0;
-            return;
-          }
-          const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0;
-          last = ts;
-          X += V * dt;
-          draw();
-          requestAnimationFrame(tick);
-        }
-        size();
-        addEventListener("resize", () => {
-          size();
-          draw();
-        });
-        if (still) {
-          X = 318;
-          draw();
-        } else {
-          new IntersectionObserver((e) => {
-            const on = e[0].isIntersecting;
-            if (on && !run) {
-              run = true;
-              last = 0;
-              requestAnimationFrame(tick);
-            } else if (!on) run = false;
-          }).observe(cv);
-          requestAnimationFrame(tick);
-        }
-      })();
-    </script>
+    <script type="module" src="/src/landingStage.ts"></script>
   </body>
 </html>

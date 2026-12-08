@@ -5,11 +5,11 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as ort from "onnxruntime-web/wasm";
 import { PhysicsBody, stageTheme } from "./physicsBody.ts";
 import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
-import { LIMITS, PRESETS, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
+import { EXTREME_LIMITS, LIMITS, PRESETS, challengeFromQuery, challengeToQuery, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
 import { buildWorld } from "./terrain.ts";
 import { FallDetector, type Verdict } from "./fallDetector.ts";
-import { AiError, askAi } from "./askAi.ts";
-import { challengeFromAnswer } from "./aiChallenge.ts";
+import { AiError, askAi, warmAi } from "./askAi.ts";
+import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import {
   REASON_TEXT, describeChallenge, describeCrash, downloadText, exportText, loadCrashes, parseImport, saveCrashes,
   type CrashRecord, type Frame,
@@ -145,8 +145,22 @@ let nextShoveAllowed = 0;
 let shoves: Shove[] = [];
 
 let initialSpeed = 0.5;
+let turnRate = 0;
+let unclamped = false;
+let lastAiAnswer: Partial<AiAnswer> | null = null;
+let massScale = 1;
+let motorScale = 1;
+let sensorDelaySteps = 0;
+let showScan = true;
+let pushBannerText = "Shoved";
+let pushBannerUntil = 0;
 let speedChanges: { t: number; speed_mps: number }[] = [];
 let trace: Frame[] = [];
+let fullTrace: Frame[] = [];
+let pinnedGhost: { label: string; challengeKey: string; frames: Frame[] } | null = null;
+let activeGhost: ReturnType<PhysicsBody["createGhost"]> | null = null;
+let scanLines: THREE.LineSegments | null = null;
+let scanDots: THREE.Points | null = null;
 
 let crashes: CrashRecord[] = loadCrashes();
 let replay: { frames: Frame[]; startedAt: number; rate: number; label: string } | null = null;
@@ -168,6 +182,43 @@ function setRunning(on: boolean) {
   b.dataset.on = String(on);
 }
 
+function syncScan() {
+  if (!scanLines || !scanDots || !runner) return;
+  scanLines.visible = showScan;
+  scanDots.visible = showScan;
+  if (!showScan) return;
+  const posAttr = scanLines.geometry.getAttribute("position") as THREE.BufferAttribute;
+  const arr = posAttr.array as Float32Array;
+  const starts = runner.scanStarts;
+  const hits = runner.scanHits;
+  for (let i = 0; i < 105; i++) {
+    arr[6 * i + 0] = starts[3 * i + 0];
+    arr[6 * i + 1] = starts[3 * i + 1];
+    arr[6 * i + 2] = starts[3 * i + 2];
+    arr[6 * i + 3] = hits[3 * i + 0];
+    arr[6 * i + 4] = hits[3 * i + 1];
+    arr[6 * i + 5] = hits[3 * i + 2];
+  }
+  posAttr.needsUpdate = true;
+  const dotAttr = scanDots.geometry.getAttribute("position") as THREE.BufferAttribute;
+  (dotAttr.array as Float32Array).set(hits);
+  dotAttr.needsUpdate = true;
+}
+
+const challengeKey = (c: Challenge) => JSON.stringify({ ...c, speed_mps: 0, note: "" });
+
+function updateGhostBtn() {
+  const b = $<HTMLButtonElement>("ghostBtn");
+  const sameTerrain = pinnedGhost && challenge && pinnedGhost.challengeKey === challengeKey(challenge);
+  if (sameTerrain) {
+    b.disabled = false;
+    b.textContent = `Clear ghost (${pinnedGhost!.label})`;
+  } else {
+    b.disabled = fullTrace.length < 2;
+    b.textContent = "Pin ghost";
+  }
+}
+
 function resetRobot() {
   setRunning(false);
   verdict = null;
@@ -178,14 +229,21 @@ function resetRobot() {
   shoveLeft = 0;
   lastShove = -9;
   nextShoveAllowed = 0;
+  pushBannerUntil = 0;
   shoves = [];
   trace = [];
+  fullTrace = [];
   speedChanges = [];
   initialSpeed = challenge.speed_mps;
   body.data.xfrc_applied.fill(0);
   runner.reset();
   runner.command[0] = challenge.speed_mps;
+  runner.command[2] = turnRate;
+  runner.sensorDelaySteps = sensorDelaySteps;
   body.redraw();
+  syncScan();
+  if (activeGhost && pinnedGhost?.frames.length) activeGhost.setPose(pinnedGhost.frames[0].q);
+  updateGhostBtn();
   tele.reset();
   tele.setGoal(goalX);
   tele.push(0, 0, Math.max(0, body.data.qpos[0]), runner.status().upright);
@@ -213,18 +271,23 @@ function addCrash(v: Verdict) {
   renderCrashList(record.id);
 }
 
-async function loadChallenge(input: unknown) {
+async function loadChallenge(input: unknown, extraChanges: string[] = []) {
   setRunning(false);
   script = null;
   replay = null;
   lockControls();
-  const cleaned = cleanChallenge(input);
+  const cleaned = cleanChallenge(input, { unclamped });
   challenge = cleaned.challenge;
   const world = buildWorld(baseXml, challenge);
   const next = await PhysicsBody.fromXml(world.xml, world.finish);
   await idle();
+  if (activeGhost) {
+    activeGhost.dispose();
+    activeGhost = null;
+  }
   if (body) body.dispose();
   body = next;
+  body.setSimParams(massScale, motorScale);
   next.root.children.filter((o) => o instanceof THREE.AxesHelper).forEach((o) => o.removeFromParent());
   addCourseMarkers(next.root, challenge, world.goalX, world.spawnLift);
   next.root.traverse((o) => {
@@ -233,6 +296,20 @@ async function loadChallenge(input: unknown) {
     m.receiveShadow = true;
     m.castShadow = !(m.geometry instanceof THREE.PlaneGeometry);
   });
+
+  // 105 blue height-scan rays + hit dots in MuJoCo space
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(105 * 6), 3));
+  scanLines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0x2f6fe4, transparent: true, opacity: 0.35 }));
+  const dotGeo = new THREE.BufferGeometry();
+  dotGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(105 * 3), 3));
+  scanDots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: 0x2f6fe4, size: 0.032 }));
+  next.root.add(scanLines, scanDots);
+
+  if (pinnedGhost && pinnedGhost.challengeKey === challengeKey(challenge)) {
+    activeGhost = next.createGhost();
+  }
+
   scene.add(body.root);
   runner = new PolicyRunner(body.mujoco, body.model, body.data, spec, infer);
   runner.lift = world.spawnLift;
@@ -240,8 +317,9 @@ async function loadChallenge(input: unknown) {
   detector = new FallDetector(body.mujoco, body.model, body.data);
   torsoId = body.bodyId("torso");
   resetRobot();
-  showChallenge(cleaned.changes);
+  showChallenge([...extraChanges, ...cleaned.changes]);
   paintScenario();
+  ($("openCompare") as HTMLAnchorElement).href = "compare.html" + challengeToQuery(challenge, unclamped);
 }
 
 // ------------------------------------------------------------------ the challenge controls
@@ -255,8 +333,10 @@ const SLIDERS: Slider[] = [
   { key: "rough_cm", label: "Bump size", grounds: ["rough", "mountain"], step: 0.5, digits: 1, unit: " cm" },
   { key: "grip", label: "Grip (1 = normal)", grounds: ALL, step: 0.05, digits: 2, unit: "" },
 ];
-const rangeOf = (key: keyof Challenge): readonly [number, number] =>
-  key === "slope_deg" && challenge.ground === "mountain" ? LIMITS.mountain_slope_deg : (LIMITS as Record<string, readonly [number, number]>)[key];
+const rangeOf = (key: keyof Challenge): readonly [number, number] => {
+  const src = unclamped ? EXTREME_LIMITS : LIMITS;
+  return key === "slope_deg" && challenge.ground === "mountain" ? src.mountain_slope_deg : (src as Record<string, readonly [number, number]>)[key];
+};
 const paintRange = (input: HTMLInputElement) => {
   const lo = Number(input.min);
   const hi = Number(input.max);
@@ -285,10 +365,11 @@ for (const def of SLIDERS) {
 }
 
 const speedInput = $<HTMLInputElement>("speed");
-speedInput.min = String(LIMITS.speed_mps[0]);
-speedInput.max = String(LIMITS.speed_mps[1]);
-speedInput.step = "0.1";
 function syncSpeed() {
+  const [, hi] = unclamped ? EXTREME_LIMITS.speed_mps : LIMITS.speed_mps;
+  speedInput.min = "0";
+  speedInput.max = String(hi);
+  speedInput.step = "0.1";
   speedInput.value = String(challenge.speed_mps);
   $("speedV").textContent = challenge.speed_mps.toFixed(1) + " m/s";
   paintRange(speedInput);
@@ -302,6 +383,19 @@ speedInput.oninput = () => {
   if (speedChanges.length && speedChanges[speedChanges.length - 1].t === t) speedChanges[speedChanges.length - 1].speed_mps = v;
   else speedChanges.push({ t, speed_mps: v });
   $<HTMLTextAreaElement>("json").value = JSON.stringify(challenge);
+};
+
+const turnInput = $<HTMLInputElement>("turn");
+function syncTurn() {
+  turnInput.value = String(turnRate);
+  $("turnV").textContent = `${turnRate.toFixed(1)} rad/s`;
+  paintRange(turnInput);
+}
+syncTurn();
+turnInput.oninput = () => {
+  turnRate = Number(turnInput.value);
+  syncTurn();
+  if (runner) runner.command[2] = turnRate;
 };
 
 const presetSel = $<HTMLSelectElement>("preset");
@@ -321,11 +415,12 @@ function showChallenge(changes: string[] = []) {
     input.step = String(def.step);
     input.value = String(challenge[def.key]);
     out.textContent = Number(challenge[def.key]).toFixed(def.digits) + def.unit;
-    input.title = `Trained range: ${lo} to ${hi}`;
+    input.title = `${unclamped ? "Unclamped" : "Trained"} range: ${lo} to ${hi}`;
     paintRange(input);
     row.hidden = !def.grounds.includes(challenge.ground);
   }
   syncSpeed();
+  $<HTMLInputElement>("unclamped").checked = unclamped;
   $<HTMLInputElement>("seed").value = String(challenge.seed);
   $("seedRow").hidden = challenge.ground !== "rough" && challenge.ground !== "mountain";
   $<HTMLInputElement>("note").value = challenge.note;
@@ -334,10 +429,15 @@ function showChallenge(changes: string[] = []) {
   presetSel.value = match ?? "__custom";
   const changesEl = $("changes");
   changesEl.className = changes.length ? "note warn" : "note";
-  changesEl.textContent = changes.length ? "Adjusted to the trained range: " + changes.join("; ") : "";
+  changesEl.textContent = changes.length
+    ? (unclamped ? "Unclamped: " : "Scaled & clamped: ") + changes.join("; ")
+    : unclamped
+      ? "Clamp off — testing past trained range."
+      : "";
 }
 
 async function applyFields() {
+  lastAiAnswer = null;
   const next: Record<string, unknown> = { ...challenge };
   for (const { input, def } of sliderEls.values()) next[def.key] = Number(input.value);
   next.seed = Number($<HTMLInputElement>("seed").value);
@@ -346,17 +446,36 @@ async function applyFields() {
 }
 
 presetSel.onchange = () => {
+  lastAiAnswer = null;
   if (presetSel.value !== "__custom") void loadChallenge(PRESETS[presetSel.value]);
 };
 document.querySelectorAll<HTMLButtonElement>("#groundChips button").forEach((b) => {
   b.onclick = () => {
+    lastAiAnswer = null;
     if (b.dataset.g === challenge.ground) return;
     void loadChallenge({ ...challenge, ground: b.dataset.g, note: "" });
   };
 });
 document.querySelectorAll<HTMLButtonElement>("#dirChips button").forEach((b) => {
-  b.onclick = () => void loadChallenge({ ...challenge, direction: b.dataset.d, note: "" });
+  b.onclick = () => {
+    lastAiAnswer = null;
+    void loadChallenge({ ...challenge, direction: b.dataset.d, note: "" });
+  };
 });
+$<HTMLInputElement>("unclamped").onchange = () => {
+  unclamped = $<HTMLInputElement>("unclamped").checked;
+  if (lastAiAnswer) {
+    const res = challengeFromAnswer(lastAiAnswer, { unclamped });
+    if (res.ok) {
+      void loadChallenge(res.challenge, res.changes);
+      const aiClamp = $("aiClamp");
+      aiClamp.className = res.changes.length ? "note warn" : "note";
+      aiClamp.textContent = res.changes.length ? res.changes.join(" · ") : "";
+      return;
+    }
+  }
+  void loadChallenge(challenge);
+};
 $<HTMLInputElement>("seed").onchange = () => void applyFields();
 $<HTMLInputElement>("note").onchange = () => void applyFields();
 $("newSeed").onclick = () => {
@@ -366,24 +485,47 @@ $("newSeed").onclick = () => {
 
 // AI scenario builder
 const aiStatus = $("aiStatus");
+const aiClamp = $("aiClamp");
 const aiPhoto = $<HTMLInputElement>("aiPhoto");
-aiPhoto.onchange = () => {
-  $("aiPhotoLbl").textContent = aiPhoto.files?.length ? "Photo ready" : "Add photo";
+let photoPreviewUrl: string | null = null;
+function setPhotoPreview(file: File | null) {
+  if (photoPreviewUrl) {
+    URL.revokeObjectURL(photoPreviewUrl);
+    photoPreviewUrl = null;
+  }
+  $("aiPhotoLbl").textContent = file ? "Photo ready" : "Add photo";
+  $("aiPhotoWrap").hidden = !file;
+  if (file) {
+    photoPreviewUrl = URL.createObjectURL(file);
+    $<HTMLImageElement>("aiPhotoImg").src = photoPreviewUrl;
+  }
+}
+aiPhoto.onchange = () => setPhotoPreview(aiPhoto.files?.[0] ?? null);
+$("aiPhotoClear").onclick = () => {
+  aiPhoto.value = "";
+  setPhotoPreview(null);
 };
+function setAiStage(stageLabel: string, spin = true) {
+  aiStatus.className = "note";
+  if (spin) aiStatus.innerHTML = `<span class="ai-spin" aria-hidden="true"></span>${stageLabel}`;
+  else aiStatus.textContent = stageLabel;
+}
 $("aiAsk").onclick = async () => {
   const button = $<HTMLButtonElement>("aiAsk");
   button.disabled = true;
-  aiStatus.className = "note";
-  aiStatus.textContent = "Asking...";
+  aiClamp.textContent = "";
+  setAiStage("Reading prompt \u2192 Scaling \u2192 Building");
   try {
     const answer = await askAi($<HTMLTextAreaElement>("aiText").value, aiPhoto.files?.[0] ?? null);
-    const result = challengeFromAnswer(answer);
+    setAiStage("Scaling to robot \u2192 Building");
+    const result = challengeFromAnswer(answer, { unclamped });
     if (!result.ok) throw new AiError(result.reason);
-    await loadChallenge(result.challenge);
-    const changesEl = $("changes");
-    changesEl.className = result.changes.length ? "note warn" : "note";
-    changesEl.textContent = result.changes.length ? "Scaled and adjusted: " + result.changes.join("; ") : "";
+    lastAiAnswer = answer;
+    setAiStage("Building 3D terrain...");
+    await loadChallenge(result.challenge, result.changes);
     aiStatus.textContent = "Scenario built. Check the sliders, then press Run policy.";
+    aiClamp.className = result.changes.length ? "note warn" : "note";
+    aiClamp.textContent = result.changes.length ? result.changes.join(" \u00b7 ") : "";
   } catch (e) {
     aiStatus.className = "note err";
     aiStatus.textContent =
@@ -395,6 +537,7 @@ $("aiAsk").onclick = async () => {
 };
 
 $("loadJson").onclick = () => {
+  lastAiAnswer = null;
   try {
     void loadChallenge(JSON.parse($<HTMLTextAreaElement>("json").value));
   } catch {
@@ -403,6 +546,129 @@ $("loadJson").onclick = () => {
   }
 };
 $("copyJson").onclick = () => void navigator.clipboard?.writeText($<HTMLTextAreaElement>("json").value);
+$("shareLink").onclick = async () => {
+  const url = `${location.origin}${location.pathname}${challengeToQuery(challenge, unclamped)}`;
+  try {
+    await navigator.clipboard?.writeText(url);
+    $("shareNote").textContent = "Share link copied.";
+  } catch {
+    $("shareNote").textContent = url;
+  }
+};
+
+// Sim-to-real test sliders & scan toggle
+$<HTMLInputElement>("showScan").onchange = () => {
+  showScan = $<HTMLInputElement>("showScan").checked;
+  syncScan();
+};
+const bindSimSlider = (id: string, outId: string, fmt: (v: number) => string, apply: (v: number) => void) => {
+  const el = $<HTMLInputElement>(id);
+  paintRange(el);
+  el.oninput = () => {
+    const v = Number(el.value);
+    $(outId).textContent = fmt(v);
+    paintRange(el);
+    apply(v);
+  };
+};
+bindSimSlider("simMass", "simMassV", (v) => `${v.toFixed(2)}\u00d7`, (v) => {
+  massScale = v;
+  body?.setSimParams(massScale, motorScale);
+});
+bindSimSlider("simMotor", "simMotorV", (v) => `${v.toFixed(2)}\u00d7`, (v) => {
+  motorScale = v;
+  body?.setSimParams(massScale, motorScale);
+});
+bindSimSlider("simDelay", "simDelayV", (v) => `${v} ms`, (v) => {
+  sensorDelaySteps = Math.round(v / 20);
+  if (runner) runner.sensorDelaySteps = sensorDelaySteps;
+});
+
+// Ghost pinning
+$("ghostBtn").onclick = () => {
+  const key = challengeKey(challenge);
+  if (pinnedGhost && pinnedGhost.challengeKey === key) {
+    pinnedGhost = null;
+    if (activeGhost) {
+      activeGhost.dispose();
+      activeGhost = null;
+    }
+    updateGhostBtn();
+    return;
+  }
+  if (fullTrace.length < 2) return;
+  const tag = verdict ? `fell ${verdict.time.toFixed(1)}s` : finishedAt !== null ? `done ${finishedAt.toFixed(1)}s` : `${runner.time.toFixed(1)}s`;
+  pinnedGhost = {
+    label: `${currentPolicy.id.split("-")[0]} ${tag}`,
+    challengeKey: key,
+    frames: fullTrace.map((f) => ({ t: f.t, q: [...f.q] })),
+  };
+  if (activeGhost) activeGhost.dispose();
+  activeGhost = body.createGhost();
+  activeGhost.setPose(pinnedGhost.frames[0].q);
+  updateGhostBtn();
+};
+
+// Voice commands (Web Speech API if available)
+const SpeechRec = (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown }).SpeechRecognition
+  || (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+if (SpeechRec) {
+  const voiceBtn = $<HTMLButtonElement>("voiceBtn");
+  voiceBtn.hidden = false;
+  let rec: { continuous: boolean; interimResults: boolean; lang: string; onresult: (e: unknown) => void; onend: () => void; start: () => void; stop: () => void } | null = null;
+  let listening = false;
+  voiceBtn.onclick = () => {
+    if (listening && rec) {
+      rec.stop();
+      return;
+    }
+    rec = new SpeechRec() as typeof rec;
+    if (!rec) return;
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.lang = "en-US";
+    listening = true;
+    voiceBtn.textContent = "Listening...";
+    $("voiceStatus").textContent = 'Say "faster", "slower", "left", "right", "straight", "shove", "run", or "stop".';
+    rec.onresult = (ev: unknown) => {
+      const e = ev as { results: ArrayLike<ArrayLike<{ transcript: string }>> };
+      const phrase = e.results[e.results.length - 1][0].transcript.toLowerCase().trim();
+      $("voiceStatus").textContent = `Heard: "${phrase}"`;
+      if (phrase.includes("faster")) {
+        challenge.speed_mps = Math.min(Number(speedInput.max), Number((challenge.speed_mps + 0.2).toFixed(1)));
+        speedInput.dispatchEvent(new Event("input"));
+      } else if (phrase.includes("slower")) {
+        challenge.speed_mps = Math.max(0, Number((challenge.speed_mps - 0.2).toFixed(1)));
+        speedInput.dispatchEvent(new Event("input"));
+      } else if (phrase.includes("left")) {
+        turnRate = 0.4;
+        syncTurn();
+        if (runner) runner.command[2] = turnRate;
+      } else if (phrase.includes("right")) {
+        turnRate = -0.4;
+        syncTurn();
+        if (runner) runner.command[2] = turnRate;
+      } else if (phrase.includes("straight")) {
+        turnRate = 0;
+        syncTurn();
+        if (runner) runner.command[2] = 0;
+      } else if (phrase.includes("shove") || phrase.includes("push")) {
+        $("shove").click();
+      } else if (phrase.includes("reset")) {
+        $("reset").click();
+      } else if (phrase.includes("stop") || phrase.includes("pause")) {
+        if (running) $("run").click();
+      } else if (phrase.includes("run") || phrase.includes("walk") || phrase.includes("go")) {
+        if (!running) $("run").click();
+      }
+    };
+    rec.onend = () => {
+      listening = false;
+      voiceBtn.textContent = "Voice";
+    };
+    rec.start();
+  };
+}
 
 // ------------------------------------------------------------------ policy picker
 const policySel = $<HTMLSelectElement>("policy");
@@ -436,12 +702,26 @@ $("reset").onclick = () => {
 $<HTMLInputElement>("stopOnFail").onchange = (e) => {
   stopOnFail = (e.target as HTMLInputElement).checked;
 };
+const flashPush = (msg: string, ms = 750) => {
+  pushBannerText = msg;
+  pushBannerUntil = performance.now() + ms;
+};
 $("shove").onclick = () => {
-  if (script || replay || !running || shoveLeft > 0 || runner.time < nextShoveAllowed) return;
+  if (script || replay) return;
+  if (!running) {
+    flashPush("Start run first", 900);
+    return;
+  }
+  if (shoveLeft > 0 || runner.time < nextShoveAllowed) {
+    const rem = Math.max(0.1, nextShoveAllowed - runner.time);
+    flashPush(`Cooldown ${rem.toFixed(1)} s`, 650);
+    return;
+  }
   shoveLeft = SHOVE_DECISIONS;
   lastShove = runner.time;
   nextShoveAllowed = runner.time + SHOVE_COOLDOWN_S;
   shoves.push({ t: Number(runner.time.toFixed(2)), force_n: SHOVE_FORCE_N });
+  flashPush("Shoved", 550);
 };
 
 function setRate(r: number) {
@@ -479,7 +759,25 @@ addEventListener("keydown", (e) => {
     $("run").click();
   } else if (k === "r") $("reset").click();
   else if (k === "s") $("shove").click();
-  else if (k === "+" || k === "=") zoom(-1);
+  else if (k === "arrowleft") {
+    e.preventDefault();
+    turnRate = Math.min(0.5, Number((turnRate + 0.1).toFixed(1)));
+    syncTurn();
+    if (runner) runner.command[2] = turnRate;
+  } else if (k === "arrowright") {
+    e.preventDefault();
+    turnRate = Math.max(-0.5, Number((turnRate - 0.1).toFixed(1)));
+    syncTurn();
+    if (runner) runner.command[2] = turnRate;
+  } else if (k === "arrowup") {
+    e.preventDefault();
+    challenge.speed_mps = Math.min(Number(speedInput.max), Number((challenge.speed_mps + 0.1).toFixed(1)));
+    speedInput.dispatchEvent(new Event("input"));
+  } else if (k === "arrowdown") {
+    e.preventDefault();
+    challenge.speed_mps = Math.max(0, Number((challenge.speed_mps - 0.1).toFixed(1)));
+    speedInput.dispatchEvent(new Event("input"));
+  } else if (k === "+" || k === "=") zoom(-1);
   else if (k === "-") zoom(1);
   else if (/^[1-5]$/.test(k)) setView(VIEW_NAMES[Number(k) - 1]);
 });
@@ -495,7 +793,9 @@ async function catchUp() {
       if (shoveLeft > 0) shoveLeft--;
       await runner.decide();
       steps++;
-      trace.push({ t: runner.time, q: Array.from(body.data.qpos.slice(0, body.model.nq)) });
+      const qSnap = Array.from<number>(body.data.qpos.slice(0, body.model.nq));
+      trace.push({ t: runner.time, q: qSnap });
+      if (steps % 2 === 0 && fullTrace.length < 3000) fullTrace.push({ t: runner.time, q: qSnap });
       while (trace.length > 1 && trace[0].t < runner.time - TRACE_SECONDS - 1e-6) trace.shift();
       const s = runner.status();
       const hadVerdict = verdict !== null;
@@ -520,6 +820,8 @@ async function catchUp() {
       }
     }
     body.redraw();
+    syncScan();
+    updateGhostBtn();
   } catch (e) {
     setRunning(false);
     statusEl.textContent = `ERROR: ${e}`;
@@ -771,8 +1073,16 @@ function paintUi() {
   put("t_speed", Math.max(0, body.data.qvel[0]).toFixed(2));
   put("t_upright", s.upright.toFixed(2));
   put("t_height", Math.max(0, s.height).toFixed(2));
+  const feel = runner.feel();
+  $("effL").style.width = `${Math.round(feel.leftEffort * 100)}%`;
+  $("effR").style.width = `${Math.round(feel.rightEffort * 100)}%`;
+  $("slipL").classList.toggle("on", feel.leftSlip);
+  $("slipR").classList.toggle("on", feel.rightSlip);
   $("prog").style.width = goalX ? `${Math.max(0, Math.min(1, dist / goalX)) * 100}%` : "0%";
-  $("push").classList.toggle("on", !replay && !(verdict && stopOnFail) && finishedAt === null && runner.time - lastShove < 0.5);
+  const pushEl = $("push");
+  const showPush = (!replay && !(verdict && stopOnFail) && finishedAt === null && runner.time - lastShove < 0.5) || performance.now() < pushBannerUntil;
+  if (showPush) put("push", performance.now() < pushBannerUntil ? pushBannerText : "Shoved");
+  pushEl.classList.toggle("on", showPush);
 
   put("scenarioLine", scenarioLine());
   put("headline", head);
@@ -800,10 +1110,17 @@ function paintUi() {
 }
 
 // ------------------------------------------------------------------ start & render loop
+warmAi();
 await loadPolicy(manifest.versions.find((v) => v.id === manifest.default) ?? manifest.versions[0]);
 setView("angle");
-await loadChallenge(PRESETS["Flat ground"]);
-presetSel.value = "Flat ground";
+const shared = challengeFromQuery(location.search);
+if (shared) {
+  unclamped = shared.unclamped;
+  await loadChallenge(shared.raw);
+} else {
+  await loadChallenge(PRESETS["Flat ground"]);
+  presetSel.value = "Flat ground";
+}
 (window as unknown as { __app: unknown }).__app = {
   get runner() { return runner; },
   get body() { return body; },
@@ -837,6 +1154,12 @@ renderer.setAnimationLoop((now) => {
     body.data.qvel.fill(0);
     body.mujoco.mj_forward(body.model, body.data);
     body.redraw();
+  }
+  if (activeGhost && pinnedGhost?.frames.length && !replay) {
+    const frames = pinnedGhost.frames;
+    let k = 0;
+    while (k < frames.length - 1 && frames[k + 1].t <= runner.time) k++;
+    activeGhost.setPose(frames[k].q);
   }
   paintUi();
   tele.draw();

@@ -766,6 +766,34 @@ function renderSummary() {
     const s = summarize(results, errors);
     add("big", `${Math.round((s.pass_rate ?? 0) * 100)}% passed`);
     for (const [fam, t] of Object.entries(s.families)) add("line", `${fam.padEnd(12, " ")} ${t.pass}/${t.n - t.error}${t.fall ? `  ${t.fall} fell` : ""}${t.timeout ? `  ${t.timeout} slow` : ""}`);
+    // Robustness map: live pass/fall grid per ground family
+    const map = document.createElement("div");
+    map.className = "rmap";
+    map.title = "Robustness map: green = pass, red = fall, amber = too slow";
+    const byFam = new Map<string, RunResult[]>();
+    for (const r of results) {
+      const list = byFam.get(r.family) ?? [];
+      list.push(r);
+      byFam.set(r.family, list);
+    }
+    for (const [fam, list] of byFam) {
+      const row = document.createElement("div");
+      row.className = "rmap-row";
+      const lbl = document.createElement("span");
+      lbl.className = "rmap-lbl";
+      lbl.textContent = fam.replace("_", " ");
+      const cells = document.createElement("div");
+      cells.className = "rmap-cells";
+      for (const r of list) {
+        const dot = document.createElement("i");
+        dot.dataset.o = r.outcome;
+        dot.title = `${r.label}: ${r.outcome}`;
+        cells.append(dot);
+      }
+      row.append(lbl, cells);
+      map.append(row);
+    }
+    box.append(map);
   }
   for (const l of limits) {
     const text = l.status === "limit_found" ? `${l.id}: ok up to ${l.passes_up_to}, fails from ${l.fails_from} ${l.unit}` : l.status === "passes_whole_range" ? `${l.id}: ok to ${l.passes_up_to} ${l.unit}` : l.status === "fails_everywhere" ? `${l.id}: fails even at ${l.fails_from} ${l.unit}` : `${l.id}: could not finish`;

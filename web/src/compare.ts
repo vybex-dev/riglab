@@ -13,12 +13,12 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as ort from "onnxruntime-web/wasm";
 import { PhysicsBody, stageTheme } from "./physicsBody.ts";
 import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
-import { LIMITS, PRESETS, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
+import { EXTREME_LIMITS, LIMITS, PRESETS, challengeFromQuery, challengeToQuery, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
 import { buildWorld } from "./terrain.ts";
 import { FallDetector, type Verdict } from "./fallDetector.ts";
 import { REASON_TEXT, describeChallenge, downloadText } from "./crashLog.ts";
-import { AiError, askAi } from "./askAi.ts";
-import { challengeFromAnswer } from "./aiChallenge.ts";
+import { AiError, askAi, warmAi } from "./askAi.ts";
+import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import { Telemetry } from "./compareCharts.ts";
 import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, skyTexture, type ViewName } from "./compareStage.ts";
 
@@ -46,6 +46,10 @@ const sky = skyTexture();
 
 // ------------------------------------------------------------------ settings shared by both robots
 let challenge: Challenge = cleanChallenge(PRESETS["Flat ground"]).challenge;
+let unclamped = false;
+let lastAiAnswer: Partial<AiAnswer> | null = null;
+let pushBannerText = "Shoved";
+let pushBannerUntil = 0;
 let speed = challenge.speed_mps,
   shoveN = 120,
   autoEvery = 0, // seconds between automatic shoves (0 = off)
@@ -240,7 +244,10 @@ class Lane {
     this.text("up", s.upright.toFixed(2));
     this.text("h", Math.max(0, s.height).toFixed(2));
     this.el.get("prog")!.style.width = this.goalX ? `${Math.max(0, Math.min(1, q[0] / this.goalX)) * 100}%` : "0%";
-    this.el.get("push")!.classList.toggle("on", !this.done && simTime - this.lastShove < 0.5);
+    const pushEl = this.el.get("push")!;
+    const showPush = (!this.done && simTime - this.lastShove < 0.5) || performance.now() < pushBannerUntil;
+    if (showPush) pushEl.textContent = performance.now() < pushBannerUntil ? pushBannerText : "Shoved";
+    pushEl.classList.toggle("on", showPush);
 
     // camera follows the robot
     const target = new THREE.Vector3(q[1], Math.max(q[2], 0.2), q[0]);
@@ -407,8 +414,10 @@ const SLIDERS: Slider[] = [
   { key: "rough_cm", label: "Bump size", grounds: ["rough", "mountain"], step: 0.5, digits: 1, unit: " cm" },
   { key: "grip", label: "Grip (1 = normal)", grounds: ALL, step: 0.05, digits: 2, unit: "" },
 ];
-const rangeOf = (key: keyof Challenge): readonly [number, number] =>
-  key === "slope_deg" && challenge.ground === "mountain" ? LIMITS.mountain_slope_deg : (LIMITS as Record<string, readonly [number, number]>)[key];
+const rangeOf = (key: keyof Challenge): readonly [number, number] => {
+  const src = unclamped ? EXTREME_LIMITS : LIMITS;
+  return key === "slope_deg" && challenge.ground === "mountain" ? src.mountain_slope_deg : (src as Record<string, readonly [number, number]>)[key];
+};
 const paint = (input: HTMLInputElement) => {
   const lo = Number(input.min),
     hi = Number(input.max);
@@ -454,30 +463,36 @@ function showChallenge(changes: string[] = []) {
     input.step = String(def.step);
     input.value = String(challenge[def.key]);
     out.textContent = Number(challenge[def.key]).toFixed(def.digits) + def.unit;
-    input.title = `Trained range: ${lo} to ${hi}`;
+    input.title = `${unclamped ? "Unclamped" : "Trained"} range: ${lo} to ${hi}`;
     paint(input);
     row.hidden = !def.grounds.includes(challenge.ground);
   }
   syncSpeed();
+  $<HTMLInputElement>("unclamped").checked = unclamped;
   $<HTMLInputElement>("seed").value = String(challenge.seed);
   $("seedRow").hidden = challenge.ground !== "rough" && challenge.ground !== "mountain";
   $<HTMLTextAreaElement>("json").value = JSON.stringify(challenge);
   const match = Object.keys(PRESETS).find((n) => sameGround(PRESETS[n], challenge));
   presetSel.value = match ?? "__custom";
   const note = $("changes");
-  note.className = "note";
-  note.textContent = changes.length ? "Adjusted to the trained range: " + changes.join("; ") : "";
+  note.className = changes.length ? "note warn" : "note";
+  note.textContent = changes.length
+    ? (unclamped ? "Unclamped: " : "Scaled & clamped: ") + changes.join("; ")
+    : unclamped
+      ? "Clamp off — testing past trained range."
+      : "";
 }
 
 /** Clean any input, show it, and rebuild both worlds. */
 async function setChallenge(input: unknown, extra: string[] = []) {
-  const cleaned = cleanChallenge(input);
+  const cleaned = cleanChallenge(input, { unclamped });
   challenge = cleaned.challenge;
   speed = challenge.speed_mps;
   showChallenge([...extra, ...cleaned.changes]);
   await rebuild();
 }
 async function applyFields() {
+  lastAiAnswer = null;
   const next: Record<string, unknown> = { ...challenge, speed_mps: speed };
   for (const { input, def } of fieldEls.values()) next[def.key] = Number(input.value);
   next.seed = Number($<HTMLInputElement>("seed").value);
@@ -485,17 +500,35 @@ async function applyFields() {
   await setChallenge(next);
 }
 presetSel.onchange = () => {
+  lastAiAnswer = null;
   if (presetSel.value !== "__custom") void setChallenge(PRESETS[presetSel.value]);
 };
 document.querySelectorAll<HTMLButtonElement>("#groundChips button").forEach((b) => {
   b.onclick = () => {
+    lastAiAnswer = null;
     if (b.dataset.g === challenge.ground) return;
     void setChallenge({ ...challenge, ground: b.dataset.g, speed_mps: speed, note: "" });
   };
 });
 document.querySelectorAll<HTMLButtonElement>("#dirChips button").forEach((b) => {
-  b.onclick = () => void setChallenge({ ...challenge, direction: b.dataset.d, speed_mps: speed, note: "" });
+  b.onclick = () => {
+    lastAiAnswer = null;
+    void setChallenge({ ...challenge, direction: b.dataset.d, speed_mps: speed, note: "" });
+  };
 });
+$<HTMLInputElement>("unclamped").onchange = () => {
+  unclamped = $<HTMLInputElement>("unclamped").checked;
+  if (lastAiAnswer) {
+    const res = challengeFromAnswer(lastAiAnswer, { unclamped });
+    if (res.ok) {
+      $("aiClamp").className = res.changes.length ? "note warn" : "note";
+      $("aiClamp").textContent = res.changes.length ? res.changes.join(" \u00b7 ") : "";
+      void setChallenge(res.challenge, res.changes);
+      return;
+    }
+  }
+  void setChallenge(challenge);
+};
 $<HTMLInputElement>("seed").onchange = () => void applyFields();
 $("newSeed").onclick = () => {
   $<HTMLInputElement>("seed").value = String(Math.floor(Math.random() * 100000));
@@ -504,9 +537,10 @@ $("newSeed").onclick = () => {
 
 // speed: live, no rebuild
 const speedEl = $<HTMLInputElement>("speed");
-speedEl.min = String(LIMITS.speed_mps[0]);
-speedEl.max = String(LIMITS.speed_mps[1]);
 function syncSpeed() {
+  const [, hi] = unclamped ? EXTREME_LIMITS.speed_mps : LIMITS.speed_mps;
+  speedEl.min = String(LIMITS.speed_mps[0]);
+  speedEl.max = String(hi);
   speedEl.value = String(speed);
   $("speedV").textContent = speed.toFixed(1) + " m/s";
   paint(speedEl);
@@ -536,18 +570,44 @@ document.querySelectorAll<HTMLButtonElement>("#autoChips button").forEach((b) =>
 });
 
 // words and photo: the AI fills the challenge; the person looks at it and presses Run
+const aiPhoto = $<HTMLInputElement>("aiPhoto");
+let photoUrl: string | null = null;
+function setPhotoPreview(file: File | null) {
+  if (photoUrl) {
+    URL.revokeObjectURL(photoUrl);
+    photoUrl = null;
+  }
+  $("aiPhotoLbl").textContent = file ? "Photo ready" : "Add photo";
+  $("aiPhotoWrap").hidden = !file;
+  if (file) {
+    photoUrl = URL.createObjectURL(file);
+    $<HTMLImageElement>("aiPhotoImg").src = photoUrl;
+  }
+}
+aiPhoto.onchange = () => setPhotoPreview(aiPhoto.files?.[0] ?? null);
+$("aiPhotoClear").onclick = () => {
+  aiPhoto.value = "";
+  setPhotoPreview(null);
+};
 $("aiAsk").onclick = async () => {
   const button = $<HTMLButtonElement>("aiAsk");
   const status = $("aiStatus");
+  const aiClamp = $("aiClamp");
   button.disabled = true;
+  aiClamp.textContent = "";
   status.className = "note";
-  status.textContent = "Asking...";
+  status.innerHTML = `<span class="ai-spin" aria-hidden="true"></span>Reading prompt \u2192 Scaling \u2192 Building`;
   try {
-    const answer = await askAi($<HTMLTextAreaElement>("aiText").value, $<HTMLInputElement>("aiPhoto").files?.[0] ?? null);
-    const result = challengeFromAnswer(answer);
+    const answer = await askAi($<HTMLTextAreaElement>("aiText").value, aiPhoto.files?.[0] ?? null);
+    status.innerHTML = `<span class="ai-spin" aria-hidden="true"></span>Scaling to robot \u2192 Building`;
+    const result = challengeFromAnswer(answer, { unclamped });
     if (!result.ok) throw new AiError(result.reason);
-    await setChallenge(result.challenge, result.changes.length ? ["scaled for the robot: " + result.changes.join("; ")] : []);
+    lastAiAnswer = answer;
+    status.innerHTML = `<span class="ai-spin" aria-hidden="true"></span>Building 3D terrain...`;
+    await setChallenge(result.challenge, result.changes);
     status.textContent = "Scenario built. Check it, then press Run both.";
+    aiClamp.className = result.changes.length ? "note warn" : "note";
+    aiClamp.textContent = result.changes.length ? result.changes.join(" \u00b7 ") : "";
   } catch (e) {
     status.className = "note err";
     status.textContent = (e instanceof AiError ? e.message : "Something went wrong.") + " You can pick a ready-made scenario instead.";
@@ -557,6 +617,7 @@ $("aiAsk").onclick = async () => {
   }
 };
 $("loadJson").onclick = () => {
+  lastAiAnswer = null;
   try {
     void setChallenge(JSON.parse($<HTMLTextAreaElement>("json").value));
   } catch {
@@ -565,6 +626,15 @@ $("loadJson").onclick = () => {
   }
 };
 $("copyJson").onclick = () => void navigator.clipboard?.writeText($<HTMLTextAreaElement>("json").value);
+$("shareLink").onclick = async () => {
+  const url = `${location.origin}${location.pathname}${challengeToQuery(challenge, unclamped)}`;
+  try {
+    await navigator.clipboard?.writeText(url);
+    $("shareNote").textContent = "Share link copied.";
+  } catch {
+    $("shareNote").textContent = url;
+  }
+};
 
 // ------------------------------------------------------------------ run, reset, shove, playback
 $("run").onclick = () => {
@@ -575,14 +645,25 @@ $("run").onclick = () => {
 };
 $("reset").onclick = () => !suite && resetAll();
 const shove = () => {
-  if (simTime >= nextShove && lanes.some((l) => !l.done)) {
-    lanes.forEach((l) => {
-      if (l.done) return;
-      l.shoveLeft = SHOVE_STEPS;
-      l.lastShove = simTime;
-    });
-    nextShove = simTime + COOLDOWN_S;
+  if (!lanes.some((l) => !l.done)) return;
+  if (!running) {
+    pushBannerText = "Start run first";
+    pushBannerUntil = performance.now() + 850;
+    return;
   }
+  if (simTime < nextShove) {
+    pushBannerText = `Cooldown ${(nextShove - simTime).toFixed(1)} s`;
+    pushBannerUntil = performance.now() + 650;
+    return;
+  }
+  lanes.forEach((l) => {
+    if (l.done) return;
+    l.shoveLeft = SHOVE_STEPS;
+    l.lastShove = simTime;
+  });
+  nextShove = simTime + COOLDOWN_S;
+  pushBannerText = "Shoved";
+  pushBannerUntil = performance.now() + 550;
 };
 $("shove").onclick = shove;
 function setRate(r: number) {
@@ -940,7 +1021,17 @@ function loop(now: number) {
   if (!running && $("run").textContent !== runLabel()) $("run").textContent = runLabel(); // a run that ends by itself
   requestAnimationFrame(loop);
 }
-showChallenge();
+warmAi();
+const shared = challengeFromQuery(location.search);
+if (shared) {
+  unclamped = shared.unclamped;
+  const cleaned = cleanChallenge(shared.raw, { unclamped });
+  challenge = cleaned.challenge;
+  speed = challenge.speed_mps;
+  showChallenge(cleaned.changes);
+} else {
+  showChallenge();
+}
 setView("angle");
 await rebuild();
 setLink(true);

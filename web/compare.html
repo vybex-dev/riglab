@@ -351,6 +351,56 @@
       .note.err {
         color: var(--fall);
       }
+      .note.warn {
+        color: #8f5600;
+        font-weight: 500;
+      }
+      .ai-spin {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        margin-right: 6px;
+        border: 2px solid var(--line);
+        border-top-color: var(--b);
+        border-radius: 50%;
+        vertical-align: -1px;
+        animation: aiSpin 0.7s linear infinite;
+      }
+      @keyframes aiSpin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .photo-prev {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+      }
+      .photo-prev img {
+        max-height: 72px;
+        max-width: 120px;
+        border-radius: 4px;
+        object-fit: cover;
+      }
+      .chk {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        color: var(--ink2);
+        cursor: pointer;
+        user-select: none;
+      }
+      .chk input {
+        accent-color: var(--ink);
+        width: 15px;
+        height: 15px;
+        margin: 0;
+      }
       .row2 {
         display: flex;
         gap: 8px;
@@ -1186,6 +1236,34 @@
           --rail: 276px;
         }
       }
+      @media (max-height: 700px) and (min-width: 901px) {
+        .lh {
+          min-height: 48px;
+          padding: 6px 14px;
+        }
+        .hud {
+          width: 180px;
+          padding: 8px 10px;
+          top: 10px;
+          left: 10px;
+        }
+        .clock {
+          font-size: 28px;
+          margin: 4px 0 6px;
+        }
+        .dock {
+          bottom: 10px;
+          padding: 4px;
+        }
+        .dock button {
+          height: 30px;
+          padding: 0 10px;
+        }
+        .tele {
+          height: 164px;
+          padding: 10px 20px 8px;
+        }
+      }
       @media (max-width: 900px) {
         html,
         body {
@@ -1238,8 +1316,7 @@
           display: block;
         }
         .dock {
-          position: sticky;
-          bottom: 10px;
+          position: static;
           margin: 10px auto;
         }
         .swap {
@@ -1310,7 +1387,8 @@
               ></textarea>
               <div class="row2">
                 <label class="btn sm photo"
-                  >Add photo<input
+                  ><span id="aiPhotoLbl">Add photo</span
+                  ><input
                     id="aiPhoto"
                     type="file"
                     accept="image/*" /></label
@@ -1318,7 +1396,14 @@
                   Build scenario
                 </button>
               </div>
+              <div id="aiPhotoWrap" class="photo-prev" hidden>
+                <img id="aiPhotoImg" alt="Uploaded terrain photo" />
+                <button id="aiPhotoClear" class="btn sm" type="button">
+                  Remove
+                </button>
+              </div>
               <p class="note" id="aiStatus" aria-live="polite"></p>
+              <p class="note" id="aiClamp" aria-live="polite"></p>
             </div>
           </section>
           <section>
@@ -1354,6 +1439,12 @@
                 </button>
               </div>
               <div class="stack" id="fields"></div>
+              <label
+                class="chk"
+                title="Turn off the trained-range clamp to test terrain beyond what the policy trained on"
+                ><input type="checkbox" id="unclamped" /> Push past training
+                (off-clamp)</label
+              >
               <div id="seedRow" class="row2" style="align-items: end">
                 <label class="f" style="display: block"
                   ><span>Seed for the bumps</span
@@ -1512,10 +1603,12 @@
               ></textarea>
               <div class="row2" style="margin-top: 8px">
                 <button id="loadJson" class="btn sm" type="button">Apply</button
-                ><button id="copyJson" class="btn sm" type="button">
-                  Copy
+                ><button id="copyJson" class="btn sm" type="button">Copy</button
+                ><button id="shareLink" class="btn sm" type="button">
+                  Share link
                 </button>
               </div>
+              <p class="note" id="shareNote" aria-live="polite"></p>
             </details>
           </section>
         </div>
@@ -1573,7 +1666,9 @@
                     </div>
                     <div><span>Upright</span><b id="a-up">1.00</b></div>
                     <div>
-                      <span>Height</span
+                      <span
+                        title="Torso origin height above ground (1.2 m robot stands at ~0.36 m)"
+                        >Torso height</span
                       ><b
                         ><i id="a-h" style="font-style: normal">0.00</i
                         ><em>m</em></b
@@ -1627,7 +1722,9 @@
                     </div>
                     <div><span>Upright</span><b id="b-up">1.00</b></div>
                     <div>
-                      <span>Height</span
+                      <span
+                        title="Torso origin height above ground (1.2 m robot stands at ~0.36 m)"
+                        >Torso height</span
                       ><b
                         ><i id="b-h" style="font-style: normal">0.00</i
                         ><em>m</em></b

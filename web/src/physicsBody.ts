@@ -5,6 +5,7 @@
 //   three.js: x = left,    y = up,   z = forward
 // So a MuJoCo point (x, y, z) becomes the three.js point (y, z, x).
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import loadMujoco from "@mujoco/mujoco";
 import type { MainModule, MjData, MjModel } from "@mujoco/mujoco";
 
@@ -42,12 +43,18 @@ export class PhysicsBody {
   /** Add this to your scene. */
   readonly root = new THREE.Group();
   private readonly meshes: { geomId: number; mesh: THREE.Mesh }[] = [];
+  private readonly baseMass: Float64Array;
+  private readonly baseInertia: Float64Array;
+  private readonly baseForceRange: Float64Array;
   private leftover = 0; // real time not yet simulated
 
   private constructor(mujoco: MainModule, model: MjModel, data: MjData) {
     this.mujoco = mujoco;
     this.model = model;
     this.data = data;
+    this.baseMass = Float64Array.from(model.body_mass);
+    this.baseInertia = Float64Array.from(model.body_inertia);
+    this.baseForceRange = Float64Array.from(model.actuator_forcerange);
     this.root.matrixAutoUpdate = false;
     this.root.matrix.copy(mjToThree);
     this.root.add(new THREE.AxesHelper(0.5)); // red = MuJoCo x (forward), green = y (left), blue = z (up)
@@ -133,6 +140,63 @@ export class PhysicsBody {
     this.syncMeshes();
   }
 
+  /** Scale robot body mass/inertia and motor peak torque for sim-to-real robustness tests. */
+  setSimParams(massScale: number, motorScale: number) {
+    for (let b = 1; b < this.model.nbody; b++) {
+      this.model.body_mass[b] = this.baseMass[b] * massScale;
+      for (let k = 0; k < 3; k++) this.model.body_inertia[3 * b + k] = this.baseInertia[3 * b + k] * massScale;
+    }
+    for (let a = 0; a < this.model.nu; a++) {
+      this.model.actuator_forcerange[2 * a] = this.baseForceRange[2 * a] * motorScale;
+      this.model.actuator_forcerange[2 * a + 1] = this.baseForceRange[2 * a + 1] * motorScale;
+    }
+    this.mujoco.mj_setConst(this.model, this.data);
+  }
+
+  /** Create a translucent ghost clone of the robot meshes driven by its own lightweight MjData. */
+  createGhost() {
+    const group = new THREE.Group();
+    const ghostData = new this.mujoco.MjData(this.model);
+    const ghostMat = new THREE.MeshStandardMaterial({
+      color: 0x2f6fe4,
+      transparent: true,
+      opacity: 0.32,
+      roughness: 0.4,
+      depthWrite: false,
+    });
+    const items: { geomId: number; mesh: THREE.Mesh }[] = [];
+    for (const { geomId, mesh } of this.meshes) {
+      if (this.model.geom_bodyid[geomId] === 0) continue;
+      const clone = new THREE.Mesh(mesh.geometry, ghostMat);
+      clone.matrixAutoUpdate = false;
+      group.add(clone);
+      items.push({ geomId, mesh: clone });
+    }
+    this.root.add(group);
+    return {
+      group,
+      setPose: (q: ArrayLike<number>) => {
+        ghostData.qpos.set(q);
+        this.mujoco.mj_kinematics(this.model, ghostData);
+        const { geom_xpos: p, geom_xmat: r } = ghostData;
+        for (const { geomId: g, mesh } of items) {
+          mesh.matrix.set(
+            r[9 * g + 0], r[9 * g + 1], r[9 * g + 2], p[3 * g + 0],
+            r[9 * g + 3], r[9 * g + 4], r[9 * g + 5], p[3 * g + 1],
+            r[9 * g + 6], r[9 * g + 7], r[9 * g + 8], p[3 * g + 2],
+            0, 0, 0, 1,
+          );
+          mesh.matrixWorldNeedsUpdate = true;
+        }
+      },
+      dispose: () => {
+        group.removeFromParent();
+        ghostMat.dispose();
+        ghostData.delete();
+      },
+    };
+  }
+
   /** Torso height (m) and how upright it is (1 = straight up), for the on-screen readout. */
   stats() {
     const q = this.data.qpos;
@@ -140,15 +204,24 @@ export class PhysicsBody {
   }
 
   private buildMeshes() {
-    const { model } = this;
+    const { mujoco, model } = this;
+    const headGeomId = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM.value, "head_geom");
+    const cLow = new THREE.Color(0x637180);
+    const cMid = new THREE.Color(0x8e918a);
+    const cHigh = new THREE.Color(0xd29c60);
+    const tmpColor = new THREE.Color();
+
     for (let g = 0; g < model.ngeom; g++) {
       const type = model.geom_type[g];
+      const isRobot = model.geom_bodyid[g] > 0;
       const size = [model.geom_size[3 * g], model.geom_size[3 * g + 1], model.geom_size[3 * g + 2]];
       const rgba = [0, 1, 2, 3].map((i) => model.geom_rgba[4 * g + i]);
       const material = new THREE.MeshStandardMaterial({
         color: new THREE.Color(rgba[0], rgba[1], rgba[2]),
         transparent: rgba[3] < 1,
         opacity: rgba[3],
+        roughness: isRobot ? 0.45 : 0.78,
+        metalness: isRobot ? 0.14 : 0.04,
       });
 
       if (type === PLANE) {
@@ -164,19 +237,31 @@ export class PhysicsBody {
       }
 
       if (type === HFIELD) {
-        // A grid of heights. Drawn in the geom's own frame, then moved like any other geom.
+        // A grid of heights, coloured by elevation so hills, valleys and bumps read clearly.
         const id = model.geom_dataid[g];
         const nrow = model.hfield_nrow[id];
         const ncol = model.hfield_ncol[id];
         const [rx, ry, elevation] = [model.hfield_size[4 * id], model.hfield_size[4 * id + 1], model.hfield_size[4 * id + 2]];
         const adr = model.hfield_adr[id];
+        const baseZ = model.geom_pos[3 * g + 2];
         const positions = new Float32Array(nrow * ncol * 3);
+        const colors = new Float32Array(nrow * ncol * 3);
         for (let r = 0; r < nrow; r++)
           for (let c = 0; c < ncol; c++) {
             const k = 3 * (r * ncol + c);
+            const hNorm = model.hfield_data[adr + r * ncol + c];
+            const zLocal = hNorm * elevation;
+            const zWorld = baseZ + zLocal;
             positions[k] = -rx + (2 * rx * c) / (ncol - 1);
             positions[k + 1] = -ry + (2 * ry * r) / (nrow - 1);
-            positions[k + 2] = model.hfield_data[adr + r * ncol + c] * elevation;
+            positions[k + 2] = zLocal;
+            // Blend normalized height (shows local bumps) with world height (shows hills/mountains).
+            const t = Math.min(1, Math.max(0, 0.45 * hNorm + 0.55 * Math.max(0, zWorld) / 1.2));
+            if (t < 0.45) tmpColor.copy(cLow).lerp(cMid, t / 0.45);
+            else tmpColor.copy(cMid).lerp(cHigh, (t - 0.45) / 0.55);
+            colors[k] = tmpColor.r;
+            colors[k + 1] = tmpColor.g;
+            colors[k + 2] = tmpColor.b;
           }
         const index: number[] = [];
         for (let r = 0; r < nrow - 1; r++)
@@ -186,9 +271,13 @@ export class PhysicsBody {
           }
         const hg = new THREE.BufferGeometry();
         hg.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        hg.setAttribute("color", new THREE.BufferAttribute(colors, 3));
         hg.setIndex(index);
         hg.computeVertexNormals();
-        const hm = new THREE.Mesh(hg, new THREE.MeshStandardMaterial({ color: new THREE.Color(rgba[0], rgba[1], rgba[2]), flatShading: true, side: THREE.DoubleSide }));
+        const hm = new THREE.Mesh(
+          hg,
+          new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, side: THREE.DoubleSide }),
+        );
         hm.matrixAutoUpdate = false;
         this.root.add(hm);
         this.meshes.push({ geomId: g, mesh: hm });
@@ -197,7 +286,12 @@ export class PhysicsBody {
 
       let geometry: THREE.BufferGeometry;
       if (type === BOX) {
-        geometry = new THREE.BoxGeometry(2 * size[0], 2 * size[1], 2 * size[2]); // MuJoCo sizes are half-widths
+        if (isRobot) {
+          const radius = Math.min(size[0], size[1], size[2]) * 0.35;
+          geometry = new RoundedBoxGeometry(2 * size[0], 2 * size[1], 2 * size[2], 3, radius);
+        } else {
+          geometry = new THREE.BoxGeometry(2 * size[0], 2 * size[1], 2 * size[2]); // MuJoCo sizes are half-widths
+        }
       } else if (type === CAPSULE) {
         // MuJoCo capsules lie along their local z. three.js capsules lie along y, so turn it.
         geometry = new THREE.CapsuleGeometry(size[0], 2 * size[1], 8, 16).rotateX(Math.PI / 2);
@@ -206,6 +300,14 @@ export class PhysicsBody {
         continue;
       }
       const mesh = new THREE.Mesh(geometry, material);
+      if (g === headGeomId) {
+        const visor = new THREE.Mesh(
+          new RoundedBoxGeometry(0.05, size[1] * 1.35, size[2] * 0.62, 2, 0.015),
+          new THREE.MeshStandardMaterial({ color: 0x0b1117, roughness: 0.16, metalness: 0.65 }),
+        );
+        visor.position.set(size[0] - 0.01, 0, size[2] * 0.1);
+        mesh.add(visor);
+      }
       mesh.matrixAutoUpdate = false; // we set its matrix straight from MuJoCo every frame
       this.root.add(mesh);
       this.meshes.push({ geomId: g, mesh });

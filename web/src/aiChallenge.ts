@@ -28,7 +28,7 @@ export type AiResult =
   | { ok: true; challenge: Challenge; changes: string[]; scaled: boolean }
   | { ok: false; reason: string };
 
-export function challengeFromAnswer(answer: Partial<AiAnswer> | null | undefined): AiResult {
+export function challengeFromAnswer(answer: Partial<AiAnswer> | null | undefined, opts?: { unclamped?: boolean }): AiResult {
   if (!answer || typeof answer !== "object") return { ok: false, reason: "The AI gave no answer." };
   if (!answer.ground) return { ok: false, reason: "I could not tell what ground this is. Describe it again or pick a preset." };
 
@@ -38,14 +38,14 @@ export function challengeFromAnswer(answer: Partial<AiAnswer> | null | undefined
   const scale = (name: string, v: number | null | undefined) => {
     if (typeof v !== "number" || !Number.isFinite(v)) return undefined; // missing -> default
     const out = Math.round(v * k * 10) / 10;
-    if (toRobot && out !== v) changes.push(`${name}: ${v} cm for a person -> ${out} cm for the robot`);
+    if (toRobot && out !== v) changes.push(`${name}: ${v} cm for a person \u2192 ${out} cm at robot scale`);
     return out;
   };
 
   const raw: Record<string, unknown> = {
     ground: answer.ground,
     direction: answer.direction ?? undefined,
-    rise_cm: scale("rise", answer.rise_cm),
+    rise_cm: scale("stair height", answer.rise_cm),
     tread_cm: answer.tread_cm ?? undefined, // not scaled: the robot's foot is a fixed 26 cm, so a tread must stay at least 30 cm
     steps: answer.steps ?? undefined,
     slope_deg: answer.slope_deg ?? undefined, // an angle is the same for everyone
@@ -54,7 +54,7 @@ export function challengeFromAnswer(answer: Partial<AiAnswer> | null | undefined
     speed_mps: answer.speed_mps ?? undefined,
     note: typeof answer.note === "string" ? answer.note : "",
   };
-  const { challenge, changes: clamped } = cleanChallenge(raw);
+  const { challenge, changes: clamped } = cleanChallenge(raw, opts);
   return { ok: true, challenge, changes: [...changes, ...clamped], scaled: toRobot };
 }
 

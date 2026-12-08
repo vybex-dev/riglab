@@ -45,6 +45,28 @@ export const LIMITS = {
   speed_mps: [0, 1.0],
 } as const;
 
+/** Wider physical bounds used when "Push past training" turns off the trained-range clamp. */
+export const EXTREME_LIMITS = {
+  rise_cm: [1, 20],
+  tread_cm: [20, 60],
+  steps: [1, 20],
+  slope_deg: [0, 40],
+  mountain_slope_deg: [5, 35],
+  rough_cm: [0, 15],
+  grip: [0.1, 1.5],
+  speed_mps: [0, 1.5],
+} as const;
+
+const FIELD_META: Record<string, { label: string; unit: string }> = {
+  rise_cm: { label: "stair height", unit: " cm" },
+  tread_cm: { label: "stair depth", unit: " cm" },
+  steps: { label: "steps", unit: "" },
+  slope_deg: { label: "slope", unit: "\u00b0" },
+  rough_cm: { label: "bumps", unit: " cm" },
+  grip: { label: "grip", unit: "" },
+  speed_mps: { label: "speed", unit: " m/s" },
+};
+
 export const MOUNTAIN_HEIGHT_M = 1.2; // fixed: the Phase 3 mountain test
 
 const GROUNDS: Ground[] = ["flat", "stairs", "slope", "mountain", "rough"];
@@ -67,39 +89,75 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 
 /**
  * Turn ANY input (a slider value, a JSON file, a Gemini answer) into a valid challenge.
- * Unknown or missing fields get the default, numbers are clamped to the trained range, and
- * `changes` lists everything that was altered so the UI can show it before running.
+ * Unknown or missing fields get the default, numbers are clamped to the trained range (unless
+ * `unclamped` is true, which uses wider physical bounds), and `changes` lists everything altered.
  */
-export function cleanChallenge(input: unknown): { challenge: Challenge; changes: string[] } {
+export function cleanChallenge(input: unknown, opts?: { unclamped?: boolean }): { challenge: Challenge; changes: string[] } {
   const raw = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
   const out: Challenge = { ...DEFAULT_CHALLENGE };
   const changes: string[] = [];
+  const unclamped = Boolean(opts?.unclamped);
+  const active = unclamped ? EXTREME_LIMITS : LIMITS;
 
   const ground = GROUNDS.includes(raw.ground as Ground) ? (raw.ground as Ground) : "flat";
   if (raw.ground !== undefined && ground !== raw.ground) changes.push(`ground "${String(raw.ground)}" is unknown, using flat`);
   out.ground = ground;
   out.direction = raw.direction === "down" ? "down" : "up";
 
-  const num = (key: keyof Challenge, range: readonly [number, number], integer = false) => {
+  const num = (key: keyof Challenge, range: readonly [number, number], trained: readonly [number, number], integer = false) => {
     const given = Number(raw[key]);
     let v = raw[key] === undefined || !Number.isFinite(given) ? (DEFAULT_CHALLENGE[key] as number) : given;
-    const wanted = v;
-    v = clamp(integer ? Math.round(v) : v, range);
-    if (raw[key] !== undefined && Number.isFinite(given) && v !== wanted) changes.push(`${key}: ${wanted} -> ${v} (trained range)`);
+    const wanted = integer ? Math.round(v) : v;
+    v = clamp(wanted, range);
+    const meta = FIELD_META[key] ?? { label: String(key), unit: "" };
+    if (raw[key] !== undefined && Number.isFinite(given)) {
+      if (v !== wanted) {
+        const edge = wanted > range[1] ? `max is ${range[1]}${meta.unit}` : `min is ${range[0]}${meta.unit}`;
+        changes.push(`${meta.label}: asked ${wanted}${meta.unit}, ${unclamped ? "limit" : "trained"} ${edge}, clamped to ${v}${meta.unit}`);
+      } else if (unclamped && (v > trained[1] || v < trained[0])) {
+        const bound = v > trained[1] ? `trained max ${trained[1]}${meta.unit}` : `trained min ${trained[0]}${meta.unit}`;
+        changes.push(`${meta.label}: ${v}${meta.unit} (past ${bound})`);
+      }
+    }
     (out[key] as number) = v;
   };
-  num("rise_cm", LIMITS.rise_cm);
-  num("tread_cm", LIMITS.tread_cm);
-  num("steps", LIMITS.steps, true);
-  num("slope_deg", ground === "mountain" ? LIMITS.mountain_slope_deg : LIMITS.slope_deg);
-  num("rough_cm", LIMITS.rough_cm);
-  num("grip", LIMITS.grip);
-  num("speed_mps", LIMITS.speed_mps);
+  num("rise_cm", active.rise_cm, LIMITS.rise_cm);
+  num("tread_cm", active.tread_cm, LIMITS.tread_cm);
+  num("steps", active.steps, LIMITS.steps, true);
+  num("slope_deg", ground === "mountain" ? active.mountain_slope_deg : active.slope_deg, ground === "mountain" ? LIMITS.mountain_slope_deg : LIMITS.slope_deg);
+  num("rough_cm", active.rough_cm, LIMITS.rough_cm);
+  num("grip", active.grip, LIMITS.grip);
+  num("speed_mps", active.speed_mps, LIMITS.speed_mps);
 
   const seed = Number(raw.seed);
   out.seed = Number.isFinite(seed) ? Math.max(0, Math.floor(seed)) : DEFAULT_CHALLENGE.seed;
   out.note = typeof raw.note === "string" ? raw.note.slice(0, 200) : "";
   return { challenge: out, changes };
+}
+
+/** Encode a challenge (and optional unclamped flag) into URL query params for sharing. */
+export function challengeToQuery(c: Challenge, unclamped = false): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(c));
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  const encoded = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `?c=${encoded}${unclamped ? "&u=1" : ""}`;
+}
+
+/** Decode a challenge shared via ?c=...&u=1. Returns null if not present or invalid. */
+export function challengeFromQuery(search: string): { raw: unknown; unclamped: boolean } | null {
+  const params = new URLSearchParams(search);
+  const c = params.get("c");
+  if (!c) return null;
+  try {
+    const b64 = c.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((c.length + 3) % 4);
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return { raw: JSON.parse(new TextDecoder().decode(bytes)), unclamped: params.get("u") === "1" };
+  } catch {
+    return null;
+  }
 }
 
 /** Ready-made challenges (also the fallback in Phase 5 when the AI call fails). */

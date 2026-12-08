@@ -9,7 +9,7 @@ export const FOG_COLOR = 0xe1e7ec;
 
 /** Camera offsets from the robot, in three.js axes (x = robot's left, y = up, z = forward). */
 export const VIEWS = {
-  angle: new THREE.Vector3(-3.5, 1.35, 2.3),
+  angle: new THREE.Vector3(-4.2, 2.25, -2.7),
   side: new THREE.Vector3(-4.3, 0.85, 0),
   chase: new THREE.Vector3(-0.8, 1.5, -4.0),
   front: new THREE.Vector3(0.9, 1.2, 4.2),

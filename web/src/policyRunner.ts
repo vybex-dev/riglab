@@ -32,7 +32,12 @@ export class PolicyRunner {
   readonly command = [0, 0, 0];
   /** Metres to raise the robot at reset (for challenges that start on a raised platform). */
   lift = 0;
+  /** Simulated sensor delay in policy steps (0..2 decisions = 0..40 ms) for sim-to-real testing. */
+  sensorDelaySteps = 0;
   lastAction = new Float32Array(N_JOINTS);
+  /** World (MuJoCo) coordinates of the 105 height-scan ray hits [x, y, z, ...] and ray origins. */
+  readonly scanHits: Float32Array;
+  readonly scanStarts: Float32Array;
   /** Seconds of simulated time since the last reset. */
   get time(): number {
     return this.data.time as number;
@@ -45,6 +50,10 @@ export class PolicyRunner {
   private readonly rayGroups = [0, 0, 0, 1, 0, 0]; // only look at group 3
   private readonly rayGeomId = new Int32Array(1);
   private readonly rayNormal = new Float64Array(3);
+  private readonly footIds: [number, number];
+  private prevFootPos = [0, 0, 0, 0]; // Lx, Ly, Rx, Ry from previous decision
+  private obsQueue: Float32Array[] = [];
+  private lastSlip = [false, false];
 
   private readonly mujoco: MainModule;
   private readonly model: MjModel;
@@ -62,6 +71,12 @@ export class PolicyRunner {
     if (joints.length !== N_JOINTS || model.nu !== N_JOINTS) throw new Error("expected 12 joints and 12 motors");
     this.defaultPos = Float64Array.from(joints.map((j) => j.default_pos_rad));
     this.scale = Float64Array.from(joints.map((j) => j.action_scale));
+    this.scanHits = new Float32Array(spec.ground_samples.count * 3);
+    this.scanStarts = new Float32Array(spec.ground_samples.count * 3);
+    this.footIds = [
+      mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM.value, FOOT_GEOMS[0]),
+      mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM.value, FOOT_GEOMS[1]),
+    ];
 
     // Same check as the Python file: the 12 joints after the free joint are the 12 motors, in order.
     for (let i = 0; i < N_JOINTS; i++) {
@@ -83,7 +98,16 @@ export class PolicyRunner {
     data.qpos[2] += this.lift;
     mujoco.mj_forward(model, data);
     this.lastAction.fill(0);
+    this.obsQueue = [];
+    this.lastSlip = [false, false];
+    this.prevFootPos = [
+      data.geom_xpos[3 * this.footIds[0]],
+      data.geom_xpos[3 * this.footIds[0] + 1],
+      data.geom_xpos[3 * this.footIds[1]],
+      data.geom_xpos[3 * this.footIds[1] + 1],
+    ];
     this.applyAction(this.lastAction); // motors hold the default pose until the first decision
+    this.groundSamples(); // populate initial scan visualization
   }
 
   /** Height of the lowest corner of either foot box (0 = touching the floor). */
@@ -146,13 +170,25 @@ export class PolicyRunner {
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
     const out: number[] = [];
+    let r = 0;
     for (const gx of g.x_m)
       for (const gy of g.y_m) {
-        this.rayStart[0] = q[0] + c * gx - s * gy;
-        this.rayStart[1] = q[1] + s * gx + c * gy;
-        this.rayStart[2] = q[2];
+        const sx = q[0] + c * gx - s * gy;
+        const sy = q[1] + s * gx + c * gy;
+        const sz = q[2];
+        this.rayStart[0] = sx;
+        this.rayStart[1] = sy;
+        this.rayStart[2] = sz;
         const dist = mujoco.mj_ray(model, data, this.rayStart, this.rayDown, this.rayGroups, true, -1, this.rayGeomId, this.rayNormal);
-        out.push(dist < 0 ? g.max_distance_m : Math.min(dist, g.max_distance_m));
+        const clamped = dist < 0 ? g.max_distance_m : Math.min(dist, g.max_distance_m);
+        this.scanStarts[3 * r] = sx;
+        this.scanStarts[3 * r + 1] = sy;
+        this.scanStarts[3 * r + 2] = sz;
+        this.scanHits[3 * r] = sx;
+        this.scanHits[3 * r + 1] = sy;
+        this.scanHits[3 * r + 2] = sz - clamped;
+        r++;
+        out.push(clamped);
       }
     return out;
   }
@@ -164,10 +200,68 @@ export class PolicyRunner {
 
   /** One decision: look, think, move for 20 ms. */
   async decide() {
-    const action = await this.infer(this.buildObservation());
+    const fresh = this.buildObservation();
+    let obs = fresh;
+    if (this.sensorDelaySteps > 0) {
+      this.obsQueue.push(fresh);
+      while (this.obsQueue.length > this.sensorDelaySteps + 1) this.obsQueue.shift();
+      obs = this.obsQueue[0];
+    } else if (this.obsQueue.length) {
+      this.obsQueue = [];
+    }
+    const action = await this.infer(obs);
     this.lastAction = Float32Array.from(action);
     this.applyAction(this.lastAction);
+    const lx0 = this.data.geom_xpos[3 * this.footIds[0]];
+    const ly0 = this.data.geom_xpos[3 * this.footIds[0] + 1];
+    const rx0 = this.data.geom_xpos[3 * this.footIds[1]];
+    const ry0 = this.data.geom_xpos[3 * this.footIds[1] + 1];
     for (let i = 0; i < this.spec.control.decimation; i++) this.mujoco.mj_step(this.model, this.data);
+    this.prevFootPos = [lx0, ly0, rx0, ry0];
+    this.updateSlip();
+  }
+
+  private updateSlip() {
+    const { data, model } = this;
+    const dt = model.opt.timestep * this.spec.control.decimation;
+    const touching = [false, false];
+    for (let i = 0; i < data.ncon; i++) {
+      const c = data.contact.get(i);
+      if (!c) continue;
+      const a = c.geom1;
+      const b = c.geom2;
+      c.delete?.();
+      for (let f = 0; f < 2; f++) {
+        if ((a === this.footIds[f] && model.geom_bodyid[b] === 0) || (b === this.footIds[f] && model.geom_bodyid[a] === 0)) {
+          touching[f] = true;
+        }
+      }
+    }
+    for (let f = 0; f < 2; f++) {
+      const dx = data.geom_xpos[3 * this.footIds[f]] - this.prevFootPos[2 * f];
+      const dy = data.geom_xpos[3 * this.footIds[f] + 1] - this.prevFootPos[2 * f + 1];
+      this.lastSlip[f] = touching[f] && Math.hypot(dx, dy) / dt > 0.28;
+    }
+  }
+
+  /** Normalized leg actuator effort (0..1) and whether each foot is currently slipping on the ground. */
+  feel() {
+    const legEffort = (offset: number) => {
+      let sum = 0;
+      for (let i = 0; i < 6; i++) {
+        const idx = offset + i;
+        const limit = Math.max(1, Math.abs(this.model.actuator_forcerange[2 * idx + 1]));
+        const r = Math.min(1, Math.abs(this.data.actuator_force[idx]) / limit);
+        sum += r * r;
+      }
+      return Math.sqrt(sum / 6);
+    };
+    return {
+      leftEffort: legEffort(0),
+      rightEffort: legEffort(6),
+      leftSlip: this.lastSlip[0],
+      rightSlip: this.lastSlip[1],
+    };
   }
 
   /** Distance (m) from the torso straight down to the ground. Same as the middle ground sample. */
