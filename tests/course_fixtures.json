@@ -1,0 +1,845 @@
+{
+  "schema": 1,
+  "fixtures": [
+    {
+      "name": "Slope then wet floor",
+      "course": {
+        "schema": 1,
+        "name": "Slope then wet floor",
+        "speed_mps": 0.5,
+        "grip": 1,
+        "seed": 1,
+        "note": "",
+        "pieces": [
+          {
+            "type": "slope",
+            "direction": "up",
+            "run_m": 6,
+            "slope_deg": 8
+          },
+          {
+            "type": "flat",
+            "length_m": 3
+          },
+          {
+            "type": "stairs",
+            "direction": "down",
+            "rise_cm": 5,
+            "tread_cm": 35,
+            "steps": 6
+          }
+        ],
+        "patches": [
+          {
+            "start_m": 7.5,
+            "length_m": 2.4,
+            "grip": 0.5,
+            "label": "wet"
+          }
+        ]
+      },
+      "ground_hash": "a3ddcbd4",
+      "nx": 57,
+      "ny": 21,
+      "x_end": 15.3,
+      "goal_x": 13.1,
+      "samples": [
+        {
+          "ix": 0,
+          "iy": 0,
+          "height": 0
+        },
+        {
+          "ix": 5,
+          "iy": 1,
+          "height": 0
+        },
+        {
+          "ix": 11,
+          "iy": 2,
+          "height": 0.112433
+        },
+        {
+          "ix": 17,
+          "iy": 3,
+          "height": 0.365406
+        },
+        {
+          "ix": 23,
+          "iy": 4,
+          "height": 0.61838
+        },
+        {
+          "ix": 29,
+          "iy": 5,
+          "height": 0.843245
+        },
+        {
+          "ix": 35,
+          "iy": 6,
+          "height": 0.843245
+        },
+        {
+          "ix": 41,
+          "iy": 7,
+          "height": 0.543245
+        },
+        {
+          "ix": 47,
+          "iy": 8,
+          "height": 0.543245
+        },
+        {
+          "ix": 53,
+          "iy": 9,
+          "height": 0.543245
+        },
+        {
+          "ix": 2,
+          "iy": 11,
+          "height": 0
+        },
+        {
+          "ix": 8,
+          "iy": 12,
+          "height": 0
+        },
+        {
+          "ix": 14,
+          "iy": 13,
+          "height": 0.238919
+        },
+        {
+          "ix": 20,
+          "iy": 14,
+          "height": 0.491893
+        },
+        {
+          "ix": 26,
+          "iy": 15,
+          "height": 0.744866
+        },
+        {
+          "ix": 32,
+          "iy": 16,
+          "height": 0.843245
+        },
+        {
+          "ix": 38,
+          "iy": 17,
+          "height": 0.843245
+        },
+        {
+          "ix": 44,
+          "iy": 18,
+          "height": 0.543245
+        },
+        {
+          "ix": 50,
+          "iy": 19,
+          "height": 0.543245
+        },
+        {
+          "ix": 56,
+          "iy": 20,
+          "height": 0.543245
+        }
+      ]
+    },
+    {
+      "name": "Mountain then stairs down",
+      "course": {
+        "schema": 1,
+        "name": "Mountain then stairs down",
+        "speed_mps": 0.5,
+        "grip": 1,
+        "seed": 1,
+        "note": "",
+        "pieces": [
+          {
+            "type": "mountain",
+            "slope_deg": 12,
+            "rough_cm": 2
+          },
+          {
+            "type": "stairs",
+            "direction": "down",
+            "rise_cm": 5,
+            "tread_cm": 35,
+            "steps": 6
+          }
+        ],
+        "patches": []
+      },
+      "ground_hash": "104b0362",
+      "nx": 51,
+      "ny": 21,
+      "x_end": 13.5,
+      "goal_x": 11.2456,
+      "samples": [
+        {
+          "ix": 0,
+          "iy": 0,
+          "height": 0
+        },
+        {
+          "ix": 5,
+          "iy": 1,
+          "height": 0
+        },
+        {
+          "ix": 10,
+          "iy": 2,
+          "height": 0.106278
+        },
+        {
+          "ix": 15,
+          "iy": 3,
+          "height": 0.415113
+        },
+        {
+          "ix": 21,
+          "iy": 4,
+          "height": 0.817715
+        },
+        {
+          "ix": 26,
+          "iy": 5,
+          "height": 1.11655
+        },
+        {
+          "ix": 31,
+          "iy": 6,
+          "height": 1.2
+        },
+        {
+          "ix": 37,
+          "iy": 7,
+          "height": 0.9
+        },
+        {
+          "ix": 42,
+          "iy": 8,
+          "height": 0.9
+        },
+        {
+          "ix": 47,
+          "iy": 9,
+          "height": 0.9
+        },
+        {
+          "ix": 2,
+          "iy": 11,
+          "height": 0
+        },
+        {
+          "ix": 7,
+          "iy": 12,
+          "height": 0
+        },
+        {
+          "ix": 12,
+          "iy": 13,
+          "height": 0.223812
+        },
+        {
+          "ix": 18,
+          "iy": 14,
+          "height": 0.626414
+        },
+        {
+          "ix": 23,
+          "iy": 15,
+          "height": 0.935249
+        },
+        {
+          "ix": 28,
+          "iy": 16,
+          "height": 1.2
+        },
+        {
+          "ix": 34,
+          "iy": 17,
+          "height": 0.9
+        },
+        {
+          "ix": 39,
+          "iy": 18,
+          "height": 0.9
+        },
+        {
+          "ix": 44,
+          "iy": 19,
+          "height": 0.9
+        },
+        {
+          "ix": 50,
+          "iy": 20,
+          "height": 0.9
+        }
+      ]
+    },
+    {
+      "name": "Stairs, flat, wet, slope down",
+      "course": {
+        "schema": 1,
+        "name": "Stairs, flat, wet, slope down",
+        "speed_mps": 0.5,
+        "grip": 1,
+        "seed": 1,
+        "note": "",
+        "pieces": [
+          {
+            "type": "stairs",
+            "direction": "up",
+            "rise_cm": 5,
+            "tread_cm": 35,
+            "steps": 6
+          },
+          {
+            "type": "flat",
+            "length_m": 3
+          },
+          {
+            "type": "slope",
+            "direction": "down",
+            "run_m": 6,
+            "slope_deg": 8
+          }
+        ],
+        "patches": [
+          {
+            "start_m": 3.3,
+            "length_m": 2.4,
+            "grip": 0.4
+          }
+        ]
+      },
+      "ground_hash": "d681a539",
+      "nx": 57,
+      "ny": 21,
+      "x_end": 15.3,
+      "goal_x": 13.1,
+      "samples": [
+        {
+          "ix": 0,
+          "iy": 0,
+          "height": 0
+        },
+        {
+          "ix": 5,
+          "iy": 1,
+          "height": 0
+        },
+        {
+          "ix": 11,
+          "iy": 2,
+          "height": 0
+        },
+        {
+          "ix": 17,
+          "iy": 3,
+          "height": 0.3
+        },
+        {
+          "ix": 23,
+          "iy": 4,
+          "height": 0.3
+        },
+        {
+          "ix": 29,
+          "iy": 5,
+          "height": 0.145405
+        },
+        {
+          "ix": 35,
+          "iy": 6,
+          "height": -0.107568
+        },
+        {
+          "ix": 41,
+          "iy": 7,
+          "height": -0.360542
+        },
+        {
+          "ix": 47,
+          "iy": 8,
+          "height": -0.543245
+        },
+        {
+          "ix": 53,
+          "iy": 9,
+          "height": -0.543245
+        },
+        {
+          "ix": 2,
+          "iy": 11,
+          "height": 0
+        },
+        {
+          "ix": 8,
+          "iy": 12,
+          "height": 0
+        },
+        {
+          "ix": 14,
+          "iy": 13,
+          "height": 0
+        },
+        {
+          "ix": 20,
+          "iy": 14,
+          "height": 0.3
+        },
+        {
+          "ix": 26,
+          "iy": 15,
+          "height": 0.271892
+        },
+        {
+          "ix": 32,
+          "iy": 16,
+          "height": 0.018918
+        },
+        {
+          "ix": 38,
+          "iy": 17,
+          "height": -0.234055
+        },
+        {
+          "ix": 44,
+          "iy": 18,
+          "height": -0.487029
+        },
+        {
+          "ix": 50,
+          "iy": 19,
+          "height": -0.543245
+        },
+        {
+          "ix": 56,
+          "iy": 20,
+          "height": -0.543245
+        }
+      ]
+    },
+    {
+      "name": "Rough ground with seed",
+      "course": {
+        "schema": 1,
+        "name": "Rough ground with seed",
+        "speed_mps": 0.5,
+        "grip": 1,
+        "seed": 42,
+        "note": "fixture: rough with seed",
+        "pieces": [
+          {
+            "type": "flat",
+            "length_m": 1.5
+          },
+          {
+            "type": "rough",
+            "length_m": 6,
+            "rough_cm": 4
+          },
+          {
+            "type": "flat",
+            "length_m": 2
+          }
+        ],
+        "patches": []
+      },
+      "ground_hash": "da6786d1",
+      "nx": 51,
+      "ny": 21,
+      "x_end": 13.5,
+      "goal_x": 11.5,
+      "samples": [
+        {
+          "ix": 0,
+          "iy": 0,
+          "height": 0
+        },
+        {
+          "ix": 5,
+          "iy": 1,
+          "height": 0
+        },
+        {
+          "ix": 10,
+          "iy": 2,
+          "height": 0
+        },
+        {
+          "ix": 15,
+          "iy": 3,
+          "height": -0.02
+        },
+        {
+          "ix": 21,
+          "iy": 4,
+          "height": -0.02
+        },
+        {
+          "ix": 26,
+          "iy": 5,
+          "height": 0
+        },
+        {
+          "ix": 31,
+          "iy": 6,
+          "height": -0.01
+        },
+        {
+          "ix": 37,
+          "iy": 7,
+          "height": 0
+        },
+        {
+          "ix": 42,
+          "iy": 8,
+          "height": 0
+        },
+        {
+          "ix": 47,
+          "iy": 9,
+          "height": 0
+        },
+        {
+          "ix": 2,
+          "iy": 11,
+          "height": 0
+        },
+        {
+          "ix": 7,
+          "iy": 12,
+          "height": 0
+        },
+        {
+          "ix": 12,
+          "iy": 13,
+          "height": 0
+        },
+        {
+          "ix": 18,
+          "iy": 14,
+          "height": -0.04
+        },
+        {
+          "ix": 23,
+          "iy": 15,
+          "height": 0.01
+        },
+        {
+          "ix": 28,
+          "iy": 16,
+          "height": 0.02
+        },
+        {
+          "ix": 34,
+          "iy": 17,
+          "height": 0
+        },
+        {
+          "ix": 39,
+          "iy": 18,
+          "height": 0
+        },
+        {
+          "ix": 44,
+          "iy": 19,
+          "height": 0
+        },
+        {
+          "ix": 50,
+          "iy": 20,
+          "height": 0
+        }
+      ]
+    },
+    {
+      "name": "Two wet patches on flat and slope",
+      "course": {
+        "schema": 1,
+        "name": "Two wet patches on flat and slope",
+        "speed_mps": 0.6,
+        "grip": 1,
+        "seed": 7,
+        "note": "fixture: two patches",
+        "pieces": [
+          {
+            "type": "flat",
+            "length_m": 4
+          },
+          {
+            "type": "slope",
+            "direction": "up",
+            "run_m": 5,
+            "slope_deg": 6
+          }
+        ],
+        "patches": [
+          {
+            "start_m": 1.8,
+            "length_m": 1.8,
+            "grip": 0.5,
+            "label": "wet"
+          },
+          {
+            "start_m": 6,
+            "length_m": 2.1,
+            "grip": 0.2,
+            "label": "ice"
+          }
+        ]
+      },
+      "ground_hash": "6caf8862",
+      "nx": 50,
+      "ny": 21,
+      "x_end": 13.2,
+      "goal_x": 11,
+      "samples": [
+        {
+          "ix": 0,
+          "iy": 0,
+          "height": 0
+        },
+        {
+          "ix": 5,
+          "iy": 1,
+          "height": 0
+        },
+        {
+          "ix": 10,
+          "iy": 2,
+          "height": 0
+        },
+        {
+          "ix": 15,
+          "iy": 3,
+          "height": 0
+        },
+        {
+          "ix": 20,
+          "iy": 4,
+          "height": 0
+        },
+        {
+          "ix": 26,
+          "iy": 5,
+          "height": 0.136636
+        },
+        {
+          "ix": 31,
+          "iy": 6,
+          "height": 0.294292
+        },
+        {
+          "ix": 36,
+          "iy": 7,
+          "height": 0.451948
+        },
+        {
+          "ix": 41,
+          "iy": 8,
+          "height": 0.525521
+        },
+        {
+          "ix": 46,
+          "iy": 9,
+          "height": 0.525521
+        },
+        {
+          "ix": 2,
+          "iy": 11,
+          "height": 0
+        },
+        {
+          "ix": 7,
+          "iy": 12,
+          "height": 0
+        },
+        {
+          "ix": 12,
+          "iy": 13,
+          "height": 0
+        },
+        {
+          "ix": 17,
+          "iy": 14,
+          "height": 0
+        },
+        {
+          "ix": 22,
+          "iy": 15,
+          "height": 0.01051
+        },
+        {
+          "ix": 28,
+          "iy": 16,
+          "height": 0.199698
+        },
+        {
+          "ix": 33,
+          "iy": 17,
+          "height": 0.357354
+        },
+        {
+          "ix": 38,
+          "iy": 18,
+          "height": 0.515011
+        },
+        {
+          "ix": 43,
+          "iy": 19,
+          "height": 0.525521
+        },
+        {
+          "ix": 49,
+          "iy": 20,
+          "height": 0.525521
+        }
+      ]
+    },
+    {
+      "name": "Mountain then stairs up",
+      "course": {
+        "schema": 1,
+        "name": "Mountain then stairs up",
+        "speed_mps": 0.5,
+        "grip": 0.9,
+        "seed": 13,
+        "note": "fixture: ending in stairs",
+        "pieces": [
+          {
+            "type": "mountain",
+            "slope_deg": 14,
+            "rough_cm": 3
+          },
+          {
+            "type": "stairs",
+            "direction": "up",
+            "rise_cm": 6,
+            "tread_cm": 35,
+            "steps": 5
+          }
+        ],
+        "patches": [
+          {
+            "start_m": 6.9,
+            "length_m": 1.5,
+            "grip": 0.3,
+            "label": "very slippery"
+          }
+        ]
+      },
+      "ground_hash": "3a0a1e8b",
+      "nx": 47,
+      "ny": 21,
+      "x_end": 12.3,
+      "goal_x": 10.0629,
+      "samples": [
+        {
+          "ix": 0,
+          "iy": 0,
+          "height": 0
+        },
+        {
+          "ix": 4,
+          "iy": 1,
+          "height": 0
+        },
+        {
+          "ix": 9,
+          "iy": 2,
+          "height": 0.019866
+        },
+        {
+          "ix": 14,
+          "iy": 3,
+          "height": 0.423858
+        },
+        {
+          "ix": 19,
+          "iy": 4,
+          "height": 0.80785
+        },
+        {
+          "ix": 24,
+          "iy": 5,
+          "height": 1.2
+        },
+        {
+          "ix": 29,
+          "iy": 6,
+          "height": 1.2
+        },
+        {
+          "ix": 34,
+          "iy": 7,
+          "height": 1.2
+        },
+        {
+          "ix": 39,
+          "iy": 8,
+          "height": 1.5
+        },
+        {
+          "ix": 44,
+          "iy": 9,
+          "height": 1.5
+        },
+        {
+          "ix": 1,
+          "iy": 11,
+          "height": 0
+        },
+        {
+          "ix": 6,
+          "iy": 12,
+          "height": 0
+        },
+        {
+          "ix": 11,
+          "iy": 13,
+          "height": 0.219462
+        },
+        {
+          "ix": 16,
+          "iy": 14,
+          "height": 0.593454
+        },
+        {
+          "ix": 21,
+          "iy": 15,
+          "height": 0.957446
+        },
+        {
+          "ix": 26,
+          "iy": 16,
+          "height": 1.2
+        },
+        {
+          "ix": 31,
+          "iy": 17,
+          "height": 1.2
+        },
+        {
+          "ix": 36,
+          "iy": 18,
+          "height": 1.5
+        },
+        {
+          "ix": 41,
+          "iy": 19,
+          "height": 1.5
+        },
+        {
+          "ix": 46,
+          "iy": 20,
+          "height": 1.5
+        }
+      ]
+    }
+  ]
+}

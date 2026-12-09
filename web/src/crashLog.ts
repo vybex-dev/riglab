@@ -7,6 +7,8 @@
 //
 // Records live on the viewer's device (localStorage) and leave it as one JSON file.
 import { cleanChallenge, type Challenge } from "./challenge.ts";
+import { cleanCourse, describeCourse, type Course } from "./course.ts";
+import type { CourseReport } from "./courseReport.ts";
 import type { FallReason } from "./fallDetector.ts";
 
 export type Frame = { t: number; q: number[] }; // q = the robot's pose: x y z, quaternion, 12 joint angles
@@ -26,6 +28,10 @@ export type CrashRecord = {
   position: { x: number; y: number; z: number };
   /** The last 2 seconds before the failure, one frame per decision (50 per second). */
   last2s: Frame[];
+  /** Full course definition (present only for crashes on a custom course). */
+  course?: Course;
+  /** Structured diagnostic facts for course crashes (present only with course). */
+  course_report?: CourseReport;
 };
 
 const KEY = "riglab.crashes.v1";
@@ -85,8 +91,19 @@ export function describeChallenge(c: Challenge): string {
   }
 }
 
+/** A short human description of a crash record's ground (course or single challenge). */
+export function describeRecord(r: CrashRecord): string {
+  return r.course ? describeCourse(r.course) : describeChallenge(r.challenge);
+}
+
 export function describeCrash(r: CrashRecord): string {
-  return `${describeChallenge(r.challenge)} | ${REASON_TEXT[r.reason]} at ${r.time.toFixed(1)} s | ${r.policy.id}`;
+  return `${describeRecord(r)} | ${REASON_TEXT[r.reason]} at ${r.time.toFixed(1)} s | ${r.policy.id}`;
+}
+
+function isValidCourseInput(c: unknown): boolean {
+  if (typeof c !== "object" || c === null || Array.isArray(c)) return false;
+  const obj = c as Record<string, unknown>;
+  return obj.schema === 1 && Array.isArray(obj.pieces) && obj.pieces.length > 0;
 }
 
 /** Make sure something read from storage or from a file really is a crash record. */
@@ -96,7 +113,18 @@ function check(x: unknown): CrashRecord | null {
   if (!r.policy || typeof r.policy.id !== "string" || typeof r.policy.file !== "string") return null;
   if (typeof r.time !== "number" || !r.position || !Array.isArray(r.last2s) || !Array.isArray(r.shoves) || !Array.isArray(r.speed_changes)) return null;
   if (!r.last2s.every((f) => f && typeof f.t === "number" && Array.isArray(f.q))) return null;
-  return { ...(r as CrashRecord), challenge: cleanChallenge(r.challenge).challenge };
+  const out: CrashRecord = { ...(r as CrashRecord), challenge: cleanChallenge(r.challenge).challenge };
+  if (isValidCourseInput(r.course)) {
+    out.course = cleanCourse(r.course).course;
+  } else {
+    delete out.course;
+  }
+  if (typeof r.course_report === "object" && r.course_report !== null && !Array.isArray(r.course_report)) {
+    out.course_report = r.course_report;
+  } else {
+    delete out.course_report;
+  }
+  return out;
 }
 
 export function exportText(list: CrashRecord[]): string {

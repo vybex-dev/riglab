@@ -172,7 +172,9 @@
         padding: 0 30px 0 10px;
         -webkit-appearance: none;
         appearance: none;
+        min-width: 0;
         max-width: 100%;
+        text-overflow: ellipsis;
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%235d6874' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
         background-repeat: no-repeat;
         background-position: right 11px center;
@@ -301,7 +303,9 @@
       }
       .rail {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         grid-template-rows: minmax(0, 1fr) auto;
+        min-width: 0;
         min-height: 0;
         background: var(--panel);
         border-right: 1px solid var(--line);
@@ -313,12 +317,15 @@
       }
       .rail-scroll {
         overflow-y: auto;
+        overflow-x: hidden;
+        min-width: 0;
         padding: 0 20px 18px;
         scrollbar-width: thin;
       }
       .rail section {
         padding: 16px 0 18px;
         border-top: 1px solid var(--line2);
+        min-width: 0;
       }
       .rail section:first-child {
         border-top: 0;
@@ -339,7 +346,23 @@
       }
       .rail .stack {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: 10px;
+        min-width: 0;
+      }
+      .rail .btn {
+        max-width: 100%;
+        white-space: normal;
+        height: auto;
+        min-height: 32px;
+        padding-top: 5px;
+        padding-bottom: 5px;
+        text-align: center;
+      }
+      .rail .btn.sm {
+        min-height: 28px;
+        padding-top: 4px;
+        padding-bottom: 4px;
       }
       .f {
         display: grid;
@@ -450,16 +473,21 @@
       .row2 {
         display: flex;
         gap: 8px;
+        min-width: 0;
       }
       .row2 > * {
         flex: 1;
+        min-width: 0;
       }
       .row3 {
         display: flex;
+        flex-wrap: wrap;
         gap: 6px;
+        min-width: 0;
       }
       .row3 > * {
         flex: 1;
+        min-width: 0;
       }
       .photo {
         position: relative;
@@ -1051,6 +1079,139 @@
         display: none;
       }
 
+      /* ---- custom course builder */
+      .course-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border: 1px solid rgba(47, 111, 228, 0.35);
+        border-radius: var(--rs);
+        background: rgba(47, 111, 228, 0.08);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .course-card {
+        padding: 8px 9px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+        min-width: 0;
+      }
+      .course-card-hd {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+      }
+      .course-card-hd select {
+        height: 28px;
+        padding: 0 24px 0 8px;
+        font-size: 12.5px;
+        flex: 1 1 72px;
+        min-width: 0;
+      }
+      .course-idx {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--steel);
+        min-width: 18px;
+      }
+      .course-mini-btns {
+        display: flex;
+        gap: 3px;
+        flex: none;
+        margin-left: auto;
+      }
+      .course-mini-btns .btn.sm {
+        height: 26px;
+        min-height: 26px;
+        padding: 0 6px;
+        font-size: 12px;
+      }
+      .course-patch-grid {
+        display: flex;
+        align-items: end;
+        gap: 6px;
+        min-width: 0;
+      }
+      .course-mini-lbl {
+        flex: 1;
+        min-width: 0;
+        display: grid;
+        gap: 2px;
+        font-size: 11px;
+        color: var(--steel);
+      }
+      .f label.outside {
+        color: var(--adjust);
+        font-weight: 600;
+      }
+      .course-badge {
+        padding: 5px 8px;
+        border-radius: var(--rs);
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.35;
+      }
+      .course-badge.ok {
+        background: rgba(20, 128, 74, 0.12);
+        color: var(--ok);
+      }
+      .course-badge.warn {
+        background: rgba(143, 86, 0, 0.12);
+        color: var(--adjust);
+      }
+      #coursePreview {
+        width: 100%;
+        height: 80px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+        display: block;
+      }
+      .reg-wrap {
+        max-height: 220px;
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+      }
+      .reg-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11.5px;
+      }
+      .reg-table th,
+      .reg-table td {
+        padding: 5px 6px;
+        text-align: left;
+        border-bottom: 1px solid var(--line2);
+        vertical-align: top;
+      }
+      .reg-table th {
+        font-weight: 650;
+        color: var(--steel);
+        background: var(--panel);
+        position: sticky;
+        top: 0;
+      }
+      .reg-pass {
+        color: var(--ok);
+        font-weight: 650;
+      }
+      .reg-fail {
+        color: var(--fall);
+        font-weight: 650;
+      }
+
       /* ---- footer */
       .foot {
         display: flex;
@@ -1385,6 +1546,88 @@
             </div>
           </section>
 
+          <section id="courseSection">
+            <h2>Custom course</h2>
+            <div class="stack">
+              <div id="courseModeBanner" class="course-banner" hidden>
+                <span>Course mode.</span>
+                <button id="courseExit" class="btn sm" type="button">
+                  Back to single challenge
+                </button>
+              </div>
+              <select id="courseSelect" aria-label="Saved or preset courses"></select>
+              <div class="row2">
+                <button id="courseLoad" class="btn sm solid" type="button">
+                  Load
+                </button>
+                <button id="courseNew" class="btn sm" type="button">
+                  New course
+                </button>
+              </div>
+              <input
+                id="courseName"
+                type="text"
+                maxlength="60"
+                placeholder="Course name"
+                aria-label="Course name"
+              />
+              <div id="courseGripWrap"></div>
+              <div class="row2" style="align-items: end">
+                <label class="f" style="display: block">
+                  <span>Seed</span>
+                  <input id="courseSeed" type="number" min="0" step="1" />
+                </label>
+                <button
+                  id="courseNewSeed"
+                  class="btn sm"
+                  type="button"
+                  style="flex: none; max-width: 104px"
+                >
+                  New
+                </button>
+              </div>
+              <input
+                id="courseNote"
+                type="text"
+                maxlength="200"
+                placeholder="Course note (optional)"
+                aria-label="Course note"
+              />
+              <div class="stack" id="coursePieces"></div>
+              <div class="row2">
+                <select id="courseAddPieceType" aria-label="Piece type to add"></select>
+                <button id="courseAddPiece" class="btn sm" type="button" style="flex: none">
+                  Add piece
+                </button>
+              </div>
+              <div class="stack" id="coursePatches"></div>
+              <button id="courseAddPatch" class="btn sm" type="button">
+                Add wet patch
+              </button>
+              <canvas id="coursePreview" width="300" height="80" aria-label="Course side profile preview"></canvas>
+              <div id="courseRangeBadge" class="course-badge ok">Inside trained range</div>
+              <p class="note" id="courseChanges" aria-live="polite"></p>
+              <div class="row3">
+                <button id="courseSave" class="btn sm solid" type="button">Save</button>
+                <button id="courseExport" class="btn sm" type="button">Export JSON</button>
+                <button id="courseImport" class="btn sm" type="button">Import JSON</button>
+              </div>
+              <div class="row2">
+                <button id="courseCopy" class="btn sm" type="button">Copy JSON</button>
+                <button id="courseDelete" class="btn sm" type="button">Delete saved</button>
+              </div>
+              <button id="courseFromChallenge" class="btn sm" type="button">
+                Make a course from the current challenge
+              </button>
+              <input
+                type="file"
+                id="courseImportFile"
+                accept=".json,application/json"
+                hidden
+              />
+            </div>
+          </section>
+
           <section>
             <h2>Walk command</h2>
             <div class="stack">
@@ -1578,7 +1821,7 @@
               </div>
               <div class="why" id="why" hidden></div>
               <div class="clock">
-                <span id="t_time">0.0</span><small>s</small>
+                <span id="t_time">0.0</span><small>s</small><small id="t_left" hidden></small>
               </div>
               <div class="mg">
                 <div>
@@ -1653,6 +1896,7 @@
         <section class="tele" id="tele" aria-label="Run telemetry">
           <div class="verdict">
             <p class="sc" id="scenarioLine"></p>
+            <p class="sc" id="courseTelemetry" hidden></p>
             <h2 id="headline" data-tone="idle">Loading policy...</h2>
             <p id="subline"></p>
             <div class="acts">
@@ -1710,6 +1954,18 @@
                 ><input type="checkbox" id="slowmo" /> Watch in slow
                 motion</label
               >
+              <button id="rerunCourseCrashes" class="btn sm" type="button">
+                Re-run all course crashes
+              </button>
+              <p class="note" id="regressionStatus" aria-live="polite"></p>
+              <div id="regressionPanel" class="stack" hidden>
+                <div id="regressionSummary" class="note" style="font-weight: 600"></div>
+                <div id="regressionTableWrap" class="reg-wrap"></div>
+                <div class="row2">
+                  <button id="regressionCopy" class="btn sm" type="button">Copy JSON</button>
+                  <button id="regressionDownload" class="btn sm" type="button">Download JSON</button>
+                </div>
+              </div>
             </div>
           </section>
 

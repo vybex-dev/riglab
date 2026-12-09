@@ -12,12 +12,21 @@ from __future__ import annotations
 
 import math
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import mujoco
 import numpy as np
 
 from mjlab.terrains import config as terrain_presets
+from riglab.course_world import (
+    CELL,
+    LANE_HALF,
+    X_START,
+    course_heights,
+    course_slabs,
+    course_zones,
+    layout_course,
+)
 from riglab.practice import degrees_to_slope, load_practice
 from mjlab.terrains.heightfield_terrains import color_by_height
 from mjlab.terrains.terrain_generator import (
@@ -136,6 +145,122 @@ class MountainTerrainCfg(SubTerrainCfg):
         return TerrainOutput(origin=origin, geometries=[TerrainGeometry(geom=geom, hfield=field)])
 
 
+@dataclass(kw_only=True)
+class CourseTerrainCfg(SubTerrainCfg):
+    """Multi-piece course snippet tile with wet-patch friction zones and stair boxes."""
+
+    courses: list[dict] = field(default_factory=list)
+    spawn_x_m: float = 0.75
+
+    def function(
+        self, difficulty: float, spec: mujoco.MjSpec, rng: np.random.Generator
+    ) -> TerrainOutput:
+        del difficulty
+        body = spec.body("terrain")
+        course = self.courses[int(rng.integers(0, len(self.courses)))]
+        layout = layout_course(course)
+        raw = course_heights(course, layout)
+        slabs = course_slabs(course, layout)
+
+        # Tile covers x in [0, size[0]], so course x spans [-spawn_x_m, size[0] - spawn_x_m].
+        # Pad raw if shorter than course x = 7.2 m, then slice to columns 3..29 (course x = -0.6..7.2 -> tile x = 0.15..7.95).
+        c_tile_start = 3  # course x = -0.6 -> tile x = 0.15
+        c_tile_end = 29  # course x = 7.2 -> tile x = 7.95
+        if raw.shape[1] <= c_tile_end:
+            pad_cols = c_tile_end + 1 - raw.shape[1]
+            last_z = float(layout["spans"][-1]["z1"])
+            pad = np.full((raw.shape[0], pad_cols), last_z, dtype=np.float64)
+            raw_tile = np.concatenate([raw, pad], axis=1)
+            layout_tile = dict(layout, nx=raw_tile.shape[1])
+        else:
+            raw_tile = raw
+            layout_tile = layout
+
+        zones = course_zones(course, layout_tile, raw_tile)
+        # Repeat edge rows sideways (3 on each side: 27 rows total) to fill the 8 m tile width.
+        pad_y = max(0, int(round((self.size[1] / 2.0 - LANE_HALF) / CELL)))
+        ry_tile = self.size[1] / 2.0
+        min_h = float(np.min(raw_tile[:, c_tile_start : c_tile_end + 1]))
+        for s in slabs:
+            min_h = min(min_h, float(s["top"]))
+        safety_z = min(-0.4, min_h - 0.5)
+
+        geometries: list[TerrainGeometry] = []
+        uid = uuid.uuid4().hex[:10]
+
+        for z_idx, z in enumerate(zones):
+            cs = max(c_tile_start, z["col_start"])
+            ce = min(c_tile_end, z["col_end"])
+            if ce <= cs:
+                continue
+            sub = raw_tile[:, cs : ce + 1]
+            if pad_y > 0:
+                top_rows = np.repeat(sub[:1, :], pad_y, axis=0)
+                bot_rows = np.repeat(sub[-1:, :], pad_y, axis=0)
+                sub_wide = np.concatenate([top_rows, sub, bot_rows], axis=0)
+            else:
+                sub_wide = sub
+            lo = float(np.min(sub_wide))
+            hi = float(np.max(sub_wide))
+            elev = max(hi - lo, 0.001)
+            norm = ((sub_wide - lo) / elev).astype(np.float32)
+            base_thick = max(0.05, elev)
+            cols = ce - cs + 1
+            rx = ((cols - 1) * CELL) / 2.0
+            x_first_tile = X_START + cs * CELL + self.spawn_x_m
+
+            field_obj = spec.add_hfield(
+                name=f"course_hf_{uid}_{z_idx}",
+                size=[rx, ry_tile, elev, base_thick],
+                nrow=int(sub_wide.shape[0]),
+                ncol=cols,
+                userdata=norm.flatten().tolist(),
+            )
+            rgba = (0.36, 0.56, 0.86, 1.0) if z["from_patch"] else (0.46, 0.51, 0.57, 1.0)
+            geom = body.add_geom(
+                name=f"course_zone_{uid}_{z_idx}",
+                type=mujoco.mjtGeom.mjGEOM_HFIELD,
+                hfieldname=field_obj.name,
+                pos=[x_first_tile + rx, self.size[1] / 2.0, lo],
+                rgba=rgba,
+                contype=1,
+                conaffinity=2,
+                priority=2,
+                friction=[float(z["grip"]), 0.005, 0.0001],
+            )
+            geometries.append(TerrainGeometry(geom=geom, hfield=field_obj, color=rgba))
+
+        for s_idx, s in enumerate(slabs):
+            tx0 = float(s["x0"]) + self.spawn_x_m
+            tx1 = float(s["x1"]) + self.spawn_x_m
+            if tx0 >= self.size[0] or tx1 <= 0.0:
+                continue
+            tx0 = max(0.0, tx0)
+            tx1 = min(self.size[0], tx1)
+            hx = (tx1 - tx0) / 2.0
+            if hx <= 1e-4:
+                continue
+            top = float(s["top"])
+            cz = (top + safety_z) / 2.0
+            hz = (top - safety_z) / 2.0
+            rgba = (0.36, 0.56, 0.86, 1.0) if s["from_patch"] else (0.50, 0.55, 0.61, 1.0)
+            geom = body.add_geom(
+                name=f"course_box_{uid}_{s_idx}",
+                type=mujoco.mjtGeom.mjGEOM_BOX,
+                pos=[(tx0 + tx1) / 2.0, self.size[1] / 2.0, cz],
+                size=[hx, ry_tile, hz],
+                rgba=rgba,
+                contype=1,
+                conaffinity=2,
+                priority=2,
+                friction=[float(s["grip"]), 0.005, 0.0001],
+            )
+            geometries.append(TerrainGeometry(geom=geom, color=rgba))
+
+        origin = np.array([self.spawn_x_m, self.size[1] / 2.0, 0.0])
+        return TerrainOutput(origin=origin, geometries=geometries)
+
+
 def _practice_terrains(practice: dict) -> dict:
     """Extra sub-terrains for an improvement run: the same kinds of ground, ranges narrowed to the failures."""
     out = {}
@@ -189,15 +314,28 @@ def make_riglab_terrains_cfg(practice_path: str | None = None) -> TerrainGenerat
         # The generator gives each ground type whole columns (1 column = 1/num_cols of the ground),
         # so 20 columns and no type below 5%, or small types would get no column at all.
         cfg.num_cols = PRACTICE_NUM_COLS
-        floor = 1.0 / PRACTICE_NUM_COLS
-        old_total = sum(t.proportion for k, t in base.items() if k != "flat")
+        non_flat = [k for k in base if k != "flat"]
+        floor = min(1.0 / PRACTICE_NUM_COLS, mix["old_mix"] / max(1, len(non_flat)))
+        old_total = sum(base[k].proportion for k in non_flat)
         for k, t in base.items():
             t.proportion = mix["flat"] if k == "flat" else max(floor, t.proportion * mix["old_mix"] / old_total)
         extra = _practice_terrains(practice)
-        # Whatever the floors added is taken from the biggest old ground type, so the total stays 1.
+        if practice.get("course_cases"):
+            snippets = [c["course"] for c in practice["course_cases"]] + [
+                c["course"] for c in practice.get("course_variations", [])
+            ]
+            extra["practice_courses"] = CourseTerrainCfg(
+                proportion=mix["courses"],
+                courses=snippets,
+            )
+        # Whatever the floors added is taken from the biggest old ground type(s), so the total stays 1.
         excess = sum(t.proportion for t in base.values()) + sum(t.proportion for t in extra.values()) - 1.0
-        biggest = max((t for k, t in base.items() if k != "flat"), key=lambda t: t.proportion)
-        biggest.proportion = max(floor, biggest.proportion - excess)
+        for t in sorted((base[k] for k in non_flat), key=lambda x: x.proportion, reverse=True):
+            if excess <= 1e-9:
+                break
+            give = min(excess, max(0.0, t.proportion - floor))
+            t.proportion -= give
+            excess -= give
         base.update(extra)
     return cfg
 

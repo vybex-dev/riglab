@@ -335,3 +335,24 @@ Copyright 2026 Harsh. Licensed under the [Apache License, Version 2.0](LICENSE).
 - [mjlab](https://github.com/mujocolab/mjlab) for the training framework and the Unitree G1 task this one builds on.
 - [RobotExpressive](https://threejs.org/examples/#webgl_animation_skinning_morph) by Tomás Laulhé (modified by Don McCurdy), the visual model the body was measured from.
 - [three.js](https://threejs.org/) and [ONNX Runtime Web](https://onnxruntime.ai/) for rendering and in-browser inference.
+
+## Custom courses
+
+The Challenge page (`web/challenge.html`) includes a **Custom course** builder for chaining pieces (`flat`, `stairs`, `slope`, `mountain`, `rough`) with full-width wet-floor patches (lower friction).
+
+- **Course geometry parity**: `uv run python tests/course_parity.py` verifies that `src/riglab/course_world.py` matches `web/src/courseGround.ts` (`tests/course_fixtures.json`).
+- **Practice set from v2 crash exports**: `uv run python tests/build_practice_set.py <export.json>` extracts `<= 5.4 m` training snippets around `needs_practice` and `cant_see` failures (pass `--include-stretch` for `stretch`; `beyond_robot` is never included).
+- **Check proportions**: `uv run python training/check_practice.py training/practice_set.json` verifies sub-terrain shares sum to `1.0`.
+- **Re-run in browser & Python**: Use **Re-run all course crashes** on `challenge.html` or run `uv run python tests/score_courses.py <checkpoint.pt> <export.json>` to check how many previously failed courses now pass.
+
+### Release gate
+
+A new policy is added to `policies/policies.json` only if, on the frozen 500-case tests, it scores at least:
+
+- **walk**: 99.0% (v1: 99.6%)
+- **slope**: 97.0% (v1: 98.0%)
+- **stairs**: 95.0% (v1: 96.4%)
+- **mountain**: 78.0% (v1: 79.8%)
+
+**and** passes more of the saved failed courses than v1 does.
+

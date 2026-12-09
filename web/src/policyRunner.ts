@@ -54,6 +54,7 @@ export class PolicyRunner {
   private prevFootPos = [0, 0, 0, 0]; // Lx, Ly, Rx, Ry from previous decision
   private obsQueue: Float32Array[] = [];
   private lastSlip = [false, false];
+  private latestScan: number[] = [];
 
   private readonly mujoco: MainModule;
   private readonly model: MjModel;
@@ -157,7 +158,13 @@ export class PolicyRunner {
     for (const n of this.command) obs[k++] = n; //               command
     for (const n of this.groundSamples()) obs[k++] = n; //       height_scan (105 numbers)
     if (k !== spec.observation.total) throw new Error(`built ${k} inputs, expected ${spec.observation.total}`);
+    this.latestScan = Array.from(obs.subarray(k - spec.ground_samples.count, k));
     return obs;
+  }
+
+  /** Return a copy of the 105 ground distances from the most recent buildObservation() call. */
+  lastScan(): number[] {
+    return [...this.latestScan];
   }
 
   /** 105 distances (m) from the torso straight down to the ground. Twin of ground_samples(). */

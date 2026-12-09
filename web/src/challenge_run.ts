@@ -5,13 +5,25 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as ort from "onnxruntime-web/wasm";
 import { PhysicsBody, stageTheme } from "./physicsBody.ts";
 import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
-import { EXTREME_LIMITS, LIMITS, PRESETS, challengeFromQuery, challengeToQuery, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
+import { DEFAULT_CHALLENGE, EXTREME_LIMITS, LIMITS, PRESETS, challengeFromQuery, challengeToQuery, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
+import { cleanCourse, describeCourse, proxyChallenge, type Course, type Piece } from "./course.ts";
+import { buildCourseWorld, type CourseWorld } from "./courseWorld.ts";
+import { FootSlipTracker, buildCourseReport } from "./courseReport.ts";
+import {
+  REGRESSION_RATE,
+  downloadRegressionReport,
+  regressionReportText,
+  renderRegressionResults,
+  runCourseRegression,
+  type RegressionReport,
+} from "./courseRegression.ts";
+import { CourseBuilder } from "./courseBuilder.ts";
 import { buildWorld } from "./terrain.ts";
 import { FallDetector, type Verdict } from "./fallDetector.ts";
 import { AiError, askAi, warmAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import {
-  REASON_TEXT, describeChallenge, describeCrash, downloadText, exportText, loadCrashes, parseImport, saveCrashes,
+  REASON_TEXT, describeChallenge, describeCrash, describeRecord, downloadText, exportText, loadCrashes, parseImport, saveCrashes,
   type CrashRecord, type Frame,
 } from "./crashLog.ts";
 import { Telemetry } from "./compareCharts.ts";
@@ -135,6 +147,11 @@ let verdict: Verdict | null = null; // only the FIRST failure is kept
 let stopOnFail = true;
 let finishedAt: number | null = null;
 let goalX: number | null = null;
+let activeCourse: Course | null = null;
+let activeCourseWorld: CourseWorld | null = null;
+let timeLimit: number | null = null;
+let timedOutAt: number | null = null;
+let slipTracker: FootSlipTracker | null = null;
 let detector!: FallDetector;
 let busy = false;
 let owed = 0;
@@ -163,7 +180,9 @@ let scanOverlay: ReturnType<typeof createScanOverlay> | null = null;
 
 let crashes: CrashRecord[] = loadCrashes();
 let replay: { frames: Frame[]; startedAt: number; rate: number; label: string } | null = null;
-let script: { record: CrashRecord; shoveIdx: number; speedIdx: number; matched: boolean | null } | null = null;
+let script: { record: CrashRecord; shoveIdx: number; speedIdx: number; matched: boolean | null; regression?: boolean } | null = null;
+let regressionRunning = false;
+let lastRegression: RegressionReport | null = null;
 
 const idle = async () => {
   while (busy) await new Promise((r) => setTimeout(r, 5));
@@ -171,7 +190,7 @@ const idle = async () => {
 
 const runLabel = () => {
   if (script && script.matched !== null) return "Done";
-  if ((verdict && stopOnFail) || finishedAt !== null) return "Run again";
+  if ((verdict && stopOnFail) || finishedAt !== null || timedOutAt !== null) return "Run again";
   return runner?.time > 0 ? "Resume" : "Run policy";
 };
 function setRunning(on: boolean) {
@@ -203,6 +222,7 @@ function resetRobot() {
   setRunning(false);
   verdict = null;
   finishedAt = null;
+  timedOutAt = null;
   detector.reset();
   owed = 0;
   steps = 0;
@@ -215,8 +235,10 @@ function resetRobot() {
   fullTrace = [];
   speedChanges = [];
   initialSpeed = challenge.speed_mps;
+  timeLimit = activeCourse && goalX !== null && initialSpeed >= 0.2 ? goalX / (0.5 * initialSpeed) + 3 : null;
   body.data.xfrc_applied.fill(0);
   runner.reset();
+  slipTracker?.reset(body.data);
   runner.command[0] = challenge.speed_mps;
   runner.command[2] = turnRate;
   runner.sensorDelaySteps = sensorDelaySteps;
@@ -233,12 +255,12 @@ function resetRobot() {
 
 function addCrash(v: Verdict) {
   const round = (n: number) => Number(n.toFixed(4));
-  const record: CrashRecord = {
-    schema: 1,
-    id: "crash-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+  const id = "crash-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const baseRecord = {
+    schema: 1 as const,
+    id,
     created: new Date().toISOString(),
     policy: { id: currentPolicy.id, label: currentPolicy.label, file: currentPolicy.file },
-    challenge: { ...challenge, speed_mps: initialSpeed },
     speed_changes: speedChanges.filter((c) => c.t <= v.time),
     shoves: shoves.filter((s) => s.t <= v.time),
     reason: v.reason,
@@ -247,12 +269,59 @@ function addCrash(v: Verdict) {
     position: { x: v.x, y: v.y, z: v.z },
     last2s: trace.map((f) => ({ t: round(f.t), q: f.q.map(round) })),
   };
+  let record: CrashRecord;
+  if (activeCourse && activeCourseWorld) {
+    const courseForRecord: Course = { ...activeCourse, speed_mps: initialSpeed };
+    const pInfo = activeCourseWorld.pieceAt(v.x);
+    const failingPieceIndex = pInfo
+      ? pInfo.index
+      : v.x < activeCourseWorld.pieces[0].x0
+        ? 0
+        : activeCourseWorld.pieces.length - 1;
+    const gripAtFailure = activeCourseWorld.gripAt(v.x).grip;
+    const challengeProxy = proxyChallenge(courseForRecord, failingPieceIndex, gripAtFailure);
+    const courseReport = buildCourseReport({
+      course: courseForRecord,
+      world: activeCourseWorld,
+      verdict: v,
+      scan: runner.lastScan(),
+      slipMaxMps: slipTracker?.maxInLast2s(v.time) ?? null,
+    });
+    record = {
+      ...baseRecord,
+      challenge: challengeProxy,
+      course: courseForRecord,
+      course_report: courseReport,
+    };
+  } else {
+    record = {
+      ...baseRecord,
+      challenge: { ...challenge, speed_mps: initialSpeed },
+    };
+  }
   crashes = saveCrashes([record, ...crashes]);
   renderCrashList(record.id);
 }
 
+function setCourseModeUi(on: boolean) {
+  $<HTMLSelectElement>("preset").disabled = on;
+  $<HTMLTextAreaElement>("aiText").disabled = on;
+  $<HTMLInputElement>("aiPhoto").disabled = on;
+  $<HTMLButtonElement>("aiAsk").disabled = on;
+  $<HTMLButtonElement>("aiPhotoClear").disabled = on;
+  document.querySelectorAll<HTMLButtonElement>("#groundChips button, #dirChips button").forEach((b) => (b.disabled = on));
+  for (const { input } of sliderEls.values()) input.disabled = on;
+  $<HTMLInputElement>("unclamped").disabled = on;
+  $<HTMLInputElement>("seed").disabled = on;
+  $<HTMLButtonElement>("newSeed").disabled = on;
+  $<HTMLInputElement>("note").disabled = on;
+  $<HTMLButtonElement>("loadJson").disabled = on;
+}
+
 async function loadChallenge(input: unknown, extraChanges: string[] = []) {
   setRunning(false);
+  activeCourse = null;
+  activeCourseWorld = null;
   script = null;
   replay = null;
   lockControls();
@@ -287,12 +356,71 @@ async function loadChallenge(input: unknown, extraChanges: string[] = []) {
   runner = new PolicyRunner(body.mujoco, body.model, body.data, spec, infer);
   runner.lift = world.spawnLift;
   goalX = world.goalX;
+  slipTracker = null;
   detector = new FallDetector(body.mujoco, body.model, body.data);
   torsoId = body.bodyId("torso");
   resetRobot();
+  setCourseModeUi(false);
+  courseBuilder.setCourseState(null);
   showChallenge([...extraChanges, ...cleaned.changes]);
   paintScenario();
   ($("openCompare") as HTMLAnchorElement).href = "compare.html" + challengeToQuery(challenge, unclamped);
+}
+
+async function loadCourse(input: unknown) {
+  setRunning(false);
+  script = null;
+  replay = null;
+  lockControls();
+  const cleaned = cleanCourse(input);
+  activeCourse = cleaned.course;
+  challenge = {
+    ...DEFAULT_CHALLENGE,
+    ground: "flat",
+    speed_mps: activeCourse.speed_mps,
+    grip: activeCourse.grip,
+    seed: activeCourse.seed,
+    note: activeCourse.name,
+  };
+  const world = buildCourseWorld(baseXml, activeCourse);
+  activeCourseWorld = world;
+  const next = await PhysicsBody.fromXml(world.xml, world.finish);
+  await idle();
+  if (activeGhost) {
+    activeGhost.dispose();
+    activeGhost = null;
+  }
+  if (body) body.dispose();
+  body = next;
+  body.setSimParams(massScale, motorScale);
+  next.root.children.filter((o) => o instanceof THREE.AxesHelper).forEach((o) => o.removeFromParent());
+  const beforeMarkers = next.root.children.length;
+  addCourseMarkers(next.root, challenge, world.goalX, world.spawnLift);
+  const finishZ = world.pieces[world.pieces.length - 1]?.z1 ?? 0;
+  for (let i = beforeMarkers + 1; i < next.root.children.length; i++) {
+    next.root.children[i].position.z += finishZ;
+  }
+  next.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.receiveShadow = true;
+    m.castShadow = !(m.geometry instanceof THREE.PlaneGeometry);
+  });
+
+  scanOverlay = createScanOverlay(next.root);
+  scene.add(body.root);
+  runner = new PolicyRunner(body.mujoco, body.model, body.data, spec, infer);
+  runner.lift = world.spawnLift;
+  goalX = world.goalX;
+  slipTracker = new FootSlipTracker(body.mujoco, body.model);
+  detector = new FallDetector(body.mujoco, body.model, body.data);
+  torsoId = body.bodyId("torso");
+  resetRobot();
+  setCourseModeUi(true);
+  courseBuilder.setCourseState(activeCourse, cleaned.changes, cleaned.outside);
+  syncSpeed();
+  $<HTMLTextAreaElement>("json").value = JSON.stringify(activeCourse, null, 2);
+  paintScenario();
 }
 
 // ------------------------------------------------------------------ the challenge controls
@@ -339,7 +467,7 @@ for (const def of SLIDERS) {
 
 const speedInput = $<HTMLInputElement>("speed");
 function syncSpeed() {
-  const [, hi] = unclamped ? EXTREME_LIMITS.speed_mps : LIMITS.speed_mps;
+  const [, hi] = activeCourse ? [0, 1.5] : unclamped ? EXTREME_LIMITS.speed_mps : LIMITS.speed_mps;
   speedInput.min = "0";
   speedInput.max = String(hi);
   speedInput.step = "0.1";
@@ -350,12 +478,16 @@ function syncSpeed() {
 speedInput.oninput = () => {
   const v = Number(speedInput.value);
   challenge.speed_mps = v;
+  if (activeCourse) {
+    activeCourse.speed_mps = v;
+    courseBuilder.setSpeed(v);
+  }
   syncSpeed();
   runner.command[0] = v; // live: no rebuild
   const t = Number(runner.time.toFixed(2));
   if (speedChanges.length && speedChanges[speedChanges.length - 1].t === t) speedChanges[speedChanges.length - 1].speed_mps = v;
   else speedChanges.push({ t, speed_mps: v });
-  $<HTMLTextAreaElement>("json").value = JSON.stringify(challenge);
+  $<HTMLTextAreaElement>("json").value = JSON.stringify(activeCourse ?? challenge);
 };
 
 const turnInput = $<HTMLInputElement>("turn");
@@ -410,6 +542,7 @@ function showChallenge(changes: string[] = []) {
 }
 
 async function applyFields() {
+  if (activeCourse) return;
   lastAiAnswer = null;
   const next: Record<string, unknown> = { ...challenge };
   for (const { input, def } of sliderEls.values()) next[def.key] = Number(input.value);
@@ -663,7 +796,7 @@ policySel.onchange = async () => {
 $("run").onclick = () => {
   if (replay || (script && script.matched !== null)) return;
   if (running) return setRunning(false);
-  if (!script && ((verdict && stopOnFail) || finishedAt !== null)) resetRobot();
+  if (!script && ((verdict && stopOnFail) || finishedAt !== null || timedOutAt !== null)) resetRobot();
   setRunning(true);
 };
 $("reset").onclick = () => {
@@ -764,7 +897,9 @@ async function catchUp() {
       if (script) applyScript();
       body.data.xfrc_applied[6 * torsoId] = shoveLeft > 0 ? SHOVE_FORCE_N : 0;
       if (shoveLeft > 0) shoveLeft--;
+      slipTracker?.capturePrev(body.data);
       await runner.decide();
+      slipTracker?.recordStep(body.model, body.data, runner.time, POLICY_DT);
       steps++;
       const qSnap = Array.from<number>(body.data.qpos.slice(0, body.model.nq));
       trace.push({ t: runner.time, q: qSnap });
@@ -778,16 +913,21 @@ async function catchUp() {
         if (verdict && !script) addCrash(verdict); // only real runs are logged, never re-runs
       }
       if (goalX !== null && finishedAt === null && body.data.qpos[0] >= goalX) finishedAt = runner.time;
-      if (steps % SAMPLE_EVERY === 0 || (!hadVerdict && verdict) || (!hadFinish && finishedAt !== null)) {
+      const hadTimeout = timedOutAt !== null;
+      if (activeCourse && !verdict && finishedAt === null && timedOutAt === null && timeLimit !== null && runner.time >= timeLimit) {
+        timedOutAt = runner.time;
+      }
+      if (steps % SAMPLE_EVERY === 0 || (!hadVerdict && verdict) || (!hadFinish && finishedAt !== null) || (!hadTimeout && timedOutAt !== null)) {
         tele.push(0, runner.time, Math.max(0, body.data.qpos[0]), s.upright);
       }
       if (!hadVerdict && verdict) tele.end(0, verdict.time, "fell");
       else if (!hadFinish && !verdict && finishedAt !== null) tele.end(0, finishedAt, "done");
-      if (script && script.matched === null) {
+      else if (!hadTimeout && timedOutAt !== null) tele.end(0, timedOutAt, "fell");
+      if (script && !script.regression && script.matched === null) {
         if (verdict) script.matched = verdict.reason === script.record.reason && Math.abs(verdict.time - script.record.time) < 0.05;
         else if (finishedAt !== null || runner.time > script.record.time + 3) script.matched = false;
       }
-      if ((verdict && (stopOnFail || script)) || finishedAt !== null || (script && script.matched !== null)) {
+      if ((verdict && (stopOnFail || script)) || finishedAt !== null || timedOutAt !== null || (script && script.matched !== null)) {
         setRunning(false);
         body.data.xfrc_applied.fill(0);
       }
@@ -812,6 +952,10 @@ function applyScript() {
   while (script.speedIdx < rec.speed_changes.length && rec.speed_changes[script.speedIdx].t <= t) {
     const v = rec.speed_changes[script.speedIdx++].speed_mps;
     challenge.speed_mps = v;
+    if (activeCourse) {
+      activeCourse.speed_mps = v;
+      courseBuilder.setSpeed(v);
+    }
     runner.command[0] = v;
     syncSpeed();
   }
@@ -834,10 +978,12 @@ function lockControls() {
 const crashList = $<HTMLSelectElement>("crashList");
 const selectedCrash = () => crashes.find((c) => c.id === crashList.value) ?? null;
 
+const courseKey = (c: Course) => JSON.stringify({ ...c, name: "", note: "", speed_mps: 0 });
+
 function renderCrashList(select?: string) {
   const keep = select ?? crashList.value;
   crashList.replaceChildren();
-  crashes.forEach((c, i) => crashList.add(new Option(`#${crashes.length - i}   ${describeChallenge(c.challenge)} at ${c.time.toFixed(1)} s`, c.id)));
+  crashes.forEach((c, i) => crashList.add(new Option(`#${crashes.length - i}   ${describeRecord(c)} at ${c.time.toFixed(1)} s`, c.id)));
   if (crashes.some((c) => c.id === keep)) crashList.value = keep;
   else if (crashes.length) crashList.selectedIndex = 0;
   $("crashCount").textContent = crashes.length ? `${crashes.length} saved` : "0 saved";
@@ -852,9 +998,21 @@ function renderCrashList(select?: string) {
 }
 function showCrashInfo() {
   const c = selectedCrash();
-  $("crashInfo").textContent = c
-    ? `${cap1(REASON_TEXT[c.reason])}. ${c.detail}\n${c.policy.label} | seed ${c.challenge.seed} | ${c.shoves.length} shove(s) | x = ${c.position.x.toFixed(2)} m | ${new Date(c.created).toLocaleString()}`
-    : "No crashes saved on this device yet. Make the robot fall and it will appear here.";
+  if (!c) {
+    $("crashInfo").textContent = "No crashes saved on this device yet. Make the robot fall and it will appear here.";
+    return;
+  }
+  if (c.course_report) {
+    const rep = c.course_report;
+    $("crashInfo").textContent =
+      `${rep.cause_line}\n` +
+      `Triage: ${rep.triage.kind} — ${rep.triage.why}\n` +
+      `${c.policy.label} | seed ${c.course?.seed ?? c.challenge.seed} | ${c.shoves.length} shove(s) | x = ${c.position.x.toFixed(2)} m | ${new Date(c.created).toLocaleString()}`;
+    return;
+  }
+  $("crashInfo").textContent =
+    `${cap1(REASON_TEXT[c.reason])}. ${c.detail}\n` +
+    `${c.policy.label} | seed ${c.challenge.seed} | ${c.shoves.length} shove(s) | x = ${c.position.x.toFixed(2)} m | ${new Date(c.created).toLocaleString()}`;
 }
 crashList.onchange = showCrashInfo;
 
@@ -863,10 +1021,19 @@ async function watchCrash() {
   if (!c || !c.last2s.length) return;
   setRunning(false);
   await idle();
-  if (challenge.ground !== c.challenge.ground || JSON.stringify({ ...challenge, speed_mps: 0, note: "" }) !== JSON.stringify({ ...c.challenge, speed_mps: 0, note: "" })) await loadChallenge(c.challenge);
+  if (c.course) {
+    if (!activeCourse || courseKey(activeCourse) !== courseKey(c.course)) await loadCourse(c.course);
+  } else if (
+    activeCourse !== null ||
+    challenge.ground !== c.challenge.ground ||
+    JSON.stringify({ ...challenge, speed_mps: 0, note: "" }) !== JSON.stringify({ ...c.challenge, speed_mps: 0, note: "" })
+  ) {
+    await loadChallenge(c.challenge);
+  }
   script = null;
   verdict = null;
   finishedAt = null;
+  timedOutAt = null;
   replay = {
     frames: c.last2s,
     startedAt: performance.now(),
@@ -890,7 +1057,8 @@ async function rerunCrash() {
     await loadPolicy(version);
     policySel.value = version.id;
   }
-  await loadChallenge(c.challenge);
+  if (c.course) await loadCourse(c.course);
+  else await loadChallenge(c.challenge);
   script = { record: c, shoveIdx: 0, speedIdx: 0, matched: null };
   lockControls();
   setRunning(true);
@@ -898,6 +1066,58 @@ async function rerunCrash() {
 
 $("watchCrash").onclick = () => void watchCrash();
 $("rerunCrash").onclick = () => void rerunCrash();
+$("rerunCourseCrashes").onclick = async () => {
+  if (regressionRunning) return;
+  if (!crashes.some((c) => Boolean(c.course))) {
+    $("regressionStatus").textContent = "There are no course crashes saved.";
+    $("regressionPanel").hidden = true;
+    return;
+  }
+  const btn = $<HTMLButtonElement>("rerunCourseCrashes");
+  const prevCourse = activeCourse ? (JSON.parse(JSON.stringify(activeCourse)) as Course) : null;
+  const prevChallenge = { ...challenge };
+  regressionRunning = true;
+  btn.disabled = true;
+  $("regressionPanel").hidden = true;
+  try {
+    const report = await runCourseRegression(crashes, {
+      getPolicy: () => ({ id: currentPolicy.id, label: currentPolicy.label }),
+      onProgress: (text) => {
+        $("regressionStatus").textContent = text;
+      },
+      runOneCourseCrash: async (rec) => {
+        setRunning(false);
+        await idle();
+        await loadCourse(rec.course!);
+        script = { record: rec, shoveIdx: 0, speedIdx: 0, matched: null, regression: true };
+        lockControls();
+        setRunning(true);
+        while (running) await new Promise((r) => setTimeout(r, 30));
+        await idle();
+        return { verdict, finishedAt, timedOutAt, x: body.data.qpos[0], time: runner.time };
+      },
+    });
+    if (report) {
+      lastRegression = report;
+      $("regressionStatus").textContent = "";
+      $("regressionPanel").hidden = false;
+      renderRegressionResults(report, $("regressionTableWrap"), $("regressionSummary"));
+    }
+  } finally {
+    regressionRunning = false;
+    script = null;
+    if (prevCourse) await loadCourse(prevCourse);
+    else await loadChallenge(prevChallenge);
+    lockControls();
+    btn.disabled = false;
+  }
+};
+$("regressionCopy").onclick = () => {
+  if (lastRegression) void navigator.clipboard?.writeText(regressionReportText(lastRegression));
+};
+$("regressionDownload").onclick = () => {
+  if (lastRegression) downloadRegressionReport(lastRegression);
+};
 $("deleteCrash").onclick = () => {
   const id = crashList.value;
   crashes = saveCrashes(crashes.filter((c) => c.id !== id));
@@ -939,7 +1159,12 @@ const put = (id: string, v: string) => {
     $(id).textContent = v;
   }
 };
-const scenarioLine = () => `${cap1(describeChallenge(challenge))}, grip ${challenge.grip.toFixed(2)}, asked ${challenge.speed_mps.toFixed(1)} m/s`;
+const pieceShortLabel = (p: Piece) =>
+  p.type === "stairs" || p.type === "slope" ? `${p.type} ${p.direction}` : p.type;
+const scenarioLine = () =>
+  activeCourse
+    ? `${activeCourse.name}: ${describeCourse(activeCourse)}, asked ${activeCourse.speed_mps.toFixed(1)} m/s`
+    : `${cap1(describeChallenge(challenge))}, grip ${challenge.grip.toFixed(2)}, asked ${challenge.speed_mps.toFixed(1)} m/s`;
 function paintScenario() {
   $("flag").hidden = goalX === null;
   put("endLbl", goalX === null ? "Open ground" : `Finish, ${goalX.toFixed(1)} m`);
@@ -1016,12 +1241,20 @@ function paintUi() {
     pillTone = "lose";
   } else if (finishedAt !== null) {
     tone = "done";
-    label = `Finished in ${finishedAt.toFixed(1)} s`;
-    head = `Finished in ${finishedAt.toFixed(1)} s`;
+    label = activeCourse ? `Passed in ${finishedAt.toFixed(1)} s` : `Finished in ${finishedAt.toFixed(1)} s`;
+    head = label;
     headTone = "win";
     sub = `Reached the ${goalX!.toFixed(1)} m finish with ${shoves.length} shove(s).`;
-    pillText = "Finished";
+    pillText = activeCourse ? "Passed" : "Finished";
     pillTone = "win";
+  } else if (timedOutAt !== null) {
+    tone = "fell";
+    label = `Timed out at ${dist.toFixed(1)} m`;
+    head = label;
+    headTone = "loss";
+    sub = `Reached ${dist.toFixed(1)} m before the ${timeLimit!.toFixed(1)} s time limit without falling.`;
+    pillText = "Timed out";
+    pillTone = "lose";
   } else if (running) {
     tone = "run";
     label = script ? "Re-running crash" : "Walking";
@@ -1042,6 +1275,14 @@ function paintUi() {
     pill.dataset.tone = pillTone;
   }
   put("t_time", runner.time.toFixed(1));
+  const tLeftEl = $("t_left");
+  if (timeLimit !== null) {
+    const left = Math.max(0, timeLimit - runner.time);
+    tLeftEl.hidden = false;
+    put("t_left", ` \u00b7 ${left.toFixed(1)} s left`);
+  } else {
+    tLeftEl.hidden = true;
+  }
   put("t_x", dist.toFixed(2));
   put("t_speed", Math.max(0, body.data.qvel[0]).toFixed(2));
   put("t_upright", s.upright.toFixed(2));
@@ -1058,6 +1299,25 @@ function paintUi() {
   pushEl.classList.toggle("on", showPush);
 
   put("scenarioLine", scenarioLine());
+  const ctEl = $("courseTelemetry");
+  if (activeCourse && activeCourseWorld) {
+    const x = body.data.qpos[0];
+    const pInfo = activeCourseWorld.pieceAt(x);
+    const gInfo = activeCourseWorld.gripAt(x);
+    const pieceText = pInfo
+      ? `Piece ${pInfo.index + 1} of ${activeCourse.pieces.length}: ${pieceShortLabel(activeCourse.pieces[pInfo.index])}`
+      : x < activeCourseWorld.startPad
+        ? "Start pad"
+        : "Finish pad";
+    const patchText = gInfo.onPatch
+      ? `, on ${gInfo.patch?.label ? gInfo.patch.label + " " : ""}patch (grip ${Number(gInfo.grip.toFixed(2))})`
+      : "";
+    ctEl.hidden = false;
+    put("courseTelemetry", pieceText + patchText);
+    courseBuilder.setRobotX(x);
+  } else {
+    ctEl.hidden = true;
+  }
   put("headline", head);
   $("headline").dataset.tone = headTone;
   put("subline", sub);
@@ -1069,9 +1329,9 @@ function paintUi() {
   const k = Math.max(0, Math.min(1, dist / scale));
   $("tokA").style.left = `${k * w}px`;
   $("fillA").style.width = `${k * w}px`;
-  $("tokA").dataset.s = verdict ? "fell" : finishedAt !== null ? "done" : "";
+  $("tokA").dataset.s = verdict || timedOutAt !== null ? "fell" : finishedAt !== null ? "done" : "";
 
-  const isFinal = Boolean(verdict && stopOnFail) || finishedAt !== null || Boolean(script && script.matched !== null);
+  const isFinal = Boolean(verdict && stopOnFail) || finishedAt !== null || timedOutAt !== null || Boolean(script && script.matched !== null);
   if (isFinal && !cache.get("announced")) {
     cache.set("announced", "1");
     $("announce").textContent = `${head}. ${sub}`;
@@ -1083,6 +1343,11 @@ function paintUi() {
 }
 
 // ------------------------------------------------------------------ start & render loop
+const courseBuilder = new CourseBuilder({
+  onLoadCourse: (course) => loadCourse(course),
+  onExitCourse: () => loadChallenge(challenge),
+  getCurrentChallenge: () => challenge,
+});
 warmAi();
 await loadPolicy(manifest.versions.find((v) => v.id === manifest.default) ?? manifest.versions[0]);
 setView("angle");
@@ -1098,16 +1363,20 @@ if (shared) {
   get runner() { return runner; },
   get body() { return body; },
   get challenge() { return challenge; },
+  get activeCourse() { return activeCourse; },
+  get activeCourseWorld() { return activeCourseWorld; },
   get shoves() { return shoves; },
   get verdict() { return verdict; },
   get finishedAt() { return finishedAt; },
+  get timedOutAt() { return timedOutAt; },
+  get timeLimit() { return timeLimit; },
   get detector() { return detector; },
   get goalX() { return goalX; },
   get policy() { return currentPolicy; },
   get crashes() { return crashes; },
   get script() { return script; },
   get replay() { return replay; },
-  watchCrash, rerunCrash, addCrash, exportText: () => exportText(crashes),
+  loadCourse, watchCrash, rerunCrash, addCrash, exportText: () => exportText(crashes),
 };
 
 let last = performance.now();
@@ -1115,7 +1384,8 @@ renderer.setAnimationLoop((now) => {
   const dt = (now - last) / 1000;
   last = now;
   if (running && !busy) {
-    owed = Math.min(owed + dt * rate, 0.1 * rate);
+    const k = regressionRunning ? REGRESSION_RATE : rate;
+    owed = Math.min(owed + dt * k, 0.1 * k);
     void catchUp();
   }
   if (replay) {
