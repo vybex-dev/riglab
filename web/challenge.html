@@ -563,6 +563,121 @@
         min-height: 96px;
       }
 
+
+      /* ---- left panel: mode switch, numbered groups, tidy sub-sections ---- */
+      .modebar {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 3px;
+        margin: 0 -20px;
+        padding: 14px 20px 10px;
+        background: var(--panel);
+      }
+      .modebar button {
+        height: 32px;
+        border: 1px solid var(--line);
+        background: var(--raise);
+        color: var(--steel);
+        font: inherit;
+        font-weight: 600;
+        font-size: 12.5px;
+        cursor: pointer;
+        border-radius: var(--rs);
+      }
+      .modebar button:hover {
+        color: var(--ink);
+      }
+      .modebar button[aria-selected="true"] {
+        background: var(--a);
+        border-color: var(--a);
+        color: #fff;
+      }
+      .modebar button:focus-visible {
+        outline: 2px solid var(--b);
+        outline-offset: 2px;
+      }
+      .lead {
+        margin: 0 0 4px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--steel);
+      }
+      .rail .grp {
+        padding: 18px 0 6px;
+        margin-top: 14px;
+        border-top: 1px solid var(--line);
+        min-width: 0;
+      }
+      .grp-label {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-bottom: 14px;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.005em;
+      }
+      .grp-label .n {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--a);
+        color: #fff;
+        font: 700 11.5px/1 var(--num);
+      }
+      .grp-label .n.dim {
+        background: var(--line);
+        color: var(--steel);
+      }
+      .rail .grp section {
+        padding: 0 0 16px;
+        border-top: 0;
+      }
+      .rail .grp section.adv {
+        display: grid;
+        gap: 8px;
+        padding-bottom: 8px;
+      }
+      .rail .grp h2 {
+        margin: 0 0 8px;
+        font-size: 11.5px;
+        font-weight: 650;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--steel);
+      }
+      .rail .grp h2.gap {
+        margin-top: 10px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line2);
+      }
+      .rail details.sub {
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+        padding: 9px 12px;
+      }
+      .rail details.sub summary {
+        font-size: 12.5px;
+        color: var(--ink2);
+      }
+      .rail details.sub[open] {
+        padding-bottom: 12px;
+      }
+      .rail details.sub textarea {
+        margin-top: 0;
+      }
+      #coursePreview {
+        width: 100%;
+        height: auto;
+      }
+
       /* ---- stage */
       .stage {
         display: grid;
@@ -1445,342 +1560,403 @@
     <div class="app">
       <aside class="rail setup" aria-label="Challenge setup">
         <div class="rail-scroll">
-          <section>
-            <h2>Scenario</h2>
-            <div class="stack">
-              <select id="preset" aria-label="Ready-made scenario"></select>
-              <textarea
-                id="aiText"
-                rows="2"
-                maxlength="500"
-                placeholder="Or describe it: six steep wet stairs going up"
-                aria-label="Describe the ground"
-              ></textarea>
-              <div class="row2">
-                <label class="btn sm photo"
-                  ><span id="aiPhotoLbl">Add photo</span
-                  ><input
-                    id="aiPhoto"
+          <!-- ===== Mode switch: one piece of ground, or a multi-piece course ===== -->
+          <div class="modebar" role="tablist" aria-label="Setup mode">
+            <button type="button" role="tab" id="modeSingle" aria-selected="true" aria-controls="paneSingle">Single challenge</button>
+            <button type="button" role="tab" id="modeCourse" aria-selected="false" aria-controls="paneCourse">Custom course</button>
+          </div>
+          <p class="lead" id="modeLead"></p>
+
+          <!-- ===== 1. Choose the ground ===== -->
+          <div class="grp">
+            <div class="grp-label"><span class="n">1</span>Choose the ground</div>
+
+            <!-- ---- single challenge ---- -->
+            <div id="paneSingle" role="tabpanel">
+              <section>
+                <h2>Start from a scenario</h2>
+                <div class="stack">
+                  <select id="preset" aria-label="Ready-made scenario"></select>
+                  <details class="json sub">
+                    <summary>Describe it or add a photo (AI)</summary>
+                    <div class="stack" style="margin-top: 10px">
+                      <textarea
+                        id="aiText"
+                        rows="2"
+                        maxlength="500"
+                        placeholder="e.g. six steep wet stairs going up"
+                        aria-label="Describe the ground"
+                      ></textarea>
+                      <div class="row2">
+                        <label class="btn sm photo"
+                          ><span id="aiPhotoLbl">Add photo</span
+                          ><input
+                            id="aiPhoto"
+                            type="file"
+                            accept="image/*"
+                            aria-label="Photo of the ground" /></label
+                        ><button id="aiAsk" class="btn sm solid" type="button">
+                          Build scenario
+                        </button>
+                      </div>
+                      <div id="aiPhotoWrap" class="photo-prev" hidden>
+                        <img id="aiPhotoImg" alt="Uploaded terrain photo" />
+                        <button id="aiPhotoClear" class="btn sm" type="button">
+                          Remove
+                        </button>
+                      </div>
+                      <p class="note">
+                        Photos are shrunk on your device before they are sent.
+                        Avoid people and private places.
+                      </p>
+                    </div>
+                  </details>
+                  <p class="note" id="aiStatus" aria-live="polite"></p>
+                  <p class="note" id="aiClamp" aria-live="polite"></p>
+                </div>
+              </section>
+
+              <section>
+                <h2>Or set the ground yourself</h2>
+                <div class="stack">
+                  <div
+                    class="chips tight"
+                    id="groundChips"
+                    role="group"
+                    aria-label="Ground type"
+                  >
+                    <button type="button" data-g="flat" aria-pressed="false">
+                      Flat</button
+                    ><button type="button" data-g="stairs" aria-pressed="false">
+                      Stairs</button
+                    ><button type="button" data-g="slope" aria-pressed="false">
+                      Slope</button
+                    ><button type="button" data-g="mountain" aria-pressed="false">
+                      Mountain</button
+                    ><button type="button" data-g="rough" aria-pressed="false">
+                      Rough
+                    </button>
+                  </div>
+                  <div
+                    class="chips"
+                    id="dirChips"
+                    role="group"
+                    aria-label="Direction"
+                  >
+                    <button type="button" data-d="up" aria-pressed="true">Up</button
+                    ><button type="button" data-d="down" aria-pressed="false">
+                      Down
+                    </button>
+                  </div>
+                  <div class="stack" id="fields"></div>
+                  <div id="seedRow" class="row2" style="align-items: end">
+                    <label class="f" style="display: block"
+                      ><span>Seed for the bumps</span
+                      ><input id="seed" type="number" min="0" step="1" /></label
+                    ><button
+                      id="newSeed"
+                      class="btn sm"
+                      type="button"
+                      style="flex: none; max-width: 104px"
+                    >
+                      Shuffle
+                    </button>
+                  </div>
+                  <input
+                    id="note"
+                    type="text"
+                    maxlength="200"
+                    placeholder="Scenario note (optional)"
+                    aria-label="Note"
+                  />
+                  <p class="note" id="changes" aria-live="polite"></p>
+                </div>
+              </section>
+            </div>
+
+            <!-- ---- custom course ---- -->
+            <div id="paneCourse" role="tabpanel" hidden>
+              <section id="courseSection">
+                <div class="stack">
+                  <div id="courseModeBanner" class="course-banner" hidden>
+                    <span>Course mode is on.</span>
+                    <button id="courseExit" class="btn sm" type="button">
+                      Back to single challenge
+                    </button>
+                  </div>
+
+                  <h2>Start from</h2>
+                  <select id="courseSelect" aria-label="Saved or preset courses"></select>
+                  <div class="row2">
+                    <button id="courseLoad" class="btn sm solid" type="button">
+                      Load
+                    </button>
+                    <button id="courseNew" class="btn sm" type="button">
+                      New course
+                    </button>
+                  </div>
+                  <button id="courseFromChallenge" class="btn sm" type="button">
+                    Make a course from the current challenge
+                  </button>
+
+                  <h2 class="gap">Course</h2>
+                  <input
+                    id="courseName"
+                    type="text"
+                    maxlength="60"
+                    placeholder="Course name"
+                    aria-label="Course name"
+                  />
+                  <div id="courseGripWrap"></div>
+                  <canvas id="coursePreview" width="300" height="80" aria-label="Course side profile preview"></canvas>
+                  <div id="courseRangeBadge" class="course-badge ok">Inside trained range</div>
+                  <p class="note" id="courseLength" aria-live="polite"></p>
+                  <p class="note" id="courseChanges" aria-live="polite"></p>
+
+                  <h2 class="gap">Pieces, in order</h2>
+                  <div class="stack" id="coursePieces"></div>
+                  <div class="row2">
+                    <select id="courseAddPieceType" aria-label="Piece type to add"></select>
+                    <button id="courseAddPiece" class="btn sm" type="button" style="flex: none">
+                      Add piece
+                    </button>
+                  </div>
+
+                  <h2 class="gap">Wet patches</h2>
+                  <div class="stack" id="coursePatches"></div>
+                  <button id="courseAddPatch" class="btn sm" type="button">
+                    Add wet patch
+                  </button>
+
+                  <details class="json sub">
+                    <summary>Seed and note</summary>
+                    <div class="stack" style="margin-top: 10px">
+                      <div class="row2" style="align-items: end">
+                        <label class="f" style="display: block">
+                          <span>Seed</span>
+                          <input id="courseSeed" type="number" min="0" step="1" />
+                        </label>
+                        <button
+                          id="courseNewSeed"
+                          class="btn sm"
+                          type="button"
+                          style="flex: none; max-width: 104px"
+                        >
+                          New
+                        </button>
+                      </div>
+                      <input
+                        id="courseNote"
+                        type="text"
+                        maxlength="200"
+                        placeholder="Course note (optional)"
+                        aria-label="Course note"
+                      />
+                    </div>
+                  </details>
+
+                  <button id="courseSave" class="btn sm solid" type="button">Save course</button>
+                  <details class="json sub">
+                    <summary>Export, import and delete</summary>
+                    <div class="stack" style="margin-top: 10px">
+                      <div class="row3">
+                        <button id="courseExport" class="btn sm" type="button">Export JSON</button>
+                        <button id="courseImport" class="btn sm" type="button">Import JSON</button>
+                        <button id="courseCopy" class="btn sm" type="button">Copy JSON</button>
+                      </div>
+                      <button id="courseDelete" class="btn sm" type="button">Delete saved course</button>
+                    </div>
+                  </details>
+                  <input
                     type="file"
-                    accept="image/*"
-                    aria-label="Photo of the ground" /></label
-                ><button id="aiAsk" class="btn sm solid" type="button">
-                  Build scenario
-                </button>
-              </div>
-              <div id="aiPhotoWrap" class="photo-prev" hidden>
-                <img id="aiPhotoImg" alt="Uploaded terrain photo" />
-                <button id="aiPhotoClear" class="btn sm" type="button">
-                  Remove
-                </button>
-              </div>
-              <p class="note">
-                Photos are shrunk on your device before they are sent. Avoid
-                people and private places.
-              </p>
-              <p class="note" id="aiStatus" aria-live="polite"></p>
-              <p class="note" id="aiClamp" aria-live="polite"></p>
-            </div>
-          </section>
-
-          <section>
-            <h2>Ground</h2>
-            <div class="stack">
-              <div
-                class="chips tight"
-                id="groundChips"
-                role="group"
-                aria-label="Ground type"
-              >
-                <button type="button" data-g="flat" aria-pressed="false">
-                  Flat</button
-                ><button type="button" data-g="stairs" aria-pressed="false">
-                  Stairs</button
-                ><button type="button" data-g="slope" aria-pressed="false">
-                  Slope</button
-                ><button type="button" data-g="mountain" aria-pressed="false">
-                  Mountain</button
-                ><button type="button" data-g="rough" aria-pressed="false">
-                  Rough
-                </button>
-              </div>
-              <div
-                class="chips"
-                id="dirChips"
-                role="group"
-                aria-label="Direction"
-              >
-                <button type="button" data-d="up" aria-pressed="true">Up</button
-                ><button type="button" data-d="down" aria-pressed="false">
-                  Down
-                </button>
-              </div>
-              <div class="stack" id="fields"></div>
-              <label
-                class="chk"
-                title="Turn off the trained-range clamp to test terrain beyond what the policy trained on"
-                ><input type="checkbox" id="unclamped" /> Push past training
-                (off-clamp)</label
-              >
-              <div id="seedRow" class="row2" style="align-items: end">
-                <label class="f" style="display: block"
-                  ><span>Seed for the bumps</span
-                  ><input id="seed" type="number" min="0" step="1" /></label
-                ><button
-                  id="newSeed"
-                  class="btn sm"
-                  type="button"
-                  style="flex: none; max-width: 104px"
-                >
-                  Shuffle
-                </button>
-              </div>
-              <input
-                id="note"
-                type="text"
-                maxlength="200"
-                placeholder="Scenario note (optional)"
-                aria-label="Note"
-              />
-              <p class="note" id="changes" aria-live="polite"></p>
-            </div>
-          </section>
-
-          <section id="courseSection">
-            <h2>Custom course</h2>
-            <div class="stack">
-              <div id="courseModeBanner" class="course-banner" hidden>
-                <span>Course mode.</span>
-                <button id="courseExit" class="btn sm" type="button">
-                  Back to single challenge
-                </button>
-              </div>
-              <select id="courseSelect" aria-label="Saved or preset courses"></select>
-              <div class="row2">
-                <button id="courseLoad" class="btn sm solid" type="button">
-                  Load
-                </button>
-                <button id="courseNew" class="btn sm" type="button">
-                  New course
-                </button>
-              </div>
-              <input
-                id="courseName"
-                type="text"
-                maxlength="60"
-                placeholder="Course name"
-                aria-label="Course name"
-              />
-              <div id="courseGripWrap"></div>
-              <div class="row2" style="align-items: end">
-                <label class="f" style="display: block">
-                  <span>Seed</span>
-                  <input id="courseSeed" type="number" min="0" step="1" />
-                </label>
-                <button
-                  id="courseNewSeed"
-                  class="btn sm"
-                  type="button"
-                  style="flex: none; max-width: 104px"
-                >
-                  New
-                </button>
-              </div>
-              <input
-                id="courseNote"
-                type="text"
-                maxlength="200"
-                placeholder="Course note (optional)"
-                aria-label="Course note"
-              />
-              <div class="stack" id="coursePieces"></div>
-              <div class="row2">
-                <select id="courseAddPieceType" aria-label="Piece type to add"></select>
-                <button id="courseAddPiece" class="btn sm" type="button" style="flex: none">
-                  Add piece
-                </button>
-              </div>
-              <p class="note" id="courseLength" aria-live="polite"></p>
-              <div class="stack" id="coursePatches"></div>
-              <button id="courseAddPatch" class="btn sm" type="button">
-                Add wet patch
-              </button>
-              <canvas id="coursePreview" width="300" height="80" aria-label="Course side profile preview"></canvas>
-              <div id="courseRangeBadge" class="course-badge ok">Inside trained range</div>
-              <p class="note" id="courseChanges" aria-live="polite"></p>
-              <div class="row3">
-                <button id="courseSave" class="btn sm solid" type="button">Save</button>
-                <button id="courseExport" class="btn sm" type="button">Export JSON</button>
-                <button id="courseImport" class="btn sm" type="button">Import JSON</button>
-              </div>
-              <div class="row2">
-                <button id="courseCopy" class="btn sm" type="button">Copy JSON</button>
-                <button id="courseDelete" class="btn sm" type="button">Delete saved</button>
-              </div>
-              <button id="courseFromChallenge" class="btn sm" type="button">
-                Make a course from the current challenge
-              </button>
-              <input
-                type="file"
-                id="courseImportFile"
-                accept=".json,application/json"
-                hidden
-              />
-            </div>
-          </section>
-
-          <section>
-            <h2>Walk command</h2>
-            <div class="stack">
-              <div class="f">
-                <label for="speed">Forward speed</label
-                ><output id="speedV">0.5 m/s</output
-                ><input id="speed" type="range" min="0" max="1" step="0.1" />
-              </div>
-              <div class="f">
-                <label for="turn">Turn rate</label
-                ><output id="turnV">0.0 rad/s</output
-                ><input
-                  id="turn"
-                  type="range"
-                  min="-0.5"
-                  max="0.5"
-                  step="0.1"
-                  value="0"
-                />
-              </div>
-              <div class="row2" style="align-items: center">
-                <label class="chk"
-                  ><input type="checkbox" id="stopOnFail" checked /> Stop at
-                  first fall</label
-                ><button
-                  id="voiceBtn"
-                  class="btn sm"
-                  type="button"
-                  hidden
-                  style="flex: none"
-                  title="Voice commands: faster, slower, stop, left, right, straight, shove, run, reset"
-                >
-                  Voice
-                </button>
-              </div>
-              <p class="note" id="voiceStatus" aria-live="polite"></p>
-            </div>
-          </section>
-
-          <section>
-            <h2>Camera</h2>
-            <div class="stack">
-              <div
-                class="chips tight"
-                id="viewGrp"
-                role="group"
-                aria-label="Camera view"
-              >
-                <button type="button" data-v="angle" aria-pressed="true">
-                  Angle</button
-                ><button type="button" data-v="side" aria-pressed="false">
-                  Side</button
-                ><button type="button" data-v="chase" aria-pressed="false">
-                  Chase</button
-                ><button type="button" data-v="front" aria-pressed="false">
-                  Front</button
-                ><button type="button" data-v="top" aria-pressed="false">
-                  Top
-                </button>
-              </div>
-              <label class="chk"
-                ><input type="checkbox" id="showScan" checked /> Show height
-                scan rays (105)</label
-              >
-              <div class="row2">
-                <span class="note" style="align-self: center"
-                  >Orbit with mouse or trackpad</span
-                ><button
-                  id="zoomOut"
-                  class="btn sm"
-                  type="button"
-                  aria-label="Zoom out"
-                  title="Zoom out (-)"
-                  style="flex: none; width: 36px"
-                >
-                  &minus;</button
-                ><button
-                  id="zoomIn"
-                  class="btn sm"
-                  type="button"
-                  aria-label="Zoom in"
-                  title="Zoom in (+)"
-                  style="flex: none; width: 36px"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          </section>
-
-          <section>
-            <details class="json">
-              <summary>Sim-to-real test</summary>
-              <div class="stack" style="margin-top: 10px">
-                <div class="f">
-                  <label for="simMass">Body mass</label
-                  ><output id="simMassV">1.00&times;</output
-                  ><input
-                    id="simMass"
-                    type="range"
-                    min="0.8"
-                    max="1.2"
-                    step="0.05"
-                    value="1"
+                    id="courseImportFile"
+                    accept=".json,application/json"
+                    hidden
                   />
                 </div>
+              </section>
+            </div>
+          </div>
+
+          <!-- ===== 2. How it walks ===== -->
+          <div class="grp">
+            <div class="grp-label"><span class="n">2</span>Tell the robot how to walk</div>
+            <section>
+              <div class="stack">
                 <div class="f">
-                  <label for="simMotor">Motor strength</label
-                  ><output id="simMotorV">1.00&times;</output
-                  ><input
-                    id="simMotor"
-                    type="range"
-                    min="0.8"
-                    max="1.2"
-                    step="0.05"
-                    value="1"
-                  />
+                  <label for="speed">Forward speed</label
+                  ><output id="speedV">0.5 m/s</output
+                  ><input id="speed" type="range" min="0" max="1" step="0.1" />
                 </div>
                 <div class="f">
-                  <label for="simDelay">Sensor delay</label
-                  ><output id="simDelayV">0 ms</output
+                  <label for="turn">Turn rate</label
+                  ><output id="turnV">0.0 rad/s</output
                   ><input
-                    id="simDelay"
+                    id="turn"
                     type="range"
-                    min="0"
-                    max="40"
-                    step="20"
+                    min="-0.5"
+                    max="0.5"
+                    step="0.1"
                     value="0"
                   />
                 </div>
+                <div class="row2" style="align-items: center">
+                  <label class="chk"
+                    ><input type="checkbox" id="stopOnFail" checked /> Stop at
+                    first fall</label
+                  ><button
+                    id="voiceBtn"
+                    class="btn sm"
+                    type="button"
+                    hidden
+                    style="flex: none"
+                    title="Voice commands: faster, slower, stop, left, right, straight, shove, run, reset"
+                  >
+                    Voice
+                  </button>
+                </div>
+                <p class="note" id="voiceStatus" aria-live="polite"></p>
               </div>
-            </details>
-          </section>
+            </section>
+          </div>
 
-          <section>
-            <details class="json">
-              <summary>Scenario as JSON</summary>
-              <textarea
-                id="json"
-                spellcheck="false"
-                aria-label="Scenario JSON"
-              ></textarea>
-              <div class="row3" style="margin-top: 8px">
-                <button id="loadJson" class="btn sm" type="button">Apply</button
-                ><button id="copyJson" class="btn sm" type="button">Copy</button
-                ><button id="shareLink" class="btn sm" type="button">
-                  Share link
-                </button>
+          <!-- ===== 3. View ===== -->
+          <div class="grp">
+            <div class="grp-label"><span class="n">3</span>Pick your view</div>
+            <section>
+              <div class="stack">
+                <div
+                  class="chips tight"
+                  id="viewGrp"
+                  role="group"
+                  aria-label="Camera view"
+                >
+                  <button type="button" data-v="angle" aria-pressed="true">
+                    Angle</button
+                  ><button type="button" data-v="side" aria-pressed="false">
+                    Side</button
+                  ><button type="button" data-v="chase" aria-pressed="false">
+                    Chase</button
+                  ><button type="button" data-v="front" aria-pressed="false">
+                    Front</button
+                  ><button type="button" data-v="top" aria-pressed="false">
+                    Top
+                  </button>
+                </div>
+                <label class="chk"
+                  ><input type="checkbox" id="showScan" checked /> Show height
+                  scan rays (105)</label
+                >
+                <div class="row2">
+                  <span class="note" style="align-self: center"
+                    >Orbit with mouse or trackpad</span
+                  ><button
+                    id="zoomOut"
+                    class="btn sm"
+                    type="button"
+                    aria-label="Zoom out"
+                    title="Zoom out (-)"
+                    style="flex: none; width: 36px"
+                  >
+                    &minus;</button
+                  ><button
+                    id="zoomIn"
+                    class="btn sm"
+                    type="button"
+                    aria-label="Zoom in"
+                    title="Zoom in (+)"
+                    style="flex: none; width: 36px"
+                  >
+                    +
+                  </button>
+                </div>
               </div>
-              <p class="note" id="shareNote" aria-live="polite"></p>
-            </details>
-          </section>
+            </section>
+          </div>
+
+          <!-- ===== Advanced ===== -->
+          <div class="grp">
+            <div class="grp-label"><span class="n dim">+</span>Advanced</div>
+            <section class="adv">
+              <details class="json sub">
+                <summary>Sim-to-real test</summary>
+                <div class="stack" style="margin-top: 10px">
+                  <p class="note">Nudge the robot away from what it trained on.</p>
+                  <div class="f">
+                    <label for="simMass">Body mass</label
+                    ><output id="simMassV">1.00&times;</output
+                    ><input
+                      id="simMass"
+                      type="range"
+                      min="0.8"
+                      max="1.2"
+                      step="0.05"
+                      value="1"
+                    />
+                  </div>
+                  <div class="f">
+                    <label for="simMotor">Motor strength</label
+                    ><output id="simMotorV">1.00&times;</output
+                    ><input
+                      id="simMotor"
+                      type="range"
+                      min="0.8"
+                      max="1.2"
+                      step="0.05"
+                      value="1"
+                    />
+                  </div>
+                  <div class="f">
+                    <label for="simDelay">Sensor delay</label
+                    ><output id="simDelayV">0 ms</output
+                    ><input
+                      id="simDelay"
+                      type="range"
+                      min="0"
+                      max="40"
+                      step="20"
+                      value="0"
+                    />
+                  </div>
+                </div>
+              </details>
+
+              <details class="json sub">
+                <summary>Beyond the trained range</summary>
+                <div class="stack" style="margin-top: 10px">
+                  <label
+                    class="chk"
+                    title="Turn off the trained-range clamp to test terrain beyond what the policy trained on"
+                    ><input type="checkbox" id="unclamped" /> Push past training
+                    (off-clamp)</label
+                  >
+                  <p class="note">
+                    Normally values are limited to what the policy trained on.
+                    Tick this to test harder ground; expect falls.
+                  </p>
+                </div>
+              </details>
+
+              <details class="json sub">
+                <summary>Scenario as JSON</summary>
+                <div class="stack" style="margin-top: 10px">
+                  <textarea
+                    id="json"
+                    spellcheck="false"
+                    aria-label="Scenario JSON"
+                  ></textarea>
+                  <div class="row3">
+                    <button id="loadJson" class="btn sm" type="button">Apply</button
+                    ><button id="copyJson" class="btn sm" type="button">Copy</button
+                    ><button id="shareLink" class="btn sm" type="button">
+                      Share link
+                    </button>
+                  </div>
+                  <p class="note" id="shareNote" aria-live="polite"></p>
+                </div>
+              </details>
+            </section>
+          </div>
         </div>
         <p class="keys">
           <span><kbd>Space</kbd> run</span><span><kbd>R</kbd> reset</span
@@ -2013,5 +2189,38 @@
     </footer>
     <p class="sr" id="announce" aria-live="polite"></p>
     <script type="module" src="/src/challenge_run.ts"></script>
-  </body>
+  
+    <script>
+      // Left panel: "Single challenge" / "Custom course" switch. Only shows and hides panes; the real
+      // mode change still goes through the existing Load / "Back to single challenge" buttons.
+      (() => {
+        const $ = (id) => document.getElementById(id);
+        const tabs = { single: $("modeSingle"), course: $("modeCourse") };
+        const panes = { single: $("paneSingle"), course: $("paneCourse") };
+        const lead = $("modeLead");
+        const banner = $("courseModeBanner");
+        const LEAD = {
+          single: "Test the robot on one piece of ground. Pick a scenario below, or set the ground yourself.",
+          course: "Chain several pieces of ground, with optional wet patches. Pick a course and press Load, or start a new one.",
+        };
+        function show(mode) {
+          for (const k of ["single", "course"]) {
+            tabs[k].setAttribute("aria-selected", String(k === mode));
+            panes[k].hidden = k !== mode;
+          }
+          lead.textContent = LEAD[mode];
+        }
+        tabs.single.addEventListener("click", () => {
+          if (!banner.hidden) $("courseExit").click(); // leave course mode, then show the single pane
+          show("single");
+        });
+        tabs.course.addEventListener("click", () => show("course"));
+        new MutationObserver(() => show(banner.hidden ? "single" : "course")).observe(banner, {
+          attributes: true,
+          attributeFilter: ["hidden"],
+        });
+        show(banner.hidden ? "single" : "course");
+      })();
+    </script>
+</body>
 </html>
