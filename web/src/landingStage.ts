@@ -117,6 +117,8 @@ if (canvas) {
   dotGeo.setAttribute("position", new THREE.BufferAttribute(dotPos, 3));
   const scanLines = new THREE.LineSegments(rayGeo, new THREE.LineBasicMaterial({ color: 0x2f6fe4, transparent: true, opacity: 0.42 }));
   const scanDots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: 0x2f6fe4, size: 0.036 }));
+  scanLines.frustumCulled = false; // positions change every frame; the cached bounding sphere would go stale
+  scanDots.frustumCulled = false;
   scene.add(scanLines, scanDots);
 
   // Robot group + GLTF walk animation (falls back cleanly if offline)

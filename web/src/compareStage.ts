@@ -132,6 +132,10 @@ export function createScanOverlay(root: THREE.Object3D, count = 105) {
   const dotGeo = new THREE.BufferGeometry();
   dotGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
   const dots = new THREE.Points(dotGeo, new THREE.PointsMaterial({ color: 0x2f6fe4, size: 0.032 }));
+  // The points are rewritten every frame but three.js caches a bounding sphere from the first (all-zero)
+  // positions. Without this, the rays vanish once the origin leaves the camera view.
+  lines.frustumCulled = false;
+  dots.frustumCulled = false;
   root.add(lines, dots);
   return {
     sync(scanStarts: Float32Array, scanHits: Float32Array, visible: boolean) {
