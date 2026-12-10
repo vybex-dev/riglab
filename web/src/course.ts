@@ -65,7 +65,9 @@ export const COURSE_SANE = {
   stairs_min_span_cm: 32, // a staircase must span more than one 0.3 m grid cell, or the height-field has no sample under it
   max_pieces: 12,
   max_patches: 6,
-  max_course_m: 40,
+  // Mountain (up to ~24 m at 3 deg, 6.7 m at 13 deg) and rough ground (default 9 m) are the longest
+  // pieces, so 40 m ran out after a handful of them and the next piece was dropped.
+  max_course_m: 60,
   patch_min_length_m: 0.3,
   cell_m: 0.3,
   start_pad_m: 1.0,
@@ -123,6 +125,16 @@ export function pieceLength(piece: Piece): number {
       return MOUNTAIN_HEIGHT_M / Math.max(Math.tan(rad), 1e-4) + 1.5;
     }
   }
+}
+
+/**
+ * Length of the whole course in metres: start pad + every piece + finish pad, rounded UP to the 0.3 m
+ * height-field grid. This is the number checked against COURSE_SANE.max_course_m.
+ */
+export function courseEndM(pieces: readonly Piece[]): number {
+  const total = pieces.reduce((sum, p) => sum + pieceLength(p), 0);
+  const raw = COURSE_SANE.start_pad_m + total + COURSE_SANE.finish_pad_m;
+  return Math.round(Math.ceil((raw - 1e-9) / COURSE_SANE.cell_m) * COURSE_SANE.cell_m * 10) / 10;
 }
 
 function cleanNumber(
@@ -211,10 +223,11 @@ function cleanPiece(
  * Validate and normalize ANY unknown input into a safe Course without throwing.
  * Clamps past sane limits (listed in changes) and flags values outside trained ranges (in outside).
  */
-export function cleanCourse(input: unknown): { course: Course; changes: string[]; outside: string[] } {
+export function cleanCourse(input: unknown): { course: Course; changes: string[]; outside: string[]; limitHit: boolean } {
   const raw = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
   const changes: string[] = [];
   const outside: string[] = [];
+  let limitHit = false; // true when pieces were thrown away because the course got too long or too crowded
 
   const rawName = typeof raw.name === "string" ? raw.name.slice(0, 60) : "";
   const name = rawName.trim() ? rawName : DEFAULT_COURSE.name;
@@ -231,6 +244,7 @@ export function cleanCourse(input: unknown): { course: Course; changes: string[]
   for (let i = 0; i < rawPieces.length; i++) {
     if (pieces.length >= COURSE_SANE.max_pieces) {
       changes.push(`dropped ${rawPieces.length - i} piece(s) past max ${COURSE_SANE.max_pieces}`);
+      limitHit = true;
       break;
     }
     const pieceOutside: string[] = [];
@@ -240,6 +254,7 @@ export function cleanCourse(input: unknown): { course: Course; changes: string[]
     const projectedGridEnd = Math.ceil((projectedEnd - 1e-9) / COURSE_SANE.cell_m) * COURSE_SANE.cell_m;
     if (pieces.length > 0 && projectedGridEnd > COURSE_SANE.max_course_m + 1e-9) {
       changes.push(`dropped piece ${i + 1} (${p.type}) past ${COURSE_SANE.max_course_m} m course limit`);
+      limitHit = true;
       continue;
     }
     outside.push(...pieceOutside);
@@ -343,6 +358,7 @@ export function cleanCourse(input: unknown): { course: Course; changes: string[]
     course: { schema: 1, name, speed_mps, grip, seed, note, pieces, patches },
     changes,
     outside,
+    limitHit,
   };
 }
 

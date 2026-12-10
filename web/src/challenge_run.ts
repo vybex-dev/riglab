@@ -373,7 +373,13 @@ async function loadCourse(input: unknown) {
   replay = null;
   lockControls();
   const cleaned = cleanCourse(input);
-  activeCourse = cleaned.course;
+  const nextCourse = cleaned.course;
+  // Build first, swap the page's state second: if MuJoCo rejects the course, the previous course stays loaded
+  // and the builder can say so (it catches the error and puts its last good course back).
+  const world = buildCourseWorld(baseXml, nextCourse);
+  const next = await PhysicsBody.fromXml(world.xml, world.finish);
+  activeCourse = nextCourse;
+  activeCourseWorld = world;
   challenge = {
     ...DEFAULT_CHALLENGE,
     ground: "flat",
@@ -382,9 +388,6 @@ async function loadCourse(input: unknown) {
     seed: activeCourse.seed,
     note: activeCourse.name,
   };
-  const world = buildCourseWorld(baseXml, activeCourse);
-  activeCourseWorld = world;
-  const next = await PhysicsBody.fromXml(world.xml, world.finish);
   await idle();
   if (activeGhost) {
     activeGhost.dispose();

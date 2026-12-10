@@ -10,6 +10,7 @@ import {
   DEFAULT_COURSE,
   challengeToCourse,
   cleanCourse,
+  courseEndM,
   defaultPiece,
   loadSavedCourses,
   saveCourses,
@@ -124,6 +125,13 @@ export class CourseBuilder {
   private robotX = 0;
   private lastChanges: string[] = [];
   private lastOutside: string[] = [];
+  /** Notes from the cleaning pass of the edit being applied right now (see setCourseState). */
+  private pendingChanges: string[] = [];
+  /** A message for the person (edit refused, piece shortened, load failed). Cleared by the next edit or load. */
+  private notice = "";
+  /** The last course that built and loaded fine. A refused or failed edit goes back to it. */
+  private lastGood: Course = cloneCourse(COURSE_PRESETS[0]);
+  private applying = false;
   private readonly opts: CourseBuilderOptions;
 
   private readonly selectEl = $<HTMLSelectElement>("courseSelect");
@@ -139,6 +147,7 @@ export class CourseBuilder {
   private readonly previewEl = $<HTMLCanvasElement>("coursePreview");
   private readonly badgeEl = $("courseRangeBadge");
   private readonly changesEl = $("courseChanges");
+  private readonly lengthEl = $("courseLength");
   private readonly bannerEl = $("courseModeBanner");
   private readonly deleteBtn = $<HTMLButtonElement>("courseDelete");
 
@@ -185,12 +194,7 @@ export class CourseBuilder {
       if (this.inCourseMode) void this.applyAndLoad(this.draft);
     };
 
-    this.addPieceBtn.onclick = () => {
-      if (this.draft.pieces.length >= COURSE_SANE.max_pieces) return;
-      const type = this.addPieceTypeEl.value as PieceType;
-      this.draft.pieces.push(defaultPiece(type));
-      void this.applyAndLoad(this.draft);
-    };
+    this.addPieceBtn.onclick = () => this.addPiece(this.addPieceTypeEl.value as PieceType);
 
     this.addPatchBtn.onclick = () => {
       if (this.draft.patches.length >= COURSE_SANE.max_patches) return;
@@ -259,6 +263,32 @@ export class CourseBuilder {
     this.selectEl.onchange = () => this.syncDeleteButton();
   }
 
+  /**
+   * Add a piece at the end. Rough and flat pieces can be any length, so if the default does not fit they are
+   * shortened to the space that is left. Anything else that does not fit is refused with the reason,
+   * instead of being added and then silently dropped.
+   */
+  private addPiece(type: PieceType) {
+    if (this.draft.pieces.length >= COURSE_SANE.max_pieces) return;
+    const piece = defaultPiece(type);
+    const max = COURSE_SANE.max_course_m;
+    const fits = () => courseEndM([...this.draft.pieces, piece]) <= max + 1e-9;
+    let notice = "";
+    if ((piece.type === "rough" || piece.type === "flat") && !fits()) {
+      const min = piece.type === "rough" ? COURSE_SANE.rough_length_m[0] : COURSE_SANE.flat_length_m[0];
+      while (piece.length_m > min + 1e-9 && !fits()) piece.length_m = Math.max(min, piece.length_m - 0.5);
+      if (fits()) notice = `The new ${type} piece was shortened to ${piece.length_m} m to fit the ${max} m course limit.`;
+    }
+    if (!fits()) {
+      const label = PIECE_OPTIONS.find((o) => o.value === type)?.label.toLowerCase() ?? type;
+      this.notice = `No room for another ${label} piece: the course would be ${courseEndM([...this.draft.pieces, piece])} m long (limit ${max} m). Shorten or remove a piece first.`;
+      this.renderBadgeAndChanges();
+      return;
+    }
+    this.draft.pieces.push(piece);
+    void this.applyAndLoad(this.draft, { guard: true, notice });
+  }
+
   private selectedFromList(): Course | null {
     const val = this.selectEl.value;
     if (val.startsWith("preset:")) {
@@ -296,12 +326,41 @@ export class CourseBuilder {
     this.deleteBtn.disabled = !this.selectEl.value.startsWith("saved:");
   }
 
-  private async applyAndLoad(raw: unknown) {
+  /**
+   * Clean `raw`, then build and load it.
+   * `guard` is for edits made in this panel (sliders, type, add): if the edit would push the course past
+   * its length or piece limit, cleanCourse would throw the LAST pieces away, which loses the person's
+   * work and, until now, did it without a word. With `guard` the edit is refused and the previous
+   * course comes back. Loads (preset, import, saved) are not refused; they are trimmed and say so.
+   */
+  private async applyAndLoad(raw: unknown, opts: { guard?: boolean; notice?: string } = {}) {
     const cleaned = cleanCourse(raw);
+    this.notice = opts.notice ?? "";
+    if (opts.guard && cleaned.limitHit) {
+      const tooLong = courseEndM(this.draft.pieces) > COURSE_SANE.max_course_m + 1e-9;
+      this.notice = tooLong
+        ? `That change would make the course ${courseEndM(this.draft.pieces)} m long (limit ${COURSE_SANE.max_course_m} m), so it was not applied. Shorten or remove a piece first.`
+        : `A course can have at most ${COURSE_SANE.max_pieces} pieces, so that change was not applied.`;
+      this.draft = cloneCourse(this.lastGood);
+      this.renderAll();
+      return;
+    }
     this.draft = cloneCourse(cleaned.course);
     this.lastChanges = cleaned.changes;
     this.lastOutside = cleaned.outside;
-    await this.opts.onLoadCourse(this.draft);
+    this.pendingChanges = cleaned.changes;
+    this.applying = true;
+    try {
+      await this.opts.onLoadCourse(this.draft);
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      this.notice = `Could not build that course (${why}). The previous course is still loaded.`;
+      this.draft = cloneCourse(this.lastGood);
+      this.renderAll();
+    } finally {
+      this.applying = false;
+      this.pendingChanges = [];
+    }
   }
 
   /** Sync panel state when a course is loaded externally (or after cleaning). */
@@ -310,8 +369,13 @@ export class CourseBuilder {
     this.bannerEl.hidden = !this.inCourseMode;
     if (course) {
       this.draft = cloneCourse(course);
-      this.lastChanges = changes;
+      this.lastGood = cloneCourse(course);
+      // The course reaching us here was already cleaned once by applyAndLoad(), so cleaning it again finds
+      // nothing to report. Keep the first pass's notes ("dropped piece 5 (rough) past the course limit"),
+      // or the person never learns why a piece did not appear.
+      this.lastChanges = [...new Set([...this.pendingChanges, ...changes])];
       this.lastOutside = outside;
+      if (!this.applying) this.notice = "";
     }
     this.renderAll();
   }
@@ -383,7 +447,7 @@ export class CourseBuilder {
       typeSel.value = piece.type;
       typeSel.onchange = () => {
         this.draft.pieces[index] = defaultPiece(typeSel.value as PieceType);
-        void this.applyAndLoad(this.draft);
+        void this.applyAndLoad(this.draft, { guard: true });
       };
 
       head.append(num, typeSel);
@@ -396,7 +460,7 @@ export class CourseBuilder {
         dirSel.value = piece.direction;
         dirSel.onchange = () => {
           (piece as { direction: "up" | "down" }).direction = dirSel.value === "down" ? "down" : "up";
-          void this.applyAndLoad(this.draft);
+          void this.applyAndLoad(this.draft, { guard: true });
         };
         head.append(dirSel);
       }
@@ -454,7 +518,7 @@ export class CourseBuilder {
   }
 
   private appendPieceSliders(container: HTMLElement, piece: Piece) {
-    const commit = () => void this.applyAndLoad(this.draft);
+    const commit = () => void this.applyAndLoad(this.draft, { guard: true });
     const preview = () => this.drawPreview();
 
     if (piece.type === "flat") {
@@ -720,12 +784,27 @@ export class CourseBuilder {
       this.badgeEl.className = "course-badge warn";
       this.badgeEl.textContent = `Outside trained range: ${this.lastOutside.join("; ")}`;
     }
-    this.changesEl.className = this.lastChanges.length ? "note warn" : "note";
-    this.changesEl.textContent = this.lastChanges.length ? `Adjusted: ${this.lastChanges.join("; ")}` : "";
+    const parts: string[] = [];
+    if (this.notice) parts.push(this.notice);
+    if (this.lastChanges.length) parts.push(`Adjusted: ${this.lastChanges.join("; ")}`);
+    this.changesEl.className = parts.length ? "note warn" : "note";
+    this.changesEl.textContent = parts.join(" ");
+  }
+
+  /** "Course length 31.8 of 60 m": the budget that decides whether another piece fits. */
+  private renderLength() {
+    const end = courseEndM(this.draft.pieces);
+    const max = COURSE_SANE.max_course_m;
+    const over = end > max + 1e-9;
+    this.lengthEl.textContent = over
+      ? `Course length ${end.toFixed(1)} of ${max} m: too long, this change will not be applied`
+      : `Course length ${end.toFixed(1)} of ${max} m`;
+    this.lengthEl.className = over ? "note err" : end >= max * 0.9 ? "note warn" : "note";
   }
 
   /** Draw side-view profile from courseHeights() along the lane centre (iy = 10). */
   drawPreview() {
+    this.renderLength();
     const cv = this.previewEl;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
