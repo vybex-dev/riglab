@@ -305,7 +305,14 @@ export class PhysicsBody {
         console.warn(`geom ${g}: type ${type} is not drawn yet`);
         continue;
       }
-      const mesh = new THREE.Mesh(geometry, material);
+      // A wet stair step or ledge is a tall box: only its top face is water. The sides stay stone, otherwise
+      // a step inside a wet zone looks like a big dark-blue wall. (BoxGeometry face order: +x -x +y -y +z -z.)
+      let meshMaterial: THREE.Material | THREE.Material[] = material;
+      if (type === BOX && wet) {
+        const side = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.73, 0.69, 0.62), roughness: 0.82, metalness: 0.02 });
+        meshMaterial = [side, side, side, side, material, side];
+      }
+      const mesh = new THREE.Mesh(geometry, meshMaterial);
       if (g === headGeomId) {
         const visor = new THREE.Mesh(
           new RoundedBoxGeometry(0.05, size[1] * 1.35, size[2] * 0.62, 2, 0.015),
