@@ -206,9 +206,6 @@ export class PhysicsBody {
   private buildMeshes() {
     const { mujoco, model } = this;
     const headGeomId = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM.value, "head_geom");
-    const cLow = new THREE.Color(0x637180);
-    const cMid = new THREE.Color(0x8e918a);
-    const cHigh = new THREE.Color(0xd29c60);
     const tmpColor = new THREE.Color();
 
     for (let g = 0; g < model.ngeom; g++) {
@@ -216,12 +213,15 @@ export class PhysicsBody {
       const isRobot = model.geom_bodyid[g] > 0;
       const size = [model.geom_size[3 * g], model.geom_size[3 * g + 1], model.geom_size[3 * g + 2]];
       const rgba = [0, 1, 2, 3].map((i) => model.geom_rgba[4 * g + i]);
+      // A slippery patch is the only blue ground (stone has r > b). Draw it glossy: the lower the grip, the shinier.
+      const wet = !isRobot && rgba[2] > rgba[0] + 0.15;
+      const grip = model.geom_friction[3 * g];
       const material = new THREE.MeshStandardMaterial({
         color: new THREE.Color(rgba[0], rgba[1], rgba[2]),
         transparent: rgba[3] < 1,
         opacity: rgba[3],
-        roughness: isRobot ? 0.45 : 0.78,
-        metalness: isRobot ? 0.14 : 0.04,
+        roughness: isRobot ? 0.45 : wet ? 0.1 + 0.35 * Math.min(1, grip) : 0.82,
+        metalness: isRobot ? 0.14 : wet ? 0.12 : 0.02,
       });
 
       if (type === PLANE) {
@@ -255,10 +255,10 @@ export class PhysicsBody {
             positions[k] = -rx + (2 * rx * c) / (ncol - 1);
             positions[k + 1] = -ry + (2 * ry * r) / (nrow - 1);
             positions[k + 2] = zLocal;
-            // Blend normalized height (shows local bumps) with world height (shows hills/mountains).
+            // One hue (the geom's own colour). Height only changes lightness, so bumps and hills still
+            // read but the ground never turns into a rainbow. Wet patches stay flat so they look like water.
             const t = Math.min(1, Math.max(0, 0.45 * hNorm + 0.55 * Math.max(0, zWorld) / 1.2));
-            if (t < 0.45) tmpColor.copy(cLow).lerp(cMid, t / 0.45);
-            else tmpColor.copy(cMid).lerp(cHigh, (t - 0.45) / 0.55);
+            tmpColor.setRGB(rgba[0], rgba[1], rgba[2]).multiplyScalar(wet ? 1 : 0.86 + 0.24 * t);
             colors[k] = tmpColor.r;
             colors[k + 1] = tmpColor.g;
             colors[k + 2] = tmpColor.b;
@@ -276,7 +276,13 @@ export class PhysicsBody {
         hg.computeVertexNormals();
         const hm = new THREE.Mesh(
           hg,
-          new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, side: THREE.DoubleSide }),
+          new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            flatShading: !wet,
+            roughness: material.roughness,
+            metalness: material.metalness,
+            side: THREE.DoubleSide,
+          }),
         );
         hm.matrixAutoUpdate = false;
         this.root.add(hm);

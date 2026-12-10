@@ -28,7 +28,7 @@ const LANE_HALF = 3.0; // lane is 6 m wide (y from -3 to +3)
 const CELL = 0.3; // height-field cell size, same as the training terrains
 const BUMP_STEP = 0.01; // bumps come in 1 cm steps, like the Phase 3 mountain
 const FOOT_GEOMS = ["foot_L_geom", "foot_R_geom"];
-const ROCK = "0.46 0.51 0.57 1";
+const ROCK = "0.64 0.60 0.54 1"; // same warm stone as courseWorld.ts
 
 const f = (n: number) => n.toFixed(4);
 
@@ -46,10 +46,10 @@ function seededRandom(seed: number) {
 
 /** A box standing on the floor (z = 0) with its top at `top`, covering x0..x1 across the lane. */
 function slab(name: string, x0: number, x1: number, top: number): string {
-  const t = Math.min(1, Math.max(0, top / 1.0));
-  const r = (0.44 + 0.28 * t).toFixed(2);
-  const g = (0.49 + 0.16 * t).toFixed(2);
-  const b = (0.56 - 0.12 * t).toFixed(2);
+  const t = Math.min(1, Math.max(0, top / 1.0)); // taller steps are a little lighter, same hue
+  const r = (0.64 + 0.12 * t).toFixed(2);
+  const g = (0.60 + 0.11 * t).toFixed(2);
+  const b = (0.54 + 0.09 * t).toFixed(2);
   return (
     `<geom name="${name}" type="box" pos="${f((x0 + x1) / 2)} 0 ${f(top / 2)}" ` +
     `size="${f((x1 - x0) / 2)} ${LANE_HALF} ${f(top / 2)}" rgba="${r} ${g} ${b} 1" ${COLLIDE}/>`

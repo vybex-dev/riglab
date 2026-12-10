@@ -28,9 +28,17 @@ export type CourseWorld = World & {
 };
 
 const COLLIDE = 'contype="1" conaffinity="2" priority="2"';
-const HFIELD_RGBA = "0.46 0.51 0.57 1";
-const STAIR_RGBA = "0.50 0.55 0.61 1";
-const PATCH_RGBA = "0.36 0.56 0.86 1";
+// One warm stone colour for all dry ground and stairs; the only other colour is the water blue of a
+// slippery patch. physicsBody.ts reads these rgba values when it draws the world.
+const HFIELD_RGBA = "0.64 0.60 0.54 1";
+const STAIR_RGBA = "0.73 0.69 0.62 1";
+
+/** Water blue for a slippery patch: deep blue when merely wet, pale icy cyan as grip approaches 0. */
+export function patchRgba(grip: number): string {
+  const t = Math.min(1, Math.max(0, (grip - 0.1) / 0.5)); // 0 = ice, 1 = wet (0.6)
+  const lerp = (a: number, b: number) => (a + (b - a) * t).toFixed(3);
+  return `${lerp(0.66, 0.12)} ${lerp(0.88, 0.44)} ${lerp(0.98, 0.84)} 1`;
+}
 
 const f = (n: number) => n.toFixed(4);
 
@@ -45,7 +53,7 @@ export function buildCourseWorld(baseXml: string, course: Course): CourseWorld {
 
   for (const z of zones) {
     const base = Math.max(0.05, z.elevation);
-    const rgba = z.fromPatch ? PATCH_RGBA : HFIELD_RGBA;
+    const rgba = z.fromPatch ? patchRgba(z.grip) : HFIELD_RGBA;
     assets += `<hfield name="${z.name}" nrow="${layout.ny}" ncol="${z.columns}" size="${f(z.rx)} ${f(z.ry)} ${f(z.elevation)} ${f(base)}"/>`;
     const geomName = `${z.name}_hf`;
     geoms += `<geom name="${geomName}" type="hfield" hfield="${z.name}" pos="${f(z.xFirst + z.rx)} 0 ${f(z.lo)}" rgba="${rgba}" ${COLLIDE}/>`;
@@ -54,7 +62,7 @@ export function buildCourseWorld(baseXml: string, course: Course): CourseWorld {
 
   for (const s of slabs) {
     const box = slabBox(s, safetyZ);
-    const rgba = s.fromPatch ? PATCH_RGBA : STAIR_RGBA;
+    const rgba = s.fromPatch ? patchRgba(s.grip) : STAIR_RGBA;
     const rot = box.quat ? ` quat="${box.quat.map((q) => q.toFixed(6)).join(" ")}"` : "";
     geoms +=
       `<geom name="${s.name}" type="box" pos="${f(box.cx)} 0 ${f(box.cz)}"${rot} ` +
