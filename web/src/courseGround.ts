@@ -40,9 +40,14 @@ export type CourseSlab = {
   step: number;
   x0: number;
   x1: number;
+  /** Surface height at x0. */
   top: number;
+  /** Surface height at x1. Equal to `top` for stair treads; differs for tilted ledges. */
+  top1: number;
   grip: number;
   fromPatch: boolean;
+  /** "step" = a stair tread. "ledge" = a filler wedge that closes the height-field gap at a stair end. */
+  kind: "step" | "ledge";
 };
 
 export type CourseZone = {
@@ -192,9 +197,23 @@ export function courseHeights(course: Course, layout = layoutCourse(course)): Fl
       }
     }
 
+    // The last grid sample in front of a stairs-DOWN piece is lowered to the staircase's bottom, so the
+    // steep ramp the height-field draws there sits entirely under the entry ledge (see courseSlabs).
+    // Left alone, that ramp would poke above the first treads of a short staircase.
+    let preStairsLow: number | null = null;
+    if (!owner || owner.piece.type !== "stairs") {
+      for (const sp of spans) {
+        if (sp.piece.type === "stairs" && sp.piece.direction === "down" && x < sp.x0 - 1e-9 && x >= sp.x0 - CELL - 1e-9) {
+          preStairsLow = Math.min(sp.z0, sp.z1);
+        }
+      }
+    }
+
     for (let iy = 0; iy < ny; iy++) {
       let h = 0;
-      if (!owner) {
+      if (preStairsLow !== null) {
+        h = preStairsLow;
+      } else if (!owner) {
         h = x < spans[0].x0 - 1e-9 ? 0 : lastSpan.z1;
       } else {
         const p = owner.piece;
@@ -234,10 +253,45 @@ export function courseHeights(course: Course, layout = layoutCourse(course)): Fl
   return raw;
 }
 
-/** Build stair box slabs across all stairs pieces, each carrying the grip at its centre x. */
+/** Ideal ground height (no bumps) at world x, whichever piece (or pad) owns it. */
+function surfaceBaseAt(spans: CourseSpan[], x: number): number {
+  if (x < spans[0].x0) return 0;
+  for (const sp of spans) if (x < sp.x1) return baseSurface(sp, x, sp.z0);
+  return spans[spans.length - 1].z1;
+}
+
+/** Ideal ground height (no bumps) of a piece at world x. `null` = the flat pads at either end. */
+function baseSurface(span: CourseSpan | null, x: number, padZ: number): number {
+  if (!span) return padZ;
+  if (span.piece.type === "stairs") return span.z1;
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  if (span.piece.type === "slope") {
+    return span.z0 + (span.z1 - span.z0) * clamp01((x - span.x0) / Math.max(span.x1 - span.x0, 1e-9));
+  }
+  if (span.piece.type === "mountain") {
+    const run = span.x1 - span.x0 - MOUNTAIN_PLATEAU;
+    return span.z0 + MOUNTAIN_HEIGHT_M * clamp01((x - span.x0) / Math.max(run, 1e-9));
+  }
+  return span.z0; // flat and rough: level at the piece's start height
+}
+
+/**
+ * Build the solid boxes of a course: one box per stair tread, plus "ledge" wedges that close
+ * the gaps the height-field leaves at the ends of a staircase.
+ *
+ * WHY LEDGES EXIST. The height-field only has a sample every CELL = 0.3 m and MuJoCo joins samples
+ * with straight lines. Under a staircase we store its LOW end (the treads are boxes standing on
+ * top). A staircase that starts or ends at a different height than its neighbour therefore turns the
+ * one cell next to it into a steep ramp, and that ramp is cut out of the neighbour's flat ground:
+ *   - stairs DOWN: the pad in front of the first step is eaten away (a pit up to 0.3 m wide),
+ *   - stairs UP:   a pit opens right after the top step.
+ * The robot's foot lands in that pit and it falls. A ledge is a box whose top surface follows the
+ * neighbour's real surface across exactly that cell, so the ramp is buried underneath it.
+ */
 export function courseSlabs(course: Course, layout = layoutCourse(course)): CourseSlab[] {
   const slabs: CourseSlab[] = [];
-  for (const span of layout.spans) {
+  const { spans } = layout;
+  for (const span of spans) {
     if (span.piece.type !== "stairs") continue;
     const p = span.piece;
     const tread = p.tread_cm / 100;
@@ -256,19 +310,88 @@ export function courseSlabs(course: Course, layout = layoutCourse(course)): Cour
         x0,
         x1,
         top,
+        top1: top,
         grip: g.grip,
         fromPatch: g.onPatch,
+        kind: "step",
       });
+    }
+
+    const prev = span.index > 0 ? spans[span.index - 1] : null;
+    const next = span.index < spans.length - 1 ? spans[span.index + 1] : null;
+    const isLast = span.index === spans.length - 1;
+    const addLedge = (tag: string, x0: number, x1: number, top: number, top1: number) => {
+      if (x1 - x0 < 1e-4) return;
+      const g = gripAtLayout(course, layout, (x0 + x1) / 2);
+      slabs.push({
+        name: `p${span.index}_${tag}`,
+        pieceIndex: span.index,
+        step: 0,
+        x0,
+        x1,
+        top,
+        top1,
+        grip: g.grip,
+        fromPatch: g.onPatch,
+        kind: "ledge",
+      });
+    };
+
+    // Entry ledge: stairs DOWN. The last grid sample before x0 is lowered (see courseHeights), so the ramp
+    // runs from the sample before that one down to it. The ledge starts there and covers the whole ramp.
+    if (p.direction === "down" && prev?.type !== "stairs") {
+      const ixA = Math.ceil((span.x0 - X_START) / CELL - 1e-9) - 1; // the lowered sample
+      const xRamp = X_START + (ixA - 1) * CELL; // where the ramp starts
+      if (ixA >= 1 && xRamp < span.x0 - 1e-6) {
+        addLedge("in", xRamp, span.x0, surfaceBaseAt(spans, xRamp), span.z0);
+      }
+    }
+
+    // Exit ledge: stairs UP, from x1 to the first grid sample that belongs to the next piece.
+    if (p.direction === "up" && next?.type !== "stairs") {
+      const ixD = isLast
+        ? Math.floor((span.x1 - X_START) / CELL + 1e-9) + 1 // the last piece owns the sample at x1 itself
+        : Math.ceil((span.x1 - X_START) / CELL - 1e-9);
+      const xD = X_START + ixD * CELL;
+      if (xD > span.x1 + 1e-6) {
+        addLedge("out", span.x1, xD, span.z1, next ? surfaceBaseAt(spans, xD) : span.z1);
+      }
     }
   }
   return slabs;
+}
+
+/**
+ * Box geometry for a slab, in MuJoCo terms. Stair treads are plain upright boxes. A ledge whose
+ * two ends differ in height is a thick box tilted about y so its TOP face runs from (x0, top) to
+ * (x1, top1). `quat` is [w, x, y, z], or null when the box is not rotated.
+ */
+export function slabBox(s: CourseSlab, safetyZ: number) {
+  const dx = s.x1 - s.x0;
+  const dz = s.top1 - s.top;
+  if (Math.abs(dz) < 1e-9) {
+    return { cx: (s.x0 + s.x1) / 2, cz: (s.top + safetyZ) / 2, hx: dx / 2, hz: (s.top - safetyZ) / 2, quat: null as number[] | null };
+  }
+  const len = Math.hypot(dx, dz);
+  const theta = Math.atan2(dz, dx);
+  const thick = Math.max(s.top, s.top1) - safetyZ;
+  const xm = (s.x0 + s.x1) / 2;
+  const zm = (s.top + s.top1) / 2;
+  const beta = -theta; // rotation about +y that lifts the +x end
+  return {
+    cx: xm + (Math.sin(theta) * thick) / 2,
+    cz: zm - (Math.cos(theta) * thick) / 2,
+    hx: len / 2,
+    hz: thick / 2,
+    quat: [Math.cos(beta / 2), 0, Math.sin(beta / 2), 0] as number[] | null,
+  };
 }
 
 /** Minimum height across the grid and all stair tops, used to lower the safety-net floor. */
 export function courseMinHeight(raw: Float64Array, slabs: CourseSlab[]): number {
   let min = Infinity;
   for (let i = 0; i < raw.length; i++) min = Math.min(min, raw[i]);
-  for (const s of slabs) min = Math.min(min, s.top);
+  for (const s of slabs) min = Math.min(min, s.top, s.top1);
   return Number.isFinite(min) ? min : 0;
 }
 
@@ -336,7 +459,7 @@ export function courseZones(
   });
 }
 
-/** FNV-1a 32-bit hash (8 hex chars) over heights, stair boxes, and zone grips (in mm / milligrip). */
+/** FNV-1a 32-bit hash (8 hex chars) over heights, stair boxes and ledges (x0, x1, top, top1), and zone grips (in mm / milligrip). */
 export function groundHash(raw: Float64Array, slabs: CourseSlab[], zones: CourseZone[]): string {
   let h = 2166136261 >>> 0;
   const pushInt = (val: number) => {
@@ -351,6 +474,7 @@ export function groundHash(raw: Float64Array, slabs: CourseSlab[], zones: Course
     pushInt(s.x0);
     pushInt(s.x1);
     pushInt(s.top);
+    pushInt(s.top1);
   }
   for (const z of zones) pushInt(z.grip);
   return (h >>> 0).toString(16).padStart(8, "0");

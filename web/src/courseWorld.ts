@@ -1,7 +1,8 @@
 // Turns a Course into MuJoCo XML + a finish() callback, mirroring terrain.ts for multi-piece courses.
 //
 // Each friction zone gets its own <hfield> and <geom priority="2">, and stair steps become box geoms
-// with priority="2" so ground friction always overrides the robot feet's friction.
+// with priority="2" so ground friction always overrides the robot feet's friction. Stair ends also get
+// "ledge" boxes (see courseSlabs) so the 0.3 m height-field never leaves a ramp or pit beside a stair.
 import type { MainModule, MjModel } from "@mujoco/mujoco";
 import type { Course, Patch } from "./course.ts";
 import {
@@ -9,6 +10,7 @@ import {
   buildCourseGeometry,
   gripAtLayout,
   pieceAtLayout,
+  slabBox,
   type CourseSpan,
   type GripLookup,
   type PieceLookup,
@@ -51,14 +53,12 @@ export function buildCourseWorld(baseXml: string, course: Course): CourseWorld {
   }
 
   for (const s of slabs) {
-    const cx = (s.x0 + s.x1) / 2;
-    const hx = (s.x1 - s.x0) / 2;
-    const cz = (s.top + safetyZ) / 2;
-    const hz = (s.top - safetyZ) / 2;
+    const box = slabBox(s, safetyZ);
     const rgba = s.fromPatch ? PATCH_RGBA : STAIR_RGBA;
+    const rot = box.quat ? ` quat="${box.quat.map((q) => q.toFixed(6)).join(" ")}"` : "";
     geoms +=
-      `<geom name="${s.name}" type="box" pos="${f(cx)} 0 ${f(cz)}" ` +
-      `size="${f(hx)} ${LANE_HALF} ${f(hz)}" rgba="${rgba}" ${COLLIDE}/>`;
+      `<geom name="${s.name}" type="box" pos="${f(box.cx)} 0 ${f(box.cz)}"${rot} ` +
+      `size="${f(box.hx)} ${LANE_HALF} ${f(box.hz)}" rgba="${rgba}" ${COLLIDE}/>`;
     geomGrips.push({ name: s.name, grip: s.grip });
   }
 

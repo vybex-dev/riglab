@@ -62,6 +62,7 @@ export const COURSE_SANE = {
   rough_length_m: [2, 15] as readonly [number, number],
   grip: [0.05, 1.5] as readonly [number, number],
   speed_mps: [0, 1.5] as readonly [number, number],
+  stairs_min_span_cm: 32, // a staircase must span more than one 0.3 m grid cell, or the height-field has no sample under it
   max_pieces: 12,
   max_patches: 6,
   max_course_m: 40,
@@ -180,8 +181,13 @@ function cleanPiece(
     case "stairs": {
       const direction = obj.direction === "down" ? "down" : "up";
       const rise_cm = cleanNumber(obj.rise_cm, 5, COURSE_SANE.rise_cm, COURSE_TRAINED.rise_cm, `${tag} rise_cm`, "", changes, outside);
-      const tread_cm = cleanNumber(obj.tread_cm, 35, COURSE_SANE.tread_cm, COURSE_TRAINED.tread_cm, `${tag} tread_cm`, "", changes, outside);
+      let tread_cm = cleanNumber(obj.tread_cm, 35, COURSE_SANE.tread_cm, COURSE_TRAINED.tread_cm, `${tag} tread_cm`, "", changes, outside);
       const steps = cleanNumber(obj.steps, 6, COURSE_SANE.steps, COURSE_TRAINED.steps, `${tag} steps`, "", changes, outside, true);
+      if (steps * tread_cm < COURSE_SANE.stairs_min_span_cm - 1e-9) {
+        const wanted = tread_cm;
+        tread_cm = Math.min(COURSE_SANE.tread_cm[1], Math.ceil((COURSE_SANE.stairs_min_span_cm / steps) * 10) / 10);
+        changes.push(`${tag} tread_cm raised from ${wanted} to ${tread_cm} (a staircase must be at least ${COURSE_SANE.stairs_min_span_cm} cm long)`);
+      }
       return { type: "stairs", direction, rise_cm, tread_cm, steps };
     }
     case "mountain": {

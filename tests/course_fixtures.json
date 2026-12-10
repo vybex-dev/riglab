@@ -38,7 +38,7 @@
           }
         ]
       },
-      "ground_hash": "a3ddcbd4",
+      "ground_hash": "3c139cec",
       "nx": 57,
       "ny": 21,
       "x_end": 15.3,
@@ -127,7 +127,7 @@
         {
           "ix": 38,
           "iy": 17,
-          "height": 0.843245
+          "height": 0.543245
         },
         {
           "ix": 44,
@@ -171,7 +171,7 @@
         ],
         "patches": []
       },
-      "ground_hash": "104b0362",
+      "ground_hash": "55189339",
       "nx": 51,
       "ny": 21,
       "x_end": 13.5,
@@ -315,7 +315,7 @@
           }
         ]
       },
-      "ground_hash": "d681a539",
+      "ground_hash": "fd500fa8",
       "nx": 57,
       "ny": 21,
       "x_end": 15.3,
@@ -733,7 +733,7 @@
           }
         ]
       },
-      "ground_hash": "3a0a1e8b",
+      "ground_hash": "d8cd5d6d",
       "nx": 47,
       "ny": 21,
       "x_end": 12.3,

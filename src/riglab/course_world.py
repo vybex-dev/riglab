@@ -152,8 +152,23 @@ def course_heights(course: dict, layout: dict | None = None) -> np.ndarray:
                 owner = s
                 break
 
+        # The last grid sample in front of a stairs-DOWN piece is lowered to the staircase's bottom, so the
+        # steep ramp the height-field draws there sits entirely under the entry ledge (see course_slabs).
+        pre_stairs_low = None
+        if owner is None or owner["piece"]["type"] != "stairs":
+            for sp in spans:
+                sp_p = sp["piece"]
+                if (
+                    sp_p["type"] == "stairs"
+                    and sp_p.get("direction", "up") == "down"
+                    and sp["x0"] - CELL - 1e-9 <= x < sp["x0"] - 1e-9
+                ):
+                    pre_stairs_low = min(sp["z0"], sp["z1"])
+
         for iy in range(ny):
-            if owner is None:
+            if pre_stairs_low is not None:
+                h = pre_stairs_low
+            elif owner is None:
                 h = 0.0 if x < spans[0]["x0"] - 1e-9 else last_span["z1"]
             else:
                 p = owner["piece"]
@@ -186,19 +201,57 @@ def course_heights(course: dict, layout: dict | None = None) -> np.ndarray:
     return raw
 
 
+def _surface_base_at(spans: list[dict], x: float) -> float:
+    """Ideal ground height (no bumps) at world x, whichever piece (or pad) owns it."""
+    if x < spans[0]["x0"]:
+        return 0.0
+    for sp in spans:
+        if x < sp["x1"]:
+            return _base_surface(sp, x, sp["z0"])
+    return spans[-1]["z1"]
+
+
+def _base_surface(span: dict | None, x: float, pad_z: float) -> float:
+    """Ideal ground height (no bumps) of a piece at world x. None = the flat pads at either end."""
+    if span is None:
+        return pad_z
+    ptype = span["piece"]["type"]
+    if ptype == "stairs":
+        return span["z1"]
+    if ptype == "slope":
+        frac = (x - span["x0"]) / max(span["x1"] - span["x0"], 1e-9)
+        return span["z0"] + (span["z1"] - span["z0"]) * min(1.0, max(0.0, frac))
+    if ptype == "mountain":
+        run = span["x1"] - span["x0"] - MOUNTAIN_PLATEAU
+        frac = (x - span["x0"]) / max(run, 1e-9)
+        return span["z0"] + MOUNTAIN_HEIGHT_M * min(1.0, max(0.0, frac))
+    return span["z0"]  # flat and rough: level at the piece's start height
+
+
 def course_slabs(course: dict, layout: dict | None = None) -> list[dict]:
-    """Build stair box slabs across all stairs pieces with grip from the zone at box centre x."""
+    """Build the solid boxes of a course: one per stair tread, plus "ledge" wedges.
+
+    Mirrors courseSlabs() in courseGround.ts. The height-field only has a sample every CELL = 0.3 m and
+    MuJoCo joins samples with straight lines. Under a staircase we store its LOW end, so a staircase that
+    starts/ends at a different height than its neighbour turns the one cell beside it into a steep ramp
+    that is cut out of the neighbour's ground (stairs down: the pad before the first step is eaten away;
+    stairs up: a pit opens after the top step). A ledge is a box whose top follows the neighbour's real
+    surface across that cell, burying the ramp. Each slab has x0, x1, top (height at x0) and top1 (height
+    at x1); tread tops are flat (top == top1), ledges may be tilted.
+    """
     if layout is None:
         layout = layout_course(course)
+    spans = layout["spans"]
     slabs = []
-    for span in layout["spans"]:
+    for span in spans:
         p = span["piece"]
         if p["type"] != "stairs":
             continue
         tread = float(p["tread_cm"]) / 100.0
         rise = float(p["rise_cm"]) / 100.0
         steps = int(p["steps"])
-        sign = 1.0 if p.get("direction", "up") == "up" else -1.0
+        down = p.get("direction", "up") != "up"
+        sign = -1.0 if down else 1.0
         for i in range(1, steps + 1):
             x0 = span["x0"] + (i - 1) * tread
             x1 = span["x0"] + i * tread
@@ -213,11 +266,82 @@ def course_slabs(course: dict, layout: dict | None = None) -> list[dict]:
                     "x0": x0,
                     "x1": x1,
                     "top": top,
+                    "top1": top,
                     "grip": grip,
                     "from_patch": from_patch,
+                    "kind": "step",
                 }
             )
+
+        idx = span["index"]
+        prev = spans[idx - 1] if idx > 0 else None
+        nxt = spans[idx + 1] if idx < len(spans) - 1 else None
+        is_last = idx == len(spans) - 1
+
+        def add_ledge(tag: str, x0: float, x1: float, top: float, top1: float) -> None:
+            if x1 - x0 < 1e-4:
+                return
+            grip, from_patch, _ = _grip_at_layout(course, layout, (x0 + x1) / 2.0)
+            slabs.append(
+                {
+                    "name": f"p{idx}_{tag}",
+                    "piece_index": idx,
+                    "step": 0,
+                    "x0": x0,
+                    "x1": x1,
+                    "top": top,
+                    "top1": top1,
+                    "grip": grip,
+                    "from_patch": from_patch,
+                    "kind": "ledge",
+                }
+            )
+
+        # Entry ledge: stairs DOWN. The last grid sample before x0 is lowered (see course_heights), so the ramp
+        # runs from the sample before that one down to it. The ledge starts there and covers the whole ramp.
+        if down and not (prev is not None and prev["piece"]["type"] == "stairs"):
+            ix_a = math.ceil((span["x0"] - X_START) / CELL - 1e-9) - 1  # the lowered sample
+            x_ramp = X_START + (ix_a - 1) * CELL  # where the ramp starts
+            if ix_a >= 1 and x_ramp < span["x0"] - 1e-6:
+                add_ledge("in", x_ramp, span["x0"], _surface_base_at(spans, x_ramp), span["z0"])
+
+        # Exit ledge: stairs UP, from x1 to the first grid sample that belongs to the next piece.
+        if (not down) and not (nxt is not None and nxt["piece"]["type"] == "stairs"):
+            if is_last:  # the last piece owns the sample at x1 itself
+                ix_d = math.floor((span["x1"] - X_START) / CELL + 1e-9) + 1
+            else:
+                ix_d = math.ceil((span["x1"] - X_START) / CELL - 1e-9)
+            x_d = X_START + ix_d * CELL
+            if x_d > span["x1"] + 1e-6:
+                add_ledge("out", span["x1"], x_d, span["z1"], _surface_base_at(spans, x_d) if nxt is not None else span["z1"])
     return slabs
+
+
+def slab_box(s: dict, safety_z: float) -> dict:
+    """Box geometry for a slab (mirrors slabBox() in courseGround.ts). quat is [w, x, y, z] or None."""
+    dx = s["x1"] - s["x0"]
+    dz = s["top1"] - s["top"]
+    if abs(dz) < 1e-9:
+        return {
+            "cx": (s["x0"] + s["x1"]) / 2.0,
+            "cz": (s["top"] + safety_z) / 2.0,
+            "hx": dx / 2.0,
+            "hz": (s["top"] - safety_z) / 2.0,
+            "quat": None,
+        }
+    length = math.hypot(dx, dz)
+    theta = math.atan2(dz, dx)
+    thick = max(s["top"], s["top1"]) - safety_z
+    xm = (s["x0"] + s["x1"]) / 2.0
+    zm = (s["top"] + s["top1"]) / 2.0
+    beta = -theta
+    return {
+        "cx": xm + math.sin(theta) * thick / 2.0,
+        "cz": zm - math.cos(theta) * thick / 2.0,
+        "hx": length / 2.0,
+        "hz": thick / 2.0,
+        "quat": [math.cos(beta / 2.0), 0.0, math.sin(beta / 2.0), 0.0],
+    }
 
 
 def course_zones(
@@ -296,6 +420,7 @@ def ground_hash(raw: np.ndarray, slabs: list[dict], zones: list[dict]) -> str:
         push_int(s["x0"])
         push_int(s["x1"])
         push_int(s["top"])
+        push_int(s["top1"])
     for z in zones:
         push_int(z["grip"])
     return f"{h:08x}"

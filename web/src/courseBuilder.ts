@@ -756,8 +756,8 @@ export class CourseBuilder {
       if (z > maxZ) maxZ = z;
     }
     for (const s of slabs) {
-      if (s.top < minZ) minZ = s.top;
-      if (s.top > maxZ) maxZ = s.top;
+      minZ = Math.min(minZ, s.top, s.top1);
+      maxZ = Math.max(maxZ, s.top, s.top1);
     }
     if (maxZ - minZ < 0.4) maxZ = minZ + 0.4;
 
@@ -805,10 +805,9 @@ export class CourseBuilder {
       ctx.strokeStyle = "#4b5563";
       ctx.lineWidth = 1.4;
       for (const s of slabs) {
-        const yTop = toY(s.top);
         ctx.beginPath();
-        ctx.moveTo(toX(s.x0), yTop);
-        ctx.lineTo(toX(s.x1), yTop);
+        ctx.moveTo(toX(s.x0), toY(s.top));
+        ctx.lineTo(toX(s.x1), toY(s.top1));
         ctx.stroke();
       }
     }
@@ -844,7 +843,7 @@ export class CourseBuilder {
     slabs: ReturnType<typeof courseSlabs>,
   ): number {
     for (const s of slabs) {
-      if (x >= s.x0 && x <= s.x1) return s.top;
+      if (x >= s.x0 && x <= s.x1) return s.top + ((s.top1 - s.top) * (x - s.x0)) / Math.max(s.x1 - s.x0, 1e-9);
     }
     const ix = Math.max(0, Math.min(nx - 1, Math.round((x - X_START) / CELL)));
     return raw[iy * nx + ix];

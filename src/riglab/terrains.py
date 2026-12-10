@@ -26,6 +26,7 @@ from riglab.course_world import (
     course_slabs,
     course_zones,
     layout_course,
+    slab_box,
 )
 from riglab.practice import degrees_to_slope, load_practice
 from mjlab.terrains.heightfield_terrains import color_by_height
@@ -182,7 +183,7 @@ class CourseTerrainCfg(SubTerrainCfg):
         ry_tile = self.size[1] / 2.0
         min_h = float(np.min(raw_tile[:, c_tile_start : c_tile_end + 1]))
         for s in slabs:
-            min_h = min(min_h, float(s["top"]))
+            min_h = min(min_h, float(s["top"]), float(s["top1"]))
         safety_z = min(-0.4, min_h - 0.5)
 
         geometries: list[TerrainGeometry] = []
@@ -240,15 +241,22 @@ class CourseTerrainCfg(SubTerrainCfg):
             hx = (tx1 - tx0) / 2.0
             if hx <= 1e-4:
                 continue
-            top = float(s["top"])
-            cz = (top + safety_z) / 2.0
-            hz = (top - safety_z) / 2.0
             rgba = (0.36, 0.56, 0.86, 1.0) if s["from_patch"] else (0.50, 0.55, 0.61, 1.0)
+            if s.get("kind") == "ledge":
+                # Ledges may be tilted, so they are not clipped to the tile: they sit next to a stair
+                # and are only ~0.3 m long. Geometry comes from the same helper as the browser.
+                box = slab_box(dict(s, x0=float(s["x0"]) + self.spawn_x_m, x1=float(s["x1"]) + self.spawn_x_m), safety_z)
+                bx, bz, bhx, bhz, quat = box["cx"], box["cz"], box["hx"], box["hz"], box["quat"]
+            else:
+                top = float(s["top"])
+                bx, bz, bhx, bhz, quat = (tx0 + tx1) / 2.0, (top + safety_z) / 2.0, hx, (top - safety_z) / 2.0, None
+            extra = {"quat": quat} if quat is not None else {}
             geom = body.add_geom(
                 name=f"course_box_{uid}_{s_idx}",
                 type=mujoco.mjtGeom.mjGEOM_BOX,
-                pos=[(tx0 + tx1) / 2.0, self.size[1] / 2.0, cz],
-                size=[hx, ry_tile, hz],
+                pos=[bx, self.size[1] / 2.0, bz],
+                size=[bhx, ry_tile, bhz],
+                **extra,
                 rgba=rgba,
                 contype=1,
                 conaffinity=2,
