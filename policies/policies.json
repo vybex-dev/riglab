@@ -18,6 +18,12 @@
       "label": "Earlier: flat walking (iteration 2500)",
       "file": "riglab_walk_2500.onnx",
       "card": "Earlier checkpoint, kept for comparison."
+    },
+    {
+      "id": "v1b-rough7-7599",
+      "label": "rough7 (model_7599)",
+      "file": "riglab_rough_7599.onnx",
+      "card": "Checkpoint 7599 from run rough7, kept for comparison."
     }
   ]
 }
