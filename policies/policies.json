@@ -20,10 +20,22 @@
       "card": "Earlier checkpoint, kept for comparison."
     },
     {
-      "id": "v1b-rough7-7599",
-      "label": "rough7 (model_7599)",
+      "id": "v0a-rough7-7599",
+      "label": "Earlier: Rough model 7 (model_7599)",
       "file": "riglab_rough_7599.onnx",
       "card": "Checkpoint 7599 from run rough7, kept for comparison."
+    },
+    {
+      "id": "v0b-rough6-7448",
+      "label": "Earlier: Rough model 6 (model_7448)",
+      "file": "riglab_rough_7448.onnx",
+      "card": " "
+    },
+    {
+      "id": "v0c-rough5-6649",
+      "label": "Earlier: Rough model 5 (model_6649)",
+      "file": "riglab_rough_6649.onnx",
+      "card": " "
     }
   ]
 }
