@@ -235,6 +235,10 @@ uv run --no-sync python tests/export_onnx.py <checkpoint.pt> policies/<name>.onn
 
 Checkpoints (`*.pt`) are not stored in the repo. The exported `.onnx` policies are.
 
+### Cloud training (optional)
+
+After an Auto agent run, the **Train from these crashes** card can train the v1 policy further on the falls it found, on a free Kaggle GPU, and open the result in Compare as robot B. A second Cloudflare Worker, [`worker-train/`](worker-train/README.md), holds the Kaggle credentials and a password; the website only knows its address (`VITE_TRAIN_URL`, same pattern as the AI relay). The Worker pushes a private Kaggle kernel that builds the practice set, resumes `model_8250.pt` from a private `riglab-ckpt` dataset, trains, exports the `.onnx` and hands it back. Nothing changes if the Worker is not set up: the card just shows a plain error. Setup (Kaggle dataset, secrets, deploy, curl tests) is in [`worker-train/README.md`](worker-train/README.md).
+
 ### Deploy the AI relay (optional)
 
 The website never sees the Gemini key. A small Cloudflare Worker holds it. Setup takes about five minutes; follow [`worker/README.md`](worker/README.md).
@@ -297,6 +301,7 @@ riglab/
 │   └── src/            challenge, terrain, policy runner, fall detector, crash log, AI client,
 │                       compare (compare, compareCharts, compareStage), auto agent (agentPlan, agent_run, agentReport)
 ├── worker/             Cloudflare Worker that relays requests to Gemini
+├── worker-train/       Cloudflare Worker that starts a Kaggle training run from the Auto agent page
 ├── .github/workflows/  Builds and publishes the site to GitHub Pages
 └── VERSIONS.md         Pinned versions, training recipe, known issues
 ```

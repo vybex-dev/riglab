@@ -16,6 +16,7 @@ import { DEFAULT_CHALLENGE, LIMITS, cleanChallenge, type Challenge } from "./cha
 import { buildWorld } from "./terrain.ts";
 import { FallDetector, type Verdict } from "./fallDetector.ts";
 import { REASON_TEXT, downloadText, type CrashRecord, type Frame } from "./crashLog.ts";
+import { mountCloudTrain } from "./cloudTrain.ts";
 import {
   BISECT_STEPS, BOUNDARIES, CATEGORIES, VALIDATION_INPUTS, boundaryChallenge, buildPlan, labelOf,
   type Boundary, type Category, type Level, type TestCase,
@@ -710,6 +711,7 @@ async function startAgent() {
   };
   previewOn = $<HTMLInputElement>("preview").checked && renderer !== null;
   setState("running");
+  cloudTrain.runStarted();
   updateTelemetry();
   renderSummary();
   saveCheckpoint(false);
@@ -747,6 +749,7 @@ async function startAgent() {
   $<HTMLButtonElement>("export").disabled = false;
   renderSummary();
   saveCheckpoint(true);
+  cloudTrain.runFinished(crashes.length);
 }
 
 // ------------------------------------------------------------------ the summary on the right
@@ -1012,6 +1015,10 @@ setView("angle");
 renderSummary();
 refreshPlanInfo();
 offerRecovery();
+// "Train from these crashes": the card stays hidden until a run has finished (see cloudTrain.ts).
+const cloudTrain = mountCloudTrain({
+  report: () => buildReport({ model: modelInfo!, meta: meta!, results, crashes, errors, checks, limits, env: { user_agent: navigator.userAgent, mujoco: "", ort: "" } }),
+});
 setStatus("Upload your .onnx model. The agent does the rest.");
 (window as unknown as { __agent: unknown }).__agent = {
   loadModel, startAgent, findings: () => findings(results, limits, errors),

@@ -1,0 +1,28 @@
+# Cloud training: starts a Kaggle GPU run from the crashes the Auto agent found.
+name = "riglab-train"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Websites allowed to call this worker, comma separated, exactly as the browser shows them
+# (scheme + host, no path, no trailing slash). To test from `npm run dev`, add ",http://localhost:5173"
+# for the test and remove it again afterwards.
+ALLOWED_ORIGINS = "https://vybex-dev.github.io"
+# GPU the run asks for (Kaggle's default GPU). Set to "" to send no machine shape and let Kaggle choose.
+KAGGLE_MACHINE_SHAPE = "NvidiaTeslaT4"
+# The private dataset that holds model_8250.pt. Default: <KAGGLE_USERNAME>/riglab-ckpt. Uncomment to change.
+# CKPT_DATASET = "your-kaggle-name/riglab-ckpt"
+
+# At most 30 calls per minute per visitor, per Cloudflare location (approximate). The page polls twice a minute.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "5102"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
+
+# The secrets are NOT here. Add them with:
+#   npx wrangler secret put KAGGLE_USERNAME
+#   npx wrangler secret put KAGGLE_KEY
+#   npx wrangler secret put TRAIN_PASSWORD

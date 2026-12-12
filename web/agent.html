@@ -350,6 +350,59 @@
         border-color: rgba(192, 40, 29, 0.35);
         color: var(--fall);
       }
+      /* Train from these crashes (cloud training card) */
+      .ct-card {
+        display: grid;
+        gap: 10px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+      }
+      .ct-field {
+        display: grid;
+        gap: 4px;
+        font-size: 12px;
+        color: var(--steel);
+      }
+      .ct-card input[type="password"] {
+        width: 100%;
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+        color: var(--ink2);
+      }
+      .ct-card input[type="password"]:hover:not(:disabled) {
+        border-color: var(--mist);
+      }
+      .ct-status {
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--ink2);
+        overflow-wrap: anywhere;
+      }
+      .ct-status[data-tone="live"] {
+        color: var(--b);
+      }
+      .ct-status[data-tone="ok"] {
+        color: var(--ok);
+      }
+      .ct-status[data-tone="bad"] {
+        color: var(--fall);
+      }
+      a.btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none;
+      }
+      @media (max-width: 980px) {
+        .ct-card input[type="password"] {
+          font-size: 16px; /* stops iOS zooming into the field */
+        }
+      }
       ol.how {
         margin: 0;
         padding-left: 18px;
@@ -1162,6 +1215,55 @@
                 One file: results, crash logs, error logs and training hints.
                 Import it on the Simulator page to watch any fall.
               </p>
+            </div>
+          </section>
+          <section id="cloudTrain" hidden>
+            <h2>
+              Train from these crashes
+              <span id="ctPill" class="pill">Idle</span>
+            </h2>
+            <div class="ct-card">
+              <p class="note">
+                Sends the falls from this run to a Kaggle GPU, trains the v1
+                policy further on them, and opens the result in Compare.
+              </p>
+              <label class="ct-field"
+                >Iterations <select id="ctIter"></select></label
+              >
+              <label class="ct-field"
+                >Password
+                <input
+                  id="ctPass"
+                  type="password"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+              /></label>
+              <label class="check"
+                ><input id="ctRemember" type="checkbox" /><span
+                  >Remember in this tab</span
+                ><small>Kept until you close the tab. Never saved otherwise.</small></label
+              >
+              <button id="ctStart" class="btn solid" type="button" disabled>
+                Start training
+              </button>
+              <button id="ctCheck" class="btn" type="button" hidden>
+                Check job
+              </button>
+              <div
+                id="ctStatus"
+                class="ct-status"
+                role="status"
+                aria-live="polite"
+              ></div>
+              <div id="ctDone" class="row2" hidden>
+                <a id="ctOpen" class="btn sm solid" href="compare.html"
+                  >Open Compare</a
+                ><button id="ctDownload" class="btn sm" type="button">
+                  Download .onnx
+                </button>
+              </div>
+              <p id="ctNote" class="note"></p>
             </div>
           </section>
           <section>

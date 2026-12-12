@@ -20,6 +20,7 @@ import { REASON_TEXT, describeChallenge, downloadText } from "./crashLog.ts";
 import { AiError, askAi, warmAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import { Telemetry } from "./compareCharts.ts";
+import { feedPendingModel } from "./cloudModel.ts";
 import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, createScanOverlay, skyTexture, type ViewName } from "./compareStage.ts";
 
 const base = import.meta.env.BASE_URL;
@@ -1049,3 +1050,5 @@ await rebuild();
 setLink(true);
 document.documentElement.dataset.ready = "1";
 requestAnimationFrame(loop);
+// A model trained from the Auto agent page waits in the browser: load it as robot B through the "Load .onnx" input.
+void feedPendingModel($<HTMLInputElement>("fileB"));
