@@ -34,7 +34,14 @@ const MODEL_MAX_BYTES = 25_000_000;
 const SESSION_TIMEOUT_S = 3 * 3600;
 
 const json = (status, body, headers = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      ...headers,
+    },
+  });
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -46,13 +53,19 @@ class HttpError extends Error {
 
 // ------------------------------------------------------------------ small helpers
 function allowedOrigins(env) {
-  return String(env.ALLOWED_ORIGINS || "https://vybex-dev.github.io").split(",").map((s) => s.trim()).filter(Boolean);
+  return String(env.ALLOWED_ORIGINS || "https://vybex-dev.github.io")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 /** Constant-time comparison: both sides are hashed first, so length does not leak either. */
 async function samePassword(given, expected) {
   const enc = new TextEncoder();
-  const [a, b] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(given)), crypto.subtle.digest("SHA-256", enc.encode(expected))]);
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(given)),
+    crypto.subtle.digest("SHA-256", enc.encode(expected)),
+  ]);
   const x = new Uint8Array(a);
   const y = new Uint8Array(b);
   let diff = 0;
@@ -62,10 +75,21 @@ async function samePassword(given, expected) {
 
 function kaggleUser(env) {
   const user = String(env.KAGGLE_USERNAME || "").trim();
-  if (!user || !String(env.KAGGLE_KEY || "").trim() || !String(env.TRAIN_PASSWORD || "")) {
-    throw new HttpError(500, "The service is not set up yet (a secret is missing).");
+  if (
+    !user ||
+    !String(env.KAGGLE_KEY || "").trim() ||
+    !String(env.TRAIN_PASSWORD || "")
+  ) {
+    throw new HttpError(
+      500,
+      "The service is not set up yet (a secret is missing).",
+    );
   }
-  if (!/^[A-Za-z0-9_.-]{2,60}$/.test(user)) throw new HttpError(500, "KAGGLE_USERNAME does not look like a Kaggle username.");
+  if (!/^[A-Za-z0-9_.-]{2,60}$/.test(user))
+    throw new HttpError(
+      500,
+      "KAGGLE_USERNAME does not look like a Kaggle username.",
+    );
   return user;
 }
 
@@ -82,7 +106,11 @@ async function kaggle(env, method, body) {
   try {
     res = await fetch(`${env.KAGGLE_API_BASE || KAGGLE_API}/${method}`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: kaggleAuthHeader(env), "user-agent": "riglab-train-worker" },
+      headers: {
+        "content-type": "application/json",
+        authorization: kaggleAuthHeader(env),
+        "user-agent": "riglab-train-worker",
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(KAGGLE_TIMEOUT_MS),
     });
@@ -97,10 +125,22 @@ async function kaggle(env, method, body) {
     /* not JSON */
   }
   if (!res.ok || (data && typeof data.code === "number" && data.code >= 400)) {
-    const message = typeof data?.message === "string" ? data.message : typeof data?.error === "string" ? data.error : "";
+    const message =
+      typeof data?.message === "string"
+        ? data.message
+        : typeof data?.error === "string"
+          ? data.error
+          : "";
     const refused = res.status === 401 || res.status === 403;
     // Always 502 towards the browser: a 401 from here must never look like "wrong password".
-    const err = new HttpError(502, refused ? "Kaggle refused the Worker's request. Check KAGGLE_USERNAME and KAGGLE_KEY, and that the kernel belongs to that account." : message ? `Kaggle: ${message.slice(0, 300)}` : `Kaggle returned HTTP ${res.status}.`);
+    const err = new HttpError(
+      502,
+      refused
+        ? "Kaggle refused the Worker's request. Check KAGGLE_USERNAME and KAGGLE_KEY, and that the kernel belongs to that account."
+        : message
+          ? `Kaggle: ${message.slice(0, 300)}`
+          : `Kaggle returned HTTP ${res.status}.`,
+    );
     err.kaggleStatus = res.status;
     throw err;
   }
@@ -108,45 +148,93 @@ async function kaggle(env, method, body) {
 }
 
 // ------------------------------------------------------------------ Kaggle status
-const STATUS_NAMES = ["queued", "running", "complete", "error", "cancel_requested", "cancel_acknowledged", "new_script"];
+const STATUS_NAMES = [
+  "queued",
+  "running",
+  "complete",
+  "error",
+  "cancel_requested",
+  "cancel_acknowledged",
+  "new_script",
+];
 const STATE_OF = {
-  queued: "queued", new_script: "queued", running: "running", complete: "complete", error: "error",
-  cancel_requested: "error", cancel_acknowledged: "error",
+  queued: "queued",
+  new_script: "queued",
+  running: "running",
+  complete: "complete",
+  error: "error",
+  cancel_requested: "error",
+  cancel_acknowledged: "error",
 };
 
 /** Kaggle writes the status as an enum name ("COMPLETE"), older clients as "complete" or "KernelWorkerStatus.COMPLETE". */
 export function normaliseStatus(raw) {
   let name = typeof raw === "number" ? STATUS_NAMES[raw] : raw;
-  name = String(name ?? "").replace(/^.*\./, "").replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
+  name = String(name ?? "")
+    .replace(/^.*\./, "")
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .toLowerCase();
   return STATE_OF[name] ?? null;
 }
 
-const versionLabel = (version) => (/^[1-9][0-9]{0,6}$/.test(String(version || "")) ? { versionLabel: `v${version}` } : {});
+const versionLabel = (version) =>
+  /^[1-9][0-9]{0,6}$/.test(String(version || ""))
+    ? { versionLabel: `v${version}` }
+    : {};
 
 /** {state, raw, failure}. state is idle when the kernel has never been pushed. */
 async function kernelStatus(env, user, version) {
   try {
-    const d = await kaggle(env, "GetKernelSessionStatus", { userName: user, kernelSlug: KERNEL_SLUG, ...versionLabel(version) });
-    const state = normaliseStatus(d.status);
+    const d = await kaggle(env, "GetKernelSessionStatus", {
+      userName: user,
+      kernelSlug: KERNEL_SLUG,
+      ...versionLabel(version),
+    });
+    // Kaggle's JSON leaves out fields that hold their default value, and "queued" is enum value 0,
+    // so a queued run comes back with NO status field at all (seen live: raw was ""). Absent means queued.
+    const missing =
+      d.status === undefined || d.status === null || d.status === "";
+    const state = missing ? "queued" : normaliseStatus(d.status);
     // An answer we do not know is treated as "running": it blocks a second job and keeps the page polling.
-    return { state: state ?? "running", raw: String(d.status ?? ""), failure: typeof d.failureMessage === "string" ? d.failureMessage : "" };
+    return {
+      state: state ?? "running",
+      raw: missing ? "(absent: queued)" : String(d.status),
+      failure: typeof d.failureMessage === "string" ? d.failureMessage : "",
+    };
   } catch (e) {
     // The CLI source says a wrong or missing kernel slug can come back as 403 as well as 404: both mean "never pushed".
-    if (e instanceof HttpError && (e.kaggleStatus === 404 || e.kaggleStatus === 403)) return { state: "idle", raw: "", failure: "" };
+    if (
+      e instanceof HttpError &&
+      (e.kaggleStatus === 404 || e.kaggleStatus === 403)
+    )
+      return { state: "idle", raw: "", failure: "" };
     throw e;
   }
 }
 
 async function listOutput(env, user, version) {
-  const d = await kaggle(env, "ListKernelSessionOutput", { userName: user, kernelSlug: KERNEL_SLUG, pageSize: 200, ...versionLabel(version) });
+  const d = await kaggle(env, "ListKernelSessionOutput", {
+    userName: user,
+    kernelSlug: KERNEL_SLUG,
+    pageSize: 200,
+    ...versionLabel(version),
+  });
   return Array.isArray(d.files) ? d.files : [];
 }
 
-const findFile = (files, name) => files.find((f) => typeof f?.fileName === "string" && (f.fileName === name || f.fileName.endsWith("/" + name)) && typeof f.url === "string");
+const findFile = (files, name) =>
+  files.find(
+    (f) =>
+      typeof f?.fileName === "string" &&
+      (f.fileName === name || f.fileName.endsWith("/" + name)) &&
+      typeof f.url === "string",
+  );
 
 async function readSmall(url, limit) {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(KAGGLE_TIMEOUT_MS) });
+    const r = await fetch(url, {
+      signal: AbortSignal.timeout(KAGGLE_TIMEOUT_MS),
+    });
     if (!r.ok) return "";
     return (await r.text()).slice(0, limit);
   } catch {
@@ -164,28 +252,52 @@ async function failureText(env, user, version, failure) {
     /* fall through to Kaggle's own message */
   }
   if (!text) text = failure.trim().slice(0, 600);
-  if (!text) text = "The Kaggle run failed. Open the kernel log on kaggle.com for details.";
+  if (!text)
+    text =
+      "The Kaggle run failed. Open the kernel log on kaggle.com for details.";
   return text;
 }
 
 // ------------------------------------------------------------------ the agent export
 /** Only the fall records matter to tests/build_practice_set.py. Frame traces (last2s) are dropped. */
 export function slimAgent(agent) {
-  const items = Array.isArray(agent) ? agent : Array.isArray(agent?.crashes) ? agent.crashes : null;
+  const items = Array.isArray(agent)
+    ? agent
+    : Array.isArray(agent?.crashes)
+      ? agent.crashes
+      : null;
   if (!items) throw new HttpError(400, "The agent export has no crashes list.");
   const crashes = items
-    .filter((c) => c && typeof c === "object" && !Array.isArray(c) && c.schema === 1 && typeof c.id === "string" && c.challenge && typeof c.challenge === "object")
+    .filter(
+      (c) =>
+        c &&
+        typeof c === "object" &&
+        !Array.isArray(c) &&
+        c.schema === 1 &&
+        typeof c.id === "string" &&
+        c.challenge &&
+        typeof c.challenge === "object",
+    )
     .slice(0, MAX_CRASHES)
     .map((c) => ({ ...c, last2s: [] }));
-  if (!crashes.length) throw new HttpError(400, "The agent export has no falls to train from.");
-  return { schema: 1, app: "riglab-agent", exported: new Date().toISOString(), crashes };
+  if (!crashes.length)
+    throw new HttpError(400, "The agent export has no falls to train from.");
+  return {
+    schema: 1,
+    app: "riglab-agent",
+    exported: new Date().toISOString(),
+    crashes,
+  };
 }
 
 async function gzipBase64(text) {
-  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  const stream = new Blob([text])
+    .stream()
+    .pipeThrough(new CompressionStream("gzip"));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 }
 
@@ -316,16 +428,26 @@ finally:
 
 export function buildScript({ job, iterations, agentB64, dataset }) {
   // A function replacer, so "$" in any value can never be read as a replacement pattern.
-  const values = { JOB: job, ITERATIONS: String(iterations), CKPT_FILE: CKPT_FILE, DATASET_SLUG: dataset, AGENT: agentB64 };
-  return KERNEL_SCRIPT.replace(/@@([A-Z_]+)@@/g, (whole, key) => (key in values ? values[key] : whole));
+  const values = {
+    JOB: job,
+    ITERATIONS: String(iterations),
+    CKPT_FILE: CKPT_FILE,
+    DATASET_SLUG: dataset,
+    AGENT: agentB64,
+  };
+  return KERNEL_SCRIPT.replace(/@@([A-Z_]+)@@/g, (whole, key) =>
+    key in values ? values[key] : whole,
+  );
 }
 
 // ------------------------------------------------------------------ routes
 async function readBody(request) {
   const declared = Number(request.headers.get("content-length") || 0);
-  if (declared > MAX_BODY_CHARS) throw new HttpError(413, "That is too large to send.");
+  if (declared > MAX_BODY_CHARS)
+    throw new HttpError(413, "That is too large to send.");
   const raw = await request.text();
-  if (raw.length > MAX_BODY_CHARS) throw new HttpError(413, "That is too large to send.");
+  if (raw.length > MAX_BODY_CHARS)
+    throw new HttpError(413, "That is too large to send.");
   try {
     const body = JSON.parse(raw);
     if (body && typeof body === "object" && !Array.isArray(body)) return body;
@@ -339,16 +461,30 @@ async function startTraining(request, env, user) {
   const body = await readBody(request);
   const agent = slimAgent(body.agent);
   const asked = Number(body.iterations);
-  const iterations = Math.min(MAX_ITERATIONS, Math.max(MIN_ITERATIONS, Number.isFinite(asked) ? Math.round(asked) : DEFAULT_ITERATIONS));
+  const iterations = Math.min(
+    MAX_ITERATIONS,
+    Math.max(
+      MIN_ITERATIONS,
+      Number.isFinite(asked) ? Math.round(asked) : DEFAULT_ITERATIONS,
+    ),
+  );
 
   const current = await kernelStatus(env, user, "");
   if (current.state === "queued" || current.state === "running") {
-    throw new HttpError(409, "A training job is already queued or running. Wait for it to finish.");
+    throw new HttpError(
+      409,
+      "A training job is already queued or running. Wait for it to finish.",
+    );
   }
 
   const dataset = String(env.CKPT_DATASET || `${user}/${CKPT_DATASET_SLUG}`);
   const job = crypto.randomUUID();
-  const script = buildScript({ job, iterations, agentB64: await gzipBase64(JSON.stringify(agent)), dataset });
+  const script = buildScript({
+    job,
+    iterations,
+    agentB64: await gzipBase64(JSON.stringify(agent)),
+    dataset,
+  });
   const shape = String(env.KAGGLE_MACHINE_SHAPE ?? "NvidiaTeslaT4").trim();
 
   const saved = await kaggle(env, "SaveKernel", {
@@ -369,19 +505,41 @@ async function startTraining(request, env, user) {
     sessionTimeoutSeconds: SESSION_TIMEOUT_S,
     ...(shape ? { machineShape: shape } : {}),
   });
-  if (saved.error) throw new HttpError(502, `Kaggle: ${String(saved.error).slice(0, 300)}`);
-  if (Array.isArray(saved.invalidDatasetSources) && saved.invalidDatasetSources.length) {
-    throw new HttpError(502, `Kaggle could not use the dataset ${saved.invalidDatasetSources.join(", ")}. Create the private dataset "${CKPT_DATASET_SLUG}" first (see worker-train/README.md).`);
+  if (saved.error)
+    throw new HttpError(502, `Kaggle: ${String(saved.error).slice(0, 300)}`);
+  if (
+    Array.isArray(saved.invalidDatasetSources) &&
+    saved.invalidDatasetSources.length
+  ) {
+    throw new HttpError(
+      502,
+      `Kaggle could not use the dataset ${saved.invalidDatasetSources.join(", ")}. Create the private dataset "${CKPT_DATASET_SLUG}" first (see worker-train/README.md).`,
+    );
   }
-  const version = Number.isInteger(saved.versionNumber) && saved.versionNumber > 0 ? saved.versionNumber : null;
-  return { ok: true, job, version, iterations, crashes: agent.crashes.length, kernel: `https://www.kaggle.com/code/${user}/${KERNEL_SLUG}` };
+  const version =
+    Number.isInteger(saved.versionNumber) && saved.versionNumber > 0
+      ? saved.versionNumber
+      : null;
+  return {
+    ok: true,
+    job,
+    version,
+    iterations,
+    crashes: agent.crashes.length,
+    kernel: `https://www.kaggle.com/code/${user}/${KERNEL_SLUG}`,
+  };
 }
 
 async function reportStatus(url, env, user) {
   const version = url.searchParams.get("version") || "";
   const st = await kernelStatus(env, user, version);
-  const out = { state: st.state, raw: st.raw, kernel: `https://www.kaggle.com/code/${user}/${KERNEL_SLUG}` };
-  if (st.state === "error") out.message = await failureText(env, user, version, st.failure);
+  const out = {
+    state: st.state,
+    raw: st.raw,
+    kernel: `https://www.kaggle.com/code/${user}/${KERNEL_SLUG}`,
+  };
+  if (st.state === "error")
+    out.message = await failureText(env, user, version, st.failure);
   return out;
 }
 
@@ -389,21 +547,31 @@ async function sendModel(url, env, user, cors) {
   const version = url.searchParams.get("version") || "";
   const job = url.searchParams.get("job") || "";
   const st = await kernelStatus(env, user, version);
-  if (st.state !== "complete") throw new HttpError(409, "The training run has not finished yet.");
+  if (st.state !== "complete")
+    throw new HttpError(409, "The training run has not finished yet.");
 
   const files = await listOutput(env, user, version);
   const model = findFile(files, "policy.onnx");
-  if (!model) throw new HttpError(502, "The run finished but its output has no policy.onnx.");
+  if (!model)
+    throw new HttpError(
+      502,
+      "The run finished but its output has no policy.onnx.",
+    );
   if (job) {
     // The status call can still describe the previous run for a moment after a push; the kernel stamps its output with the job id.
     const stamp = findFile(files, "job.json");
     let theirs = "";
     try {
-      theirs = JSON.parse(stamp ? await readSmall(stamp.url, 4000) : "{}").job ?? "";
+      theirs =
+        JSON.parse(stamp ? await readSmall(stamp.url, 4000) : "{}").job ?? "";
     } catch {
       /* unreadable stamp */
     }
-    if (theirs !== job) throw new HttpError(409, "The finished model belongs to a different job.");
+    if (theirs !== job)
+      throw new HttpError(
+        409,
+        "The finished model belongs to a different job.",
+      );
   }
 
   let upstream;
@@ -412,10 +580,17 @@ async function sendModel(url, env, user, cors) {
   } catch {
     throw new HttpError(504, "Kaggle did not deliver the model in time.");
   }
-  if (!upstream.ok || !upstream.body) throw new HttpError(502, "Kaggle could not deliver the model.");
+  if (!upstream.ok || !upstream.body)
+    throw new HttpError(502, "Kaggle could not deliver the model.");
   const length = Number(upstream.headers.get("content-length") || 0);
-  if (length > MODEL_MAX_BYTES) throw new HttpError(502, "The model file is unexpectedly large.");
-  const headers = { ...cors, "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="policy.onnx"', "cache-control": "no-store" };
+  if (length > MODEL_MAX_BYTES)
+    throw new HttpError(502, "The model file is unexpectedly large.");
+  const headers = {
+    ...cors,
+    "content-type": "application/octet-stream",
+    "content-disposition": 'attachment; filename="policy.onnx"',
+    "cache-control": "no-store",
+  };
   if (length) headers["content-length"] = String(length);
   return new Response(upstream.body, { status: 200, headers });
 }
@@ -434,37 +609,75 @@ export default {
         }
       : { vary: "Origin" };
 
-    if (request.method === "OPTIONS") return new Response(null, { status: originOk ? 204 : 403, headers: cors });
+    if (request.method === "OPTIONS")
+      return new Response(null, {
+        status: originOk ? 204 : 403,
+        headers: cors,
+      });
     // A browser on another website is refused. No Origin header (curl, scripts) is fine: the password decides.
-    if (origin && !originOk) return json(403, { error: "This site is not allowed to use the training service." }, cors);
+    if (origin && !originOk)
+      return json(
+        403,
+        { error: "This site is not allowed to use the training service." },
+        cors,
+      );
 
     try {
       const url = new URL(request.url);
       const route = url.pathname.replace(/\/+$/, "") || "/";
       const known = { "/train": "POST", "/status": "GET", "/model": "GET" };
       if (!(route in known)) return json(404, { error: "Not found." }, cors);
-      if (request.method !== known[route] && !(known[route] === "GET" && request.method === "HEAD")) {
-        return json(405, { error: `Use ${known[route]} for ${route}.` }, { ...cors, allow: known[route] });
+      if (
+        request.method !== known[route] &&
+        !(known[route] === "GET" && request.method === "HEAD")
+      ) {
+        return json(
+          405,
+          { error: `Use ${known[route]} for ${route}.` },
+          { ...cors, allow: known[route] },
+        );
       }
 
       if (env.LIMITER) {
-        const { success } = await env.LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") || "unknown" });
-        if (!success) return json(429, { error: "Too many requests. Wait a minute and try again." }, { ...cors, "retry-after": "60" });
+        const { success } = await env.LIMITER.limit({
+          key: request.headers.get("CF-Connecting-IP") || "unknown",
+        });
+        if (!success)
+          return json(
+            429,
+            { error: "Too many requests. Wait a minute and try again." },
+            { ...cors, "retry-after": "60" },
+          );
       }
 
       const user = kaggleUser(env); // also checks that every secret is set
-      if (!(await samePassword(request.headers.get("X-Pass") || "", String(env.TRAIN_PASSWORD)))) {
+      if (
+        !(await samePassword(
+          request.headers.get("X-Pass") || "",
+          String(env.TRAIN_PASSWORD),
+        ))
+      ) {
         return json(401, { error: "Wrong password." }, cors);
       }
 
-      if (route === "/train") return json(200, await startTraining(request, env, user), cors);
-      if (route === "/status") return json(200, await reportStatus(url, env, user), cors);
+      if (route === "/train")
+        return json(200, await startTraining(request, env, user), cors);
+      if (route === "/status")
+        return json(200, await reportStatus(url, env, user), cors);
       return await sendModel(url, env, user, cors);
     } catch (e) {
-      if (e instanceof HttpError) return json(e.status, { error: e.message }, cors);
+      if (e instanceof HttpError)
+        return json(e.status, { error: e.message }, cors);
       // Nothing is logged with the request or the credentials in it, only the kind of failure.
-      console.error("unexpected failure", e instanceof Error ? e.name : typeof e);
-      return json(500, { error: "The training service hit an unexpected error." }, cors);
+      console.error(
+        "unexpected failure",
+        e instanceof Error ? e.name : typeof e,
+      );
+      return json(
+        500,
+        { error: "The training service hit an unexpected error." },
+        cors,
+      );
     }
   },
 };
