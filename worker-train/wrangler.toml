@@ -9,7 +9,7 @@ compatibility_date = "2026-11-01"
 # for the test and remove it again afterwards.
 ALLOWED_ORIGINS = "https://vybex-dev.github.io"
 # GPU the run asks for (Kaggle's default GPU). Set to "" to send no machine shape and let Kaggle choose.
-KAGGLE_MACHINE_SHAPE = "NvidiaTeslaP100"
+KAGGLE_MACHINE_SHAPE = " "
 # The private dataset that holds model_8250.pt. Default: <KAGGLE_USERNAME>/riglab-ckpt. Uncomment to change.
 # CKPT_DATASET = "your-kaggle-name/riglab-ckpt"
 
