@@ -563,7 +563,6 @@
         min-height: 96px;
       }
 
-
       /* ---- left panel: mode switch, numbered groups, tidy sub-sections ---- */
       .modebar {
         position: sticky;
@@ -1194,6 +1193,61 @@
         display: none;
       }
 
+      /* ---- train from the crash log (the card logic is shared with the Auto agent page: cloudTrain.ts) */
+      .ct-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+        min-width: 0;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+      }
+      .ct-field {
+        display: grid;
+        gap: 4px;
+        font-size: 12px;
+        color: var(--steel);
+      }
+      .ct-card input[type="password"] {
+        width: 100%;
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--rs);
+        background: var(--raise);
+      }
+      .ct-card input[type="password"]:hover:not(:disabled) {
+        border-color: var(--mist);
+      }
+      .ct-card .chk {
+        align-items: flex-start;
+        line-height: 1.35;
+      }
+      .ct-card .chk input {
+        flex: none;
+        margin-top: 2px;
+      }
+      .ct-status {
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--ink2);
+        overflow-wrap: anywhere;
+      }
+      .ct-status[data-tone="live"] {
+        color: var(--b);
+      }
+      .ct-status[data-tone="ok"] {
+        color: var(--ok);
+      }
+      .ct-status[data-tone="bad"] {
+        color: var(--fall);
+      }
+      a.btn {
+        text-decoration: none;
+      }
+
       /* ---- custom course builder */
       .course-banner {
         display: flex;
@@ -1562,14 +1616,32 @@
         <div class="rail-scroll">
           <!-- ===== Mode switch: one piece of ground, or a multi-piece course ===== -->
           <div class="modebar" role="tablist" aria-label="Setup mode">
-            <button type="button" role="tab" id="modeSingle" aria-selected="true" aria-controls="paneSingle">Single challenge</button>
-            <button type="button" role="tab" id="modeCourse" aria-selected="false" aria-controls="paneCourse">Custom course</button>
+            <button
+              type="button"
+              role="tab"
+              id="modeSingle"
+              aria-selected="true"
+              aria-controls="paneSingle"
+            >
+              Single challenge
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="modeCourse"
+              aria-selected="false"
+              aria-controls="paneCourse"
+            >
+              Custom course
+            </button>
           </div>
           <p class="lead" id="modeLead"></p>
 
           <!-- ===== 1. Choose the ground ===== -->
           <div class="grp">
-            <div class="grp-label"><span class="n">1</span>Choose the ground</div>
+            <div class="grp-label">
+              <span class="n">1</span>Choose the ground
+            </div>
 
             <!-- ---- single challenge ---- -->
             <div id="paneSingle" role="tabpanel">
@@ -1631,7 +1703,11 @@
                       Stairs</button
                     ><button type="button" data-g="slope" aria-pressed="false">
                       Slope</button
-                    ><button type="button" data-g="mountain" aria-pressed="false">
+                    ><button
+                      type="button"
+                      data-g="mountain"
+                      aria-pressed="false"
+                    >
                       Mountain</button
                     ><button type="button" data-g="rough" aria-pressed="false">
                       Rough
@@ -1643,7 +1719,8 @@
                     role="group"
                     aria-label="Direction"
                   >
-                    <button type="button" data-d="up" aria-pressed="true">Up</button
+                    <button type="button" data-d="up" aria-pressed="true">
+                      Up</button
                     ><button type="button" data-d="down" aria-pressed="false">
                       Down
                     </button>
@@ -1686,7 +1763,10 @@
                   </div>
 
                   <h2>Start from</h2>
-                  <select id="courseSelect" aria-label="Saved or preset courses"></select>
+                  <select
+                    id="courseSelect"
+                    aria-label="Saved or preset courses"
+                  ></select>
                   <div class="row2">
                     <button id="courseLoad" class="btn sm solid" type="button">
                       Load
@@ -1708,16 +1788,31 @@
                     aria-label="Course name"
                   />
                   <div id="courseGripWrap"></div>
-                  <canvas id="coursePreview" width="300" height="80" aria-label="Course side profile preview"></canvas>
-                  <div id="courseRangeBadge" class="course-badge ok">Inside trained range</div>
+                  <canvas
+                    id="coursePreview"
+                    width="300"
+                    height="80"
+                    aria-label="Course side profile preview"
+                  ></canvas>
+                  <div id="courseRangeBadge" class="course-badge ok">
+                    Inside trained range
+                  </div>
                   <p class="note" id="courseLength" aria-live="polite"></p>
                   <p class="note" id="courseChanges" aria-live="polite"></p>
 
                   <h2 class="gap">Pieces, in order</h2>
                   <div class="stack" id="coursePieces"></div>
                   <div class="row2">
-                    <select id="courseAddPieceType" aria-label="Piece type to add"></select>
-                    <button id="courseAddPiece" class="btn sm" type="button" style="flex: none">
+                    <select
+                      id="courseAddPieceType"
+                      aria-label="Piece type to add"
+                    ></select>
+                    <button
+                      id="courseAddPiece"
+                      class="btn sm"
+                      type="button"
+                      style="flex: none"
+                    >
                       Add piece
                     </button>
                   </div>
@@ -1734,7 +1829,12 @@
                       <div class="row2" style="align-items: end">
                         <label class="f" style="display: block">
                           <span>Seed</span>
-                          <input id="courseSeed" type="number" min="0" step="1" />
+                          <input
+                            id="courseSeed"
+                            type="number"
+                            min="0"
+                            step="1"
+                          />
                         </label>
                         <button
                           id="courseNewSeed"
@@ -1755,16 +1855,26 @@
                     </div>
                   </details>
 
-                  <button id="courseSave" class="btn sm solid" type="button">Save course</button>
+                  <button id="courseSave" class="btn sm solid" type="button">
+                    Save course
+                  </button>
                   <details class="json sub">
                     <summary>Export, import and delete</summary>
                     <div class="stack" style="margin-top: 10px">
                       <div class="row3">
-                        <button id="courseExport" class="btn sm" type="button">Export JSON</button>
-                        <button id="courseImport" class="btn sm" type="button">Import JSON</button>
-                        <button id="courseCopy" class="btn sm" type="button">Copy JSON</button>
+                        <button id="courseExport" class="btn sm" type="button">
+                          Export JSON
+                        </button>
+                        <button id="courseImport" class="btn sm" type="button">
+                          Import JSON
+                        </button>
+                        <button id="courseCopy" class="btn sm" type="button">
+                          Copy JSON
+                        </button>
                       </div>
-                      <button id="courseDelete" class="btn sm" type="button">Delete saved course</button>
+                      <button id="courseDelete" class="btn sm" type="button">
+                        Delete saved course
+                      </button>
                     </div>
                   </details>
                   <input
@@ -1780,7 +1890,9 @@
 
           <!-- ===== 2. How it walks ===== -->
           <div class="grp">
-            <div class="grp-label"><span class="n">2</span>Tell the robot how to walk</div>
+            <div class="grp-label">
+              <span class="n">2</span>Tell the robot how to walk
+            </div>
             <section>
               <div class="stack">
                 <div class="f">
@@ -1881,7 +1993,9 @@
               <details class="json sub">
                 <summary>Sim-to-real test</summary>
                 <div class="stack" style="margin-top: 10px">
-                  <p class="note">Nudge the robot away from what it trained on.</p>
+                  <p class="note">
+                    Nudge the robot away from what it trained on.
+                  </p>
                   <div class="f">
                     <label for="simMass">Body mass</label
                     ><output id="simMassV">1.00&times;</output
@@ -1946,8 +2060,10 @@
                     aria-label="Scenario JSON"
                   ></textarea>
                   <div class="row3">
-                    <button id="loadJson" class="btn sm" type="button">Apply</button
-                    ><button id="copyJson" class="btn sm" type="button">Copy</button
+                    <button id="loadJson" class="btn sm" type="button">
+                      Apply</button
+                    ><button id="copyJson" class="btn sm" type="button">
+                      Copy</button
                     ><button id="shareLink" class="btn sm" type="button">
                       Share link
                     </button>
@@ -1998,7 +2114,8 @@
               </div>
               <div class="why" id="why" hidden></div>
               <div class="clock">
-                <span id="t_time">0.0</span><small>s</small><small id="t_left" hidden></small>
+                <span id="t_time">0.0</span><small>s</small
+                ><small id="t_left" hidden></small>
               </div>
               <div class="mg">
                 <div>
@@ -2029,13 +2146,15 @@
               <div class="feel">
                 <div class="feel-row">
                   <div class="feel-hd">
-                    <span>Left leg</span><span id="slipL" class="slip-tag">SLIP</span>
+                    <span>Left leg</span
+                    ><span id="slipL" class="slip-tag">SLIP</span>
                   </div>
                   <div class="feel-bar"><i id="effL"></i></div>
                 </div>
                 <div class="feel-row">
                   <div class="feel-hd">
-                    <span>Right leg</span><span id="slipR" class="slip-tag">SLIP</span>
+                    <span>Right leg</span
+                    ><span id="slipR" class="slip-tag">SLIP</span>
                   </div>
                   <div class="feel-bar"><i id="effR"></i></div>
                 </div>
@@ -2136,13 +2255,79 @@
               </button>
               <p class="note" id="regressionStatus" aria-live="polite"></p>
               <div id="regressionPanel" class="stack" hidden>
-                <div id="regressionSummary" class="note" style="font-weight: 600"></div>
+                <div
+                  id="regressionSummary"
+                  class="note"
+                  style="font-weight: 600"
+                ></div>
                 <div id="regressionTableWrap" class="reg-wrap"></div>
                 <div class="row2">
-                  <button id="regressionCopy" class="btn sm" type="button">Copy JSON</button>
-                  <button id="regressionDownload" class="btn sm" type="button">Download JSON</button>
+                  <button id="regressionCopy" class="btn sm" type="button">
+                    Copy JSON
+                  </button>
+                  <button id="regressionDownload" class="btn sm" type="button">
+                    Download JSON
+                  </button>
                 </div>
               </div>
+            </div>
+          </section>
+
+          <section id="cloudTrain" aria-label="Train from the crash log">
+            <h2>
+              Train from these falls
+              <span id="ctPill" class="pill">Idle</span>
+            </h2>
+            <div class="ct-card">
+              <p class="note">
+                Sends the saved falls to a Kaggle GPU, trains the v1 policy
+                further on them, and opens the result in Compare.
+              </p>
+              <label class="ct-field"
+                >Iterations
+                <select id="ctIter"></select
+              ></label>
+              <label class="ct-field"
+                >Password
+                <input
+                  id="ctPass"
+                  type="password"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+              /></label>
+              <label class="chk"
+                ><input id="ctRemember" type="checkbox" /> Remember in this
+                tab</label
+              >
+              <label class="chk"
+                ><input id="ctClear" type="checkbox" checked /> Remove these
+                falls from the log once training starts, so the next run only
+                trains on new ones</label
+              >
+              <button id="ctStart" class="btn solid" type="button" disabled>
+                Start training
+              </button>
+              <button id="ctCheck" class="btn" type="button" hidden>
+                Check job
+              </button>
+              <button id="ctRestore" class="btn" type="button" hidden>
+                Put falls back in the log
+              </button>
+              <div
+                id="ctStatus"
+                class="ct-status"
+                role="status"
+                aria-live="polite"
+              ></div>
+              <div id="ctDone" class="row2" hidden>
+                <a id="ctOpen" class="btn sm solid" href="compare.html"
+                  >Open Compare</a
+                ><button id="ctDownload" class="btn sm" type="button">
+                  Download .onnx
+                </button>
+              </div>
+              <p id="ctNote" class="note"></p>
             </div>
           </section>
 
@@ -2165,8 +2350,9 @@
                 hidden
               />
               <p class="note">
-                Falls are saved on this device. Export them to keep a copy or
-                use them for training.
+                Falls are saved on this device. Export them to keep a copy or to
+                train offline. Training from the card above removes the falls it
+                uses from the log, so export first if you want to keep them.
               </p>
             </div>
           </section>
@@ -2189,7 +2375,7 @@
     </footer>
     <p class="sr" id="announce" aria-live="polite"></p>
     <script type="module" src="/src/challenge_run.ts"></script>
-  
+
     <script>
       // Left panel: "Single challenge" / "Custom course" switch. Only shows and hides panes; the real
       // mode change still goes through the existing Load / "Back to single challenge" buttons.
@@ -2200,8 +2386,10 @@
         const lead = $("modeLead");
         const banner = $("courseModeBanner");
         const LEAD = {
-          single: "Test the robot on one piece of ground. Pick a scenario below, or set the ground yourself.",
-          course: "Chain several pieces of ground, with optional wet patches. Pick a course and press Load, or start a new one.",
+          single:
+            "Test the robot on one piece of ground. Pick a scenario below, or set the ground yourself.",
+          course:
+            "Chain several pieces of ground, with optional wet patches. Pick a course and press Load, or start a new one.",
         };
         function show(mode) {
           for (const k of ["single", "course"]) {
@@ -2215,12 +2403,14 @@
           show("single");
         });
         tabs.course.addEventListener("click", () => show("course"));
-        new MutationObserver(() => show(banner.hidden ? "single" : "course")).observe(banner, {
+        new MutationObserver(() =>
+          show(banner.hidden ? "single" : "course"),
+        ).observe(banner, {
           attributes: true,
           attributeFilter: ["hidden"],
         });
         show(banner.hidden ? "single" : "course");
       })();
     </script>
-</body>
+  </body>
 </html>

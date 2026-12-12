@@ -5,8 +5,24 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as ort from "onnxruntime-web/wasm";
 import { PhysicsBody, stageTheme } from "./physicsBody.ts";
 import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
-import { DEFAULT_CHALLENGE, EXTREME_LIMITS, LIMITS, PRESETS, challengeFromQuery, challengeToQuery, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
-import { cleanCourse, describeCourse, proxyChallenge, type Course, type Piece } from "./course.ts";
+import {
+  DEFAULT_CHALLENGE,
+  EXTREME_LIMITS,
+  LIMITS,
+  PRESETS,
+  challengeFromQuery,
+  challengeToQuery,
+  cleanChallenge,
+  type Challenge,
+  type Ground,
+} from "./challenge.ts";
+import {
+  cleanCourse,
+  describeCourse,
+  proxyChallenge,
+  type Course,
+  type Piece,
+} from "./course.ts";
 import { buildCourseWorld, type CourseWorld } from "./courseWorld.ts";
 import { FootSlipTracker, buildCourseReport } from "./courseReport.ts";
 import {
@@ -23,11 +39,29 @@ import { FallDetector, type Verdict } from "./fallDetector.ts";
 import { AiError, askAi, warmAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import {
-  REASON_TEXT, describeChallenge, describeCrash, describeRecord, downloadText, exportText, loadCrashes, parseImport, saveCrashes,
-  type CrashRecord, type Frame,
+  REASON_TEXT,
+  describeChallenge,
+  describeCrash,
+  describeRecord,
+  downloadText,
+  exportText,
+  loadCrashes,
+  parseImport,
+  saveCrashes,
+  type CrashRecord,
+  type Frame,
 } from "./crashLog.ts";
+import { mountCloudTrain } from "./cloudTrain.ts";
 import { Telemetry } from "./compareCharts.ts";
-import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, createScanOverlay, skyTexture, type ViewName } from "./compareStage.ts";
+import {
+  FOG_COLOR,
+  VIEWS,
+  VIEW_NAMES,
+  addCourseMarkers,
+  createScanOverlay,
+  skyTexture,
+  type ViewName,
+} from "./compareStage.ts";
 
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
@@ -43,7 +77,8 @@ const TRACE_SECONDS = 2;
 type PolicyVersion = { id: string; label: string; file: string; card?: string };
 type Shove = { t: number; force_n: number };
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = <T extends HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const statusEl = $("status");
@@ -101,36 +136,59 @@ controls.maxDistance = 9;
 controls.maxPolarAngle = Math.PI / 2 - 0.03;
 controls.target.set(0, 0.4, 0);
 
-let tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null = null;
+let tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null =
+  null;
 controls.addEventListener("start", () => {
   tween = null;
 });
 
 function setView(name: ViewName) {
-  document.querySelectorAll("#viewGrp button").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.v === name)));
+  document
+    .querySelectorAll("#viewGrp button")
+    .forEach((b) =>
+      b.setAttribute(
+        "aria-pressed",
+        String((b as HTMLElement).dataset.v === name),
+      ),
+    );
   const to = new THREE.Spherical().setFromVector3(VIEWS[name]);
   if (reduceMotion) {
     tween = null;
-    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(to));
+    camera.position
+      .copy(controls.target)
+      .add(new THREE.Vector3().setFromSpherical(to));
     return;
   }
   const offset = camera.position.clone().sub(controls.target);
-  tween = { from: new THREE.Spherical().setFromVector3(offset), to, t0: performance.now() };
+  tween = {
+    from: new THREE.Spherical().setFromVector3(offset),
+    to,
+    t0: performance.now(),
+  };
 }
 
 // ------------------------------------------------------------------ policies
 const baseXml = await (await fetch(base + "models/riglab.xml")).text();
-const spec = (await (await fetch(base + "models/policy_spec.json")).json()) as PolicySpec;
-const manifest = (await (await fetch(base + "models/policies.json")).json()) as { default: string; versions: PolicyVersion[] };
+const spec = (await (
+  await fetch(base + "models/policy_spec.json")
+).json()) as PolicySpec;
+const manifest = (await (
+  await fetch(base + "models/policies.json")
+).json()) as { default: string; versions: PolicyVersion[] };
 
 let session!: ort.InferenceSession;
 let currentPolicy!: PolicyVersion;
 const infer = async (obs: Float32Array) => {
-  const result = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]) });
+  const result = await session.run({
+    [session.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]),
+  });
   return result[session.outputNames[0]].data as Float32Array;
 };
 async function loadPolicy(v: PolicyVersion) {
-  session = await ort.InferenceSession.create(base + "models/policies/" + v.file, { executionProviders: ["wasm"] });
+  session = await ort.InferenceSession.create(
+    base + "models/policies/" + v.file,
+    { executionProviders: ["wasm"] },
+  );
   currentPolicy = v;
   $("card").textContent = v.card ?? "";
 }
@@ -174,13 +232,28 @@ let pushBannerUntil = 0;
 let speedChanges: { t: number; speed_mps: number }[] = [];
 let trace: Frame[] = [];
 let fullTrace: Frame[] = [];
-let pinnedGhost: { label: string; challengeKey: string; frames: Frame[] } | null = null;
+let pinnedGhost: {
+  label: string;
+  challengeKey: string;
+  frames: Frame[];
+} | null = null;
 let activeGhost: ReturnType<PhysicsBody["createGhost"]> | null = null;
 let scanOverlay: ReturnType<typeof createScanOverlay> | null = null;
 
 let crashes: CrashRecord[] = loadCrashes();
-let replay: { frames: Frame[]; startedAt: number; rate: number; label: string } | null = null;
-let script: { record: CrashRecord; shoveIdx: number; speedIdx: number; matched: boolean | null; regression?: boolean } | null = null;
+let replay: {
+  frames: Frame[];
+  startedAt: number;
+  rate: number;
+  label: string;
+} | null = null;
+let script: {
+  record: CrashRecord;
+  shoveIdx: number;
+  speedIdx: number;
+  matched: boolean | null;
+  regression?: boolean;
+} | null = null;
 let regressionRunning = false;
 let lastRegression: RegressionReport | null = null;
 
@@ -190,7 +263,8 @@ const idle = async () => {
 
 const runLabel = () => {
   if (script && script.matched !== null) return "Done";
-  if ((verdict && stopOnFail) || finishedAt !== null || timedOutAt !== null) return "Run again";
+  if ((verdict && stopOnFail) || finishedAt !== null || timedOutAt !== null)
+    return "Run again";
   return runner?.time > 0 ? "Resume" : "Run policy";
 };
 function setRunning(on: boolean) {
@@ -201,14 +275,19 @@ function setRunning(on: boolean) {
 }
 
 function syncScan() {
-  if (scanOverlay && runner) scanOverlay.sync(runner.scanStarts, runner.scanHits, showScan);
+  if (scanOverlay && runner)
+    scanOverlay.sync(runner.scanStarts, runner.scanHits, showScan);
 }
 
-const challengeKey = (c: Challenge) => JSON.stringify({ ...c, speed_mps: 0, note: "" });
+const challengeKey = (c: Challenge) =>
+  JSON.stringify({ ...c, speed_mps: 0, note: "" });
 
 function updateGhostBtn() {
   const b = $<HTMLButtonElement>("ghostBtn");
-  const sameTerrain = pinnedGhost && challenge && pinnedGhost.challengeKey === challengeKey(challenge);
+  const sameTerrain =
+    pinnedGhost &&
+    challenge &&
+    pinnedGhost.challengeKey === challengeKey(challenge);
   if (sameTerrain) {
     b.disabled = false;
     b.textContent = `Clear ghost (${pinnedGhost!.label})`;
@@ -235,7 +314,10 @@ function resetRobot() {
   fullTrace = [];
   speedChanges = [];
   initialSpeed = challenge.speed_mps;
-  timeLimit = activeCourse && goalX !== null && initialSpeed >= 0.2 ? goalX / (0.5 * initialSpeed) + 3 : null;
+  timeLimit =
+    activeCourse && goalX !== null && initialSpeed >= 0.2
+      ? goalX / (0.5 * initialSpeed) + 3
+      : null;
   body.data.xfrc_applied.fill(0);
   runner.reset();
   slipTracker?.reset(body.data);
@@ -244,7 +326,8 @@ function resetRobot() {
   runner.sensorDelaySteps = sensorDelaySteps;
   body.redraw();
   syncScan();
-  if (activeGhost && pinnedGhost?.frames.length) activeGhost.setPose(pinnedGhost.frames[0].q);
+  if (activeGhost && pinnedGhost?.frames.length)
+    activeGhost.setPose(pinnedGhost.frames[0].q);
   updateGhostBtn();
   tele.reset();
   tele.setGoal(goalX);
@@ -255,12 +338,17 @@ function resetRobot() {
 
 function addCrash(v: Verdict) {
   const round = (n: number) => Number(n.toFixed(4));
-  const id = "crash-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const id =
+    "crash-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const baseRecord = {
     schema: 1 as const,
     id,
     created: new Date().toISOString(),
-    policy: { id: currentPolicy.id, label: currentPolicy.label, file: currentPolicy.file },
+    policy: {
+      id: currentPolicy.id,
+      label: currentPolicy.label,
+      file: currentPolicy.file,
+    },
     speed_changes: speedChanges.filter((c) => c.t <= v.time),
     shoves: shoves.filter((s) => s.t <= v.time),
     reason: v.reason,
@@ -271,7 +359,10 @@ function addCrash(v: Verdict) {
   };
   let record: CrashRecord;
   if (activeCourse && activeCourseWorld) {
-    const courseForRecord: Course = { ...activeCourse, speed_mps: initialSpeed };
+    const courseForRecord: Course = {
+      ...activeCourse,
+      speed_mps: initialSpeed,
+    };
     const pInfo = activeCourseWorld.pieceAt(v.x);
     const failingPieceIndex = pInfo
       ? pInfo.index
@@ -279,7 +370,11 @@ function addCrash(v: Verdict) {
         ? 0
         : activeCourseWorld.pieces.length - 1;
     const gripAtFailure = activeCourseWorld.gripAt(v.x).grip;
-    const challengeProxy = proxyChallenge(courseForRecord, failingPieceIndex, gripAtFailure);
+    const challengeProxy = proxyChallenge(
+      courseForRecord,
+      failingPieceIndex,
+      gripAtFailure,
+    );
     const courseReport = buildCourseReport({
       course: courseForRecord,
       world: activeCourseWorld,
@@ -309,7 +404,11 @@ function setCourseModeUi(on: boolean) {
   $<HTMLInputElement>("aiPhoto").disabled = on;
   $<HTMLButtonElement>("aiAsk").disabled = on;
   $<HTMLButtonElement>("aiPhotoClear").disabled = on;
-  document.querySelectorAll<HTMLButtonElement>("#groundChips button, #dirChips button").forEach((b) => (b.disabled = on));
+  document
+    .querySelectorAll<HTMLButtonElement>(
+      "#groundChips button, #dirChips button",
+    )
+    .forEach((b) => (b.disabled = on));
   for (const { input } of sliderEls.values()) input.disabled = on;
   $<HTMLInputElement>("unclamped").disabled = on;
   $<HTMLInputElement>("seed").disabled = on;
@@ -337,7 +436,9 @@ async function loadChallenge(input: unknown, extraChanges: string[] = []) {
   if (body) body.dispose();
   body = next;
   body.setSimParams(massScale, motorScale);
-  next.root.children.filter((o) => o instanceof THREE.AxesHelper).forEach((o) => o.removeFromParent());
+  next.root.children
+    .filter((o) => o instanceof THREE.AxesHelper)
+    .forEach((o) => o.removeFromParent());
   addCourseMarkers(next.root, challenge, world.goalX, world.spawnLift);
   next.root.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -364,7 +465,8 @@ async function loadChallenge(input: unknown, extraChanges: string[] = []) {
   courseBuilder.setCourseState(null);
   showChallenge([...extraChanges, ...cleaned.changes]);
   paintScenario();
-  ($("openCompare") as HTMLAnchorElement).href = "compare.html" + challengeToQuery(challenge, unclamped);
+  ($("openCompare") as HTMLAnchorElement).href =
+    "compare.html" + challengeToQuery(challenge, unclamped);
 }
 
 async function loadCourse(input: unknown) {
@@ -396,7 +498,9 @@ async function loadCourse(input: unknown) {
   if (body) body.dispose();
   body = next;
   body.setSimParams(massScale, motorScale);
-  next.root.children.filter((o) => o instanceof THREE.AxesHelper).forEach((o) => o.removeFromParent());
+  next.root.children
+    .filter((o) => o instanceof THREE.AxesHelper)
+    .forEach((o) => o.removeFromParent());
   const beforeMarkers = next.root.children.length;
   addCourseMarkers(next.root, challenge, world.goalX, world.spawnLift);
   const finishZ = world.pieces[world.pieces.length - 1]?.z1 ?? 0;
@@ -427,27 +531,84 @@ async function loadCourse(input: unknown) {
 }
 
 // ------------------------------------------------------------------ the challenge controls
-type Slider = { key: keyof Challenge; label: string; grounds: Ground[]; step: number; digits: number; unit: string };
+type Slider = {
+  key: keyof Challenge;
+  label: string;
+  grounds: Ground[];
+  step: number;
+  digits: number;
+  unit: string;
+};
 const ALL: Ground[] = ["flat", "stairs", "slope", "mountain", "rough"];
 const SLIDERS: Slider[] = [
-  { key: "steps", label: "Number of stairs", grounds: ["stairs"], step: 1, digits: 0, unit: "" },
-  { key: "rise_cm", label: "Stair height", grounds: ["stairs"], step: 0.5, digits: 1, unit: " cm" },
-  { key: "tread_cm", label: "Stair depth", grounds: ["stairs"], step: 1, digits: 0, unit: " cm" },
-  { key: "slope_deg", label: "Steepness", grounds: ["slope", "mountain"], step: 0.5, digits: 1, unit: "\u00b0" },
-  { key: "rough_cm", label: "Bump size", grounds: ["rough", "mountain"], step: 0.5, digits: 1, unit: " cm" },
-  { key: "grip", label: "Grip (1 = normal)", grounds: ALL, step: 0.05, digits: 2, unit: "" },
+  {
+    key: "steps",
+    label: "Number of stairs",
+    grounds: ["stairs"],
+    step: 1,
+    digits: 0,
+    unit: "",
+  },
+  {
+    key: "rise_cm",
+    label: "Stair height",
+    grounds: ["stairs"],
+    step: 0.5,
+    digits: 1,
+    unit: " cm",
+  },
+  {
+    key: "tread_cm",
+    label: "Stair depth",
+    grounds: ["stairs"],
+    step: 1,
+    digits: 0,
+    unit: " cm",
+  },
+  {
+    key: "slope_deg",
+    label: "Steepness",
+    grounds: ["slope", "mountain"],
+    step: 0.5,
+    digits: 1,
+    unit: "\u00b0",
+  },
+  {
+    key: "rough_cm",
+    label: "Bump size",
+    grounds: ["rough", "mountain"],
+    step: 0.5,
+    digits: 1,
+    unit: " cm",
+  },
+  {
+    key: "grip",
+    label: "Grip (1 = normal)",
+    grounds: ALL,
+    step: 0.05,
+    digits: 2,
+    unit: "",
+  },
 ];
 const rangeOf = (key: keyof Challenge): readonly [number, number] => {
   const src = unclamped ? EXTREME_LIMITS : LIMITS;
-  return key === "slope_deg" && challenge.ground === "mountain" ? src.mountain_slope_deg : (src as Record<string, readonly [number, number]>)[key];
+  return key === "slope_deg" && challenge.ground === "mountain"
+    ? src.mountain_slope_deg
+    : (src as Record<string, readonly [number, number]>)[key];
 };
 const paintRange = (input: HTMLInputElement) => {
   const lo = Number(input.min);
   const hi = Number(input.max);
-  input.style.setProperty("--p", `${hi > lo ? ((Number(input.value) - lo) / (hi - lo)) * 100 : 0}%`);
+  input.style.setProperty(
+    "--p",
+    `${hi > lo ? ((Number(input.value) - lo) / (hi - lo)) * 100 : 0}%`,
+  );
 };
 
-const sliderEls = new Map<keyof Challenge, { row: HTMLElement; input: HTMLInputElement; out: HTMLElement; def: Slider }>();
+const sliderEls = new Map<
+  keyof Challenge,
+  { row: HTMLElement; input: HTMLInputElement; out: HTMLElement; def: Slider }
+>();
 for (const def of SLIDERS) {
   const row = document.createElement("div");
   row.className = "f";
@@ -470,7 +631,11 @@ for (const def of SLIDERS) {
 
 const speedInput = $<HTMLInputElement>("speed");
 function syncSpeed() {
-  const [, hi] = activeCourse ? [0, 1.5] : unclamped ? EXTREME_LIMITS.speed_mps : LIMITS.speed_mps;
+  const [, hi] = activeCourse
+    ? [0, 1.5]
+    : unclamped
+      ? EXTREME_LIMITS.speed_mps
+      : LIMITS.speed_mps;
   speedInput.min = "0";
   speedInput.max = String(hi);
   speedInput.step = "0.1";
@@ -488,9 +653,12 @@ speedInput.oninput = () => {
   syncSpeed();
   runner.command[0] = v; // live: no rebuild
   const t = Number(runner.time.toFixed(2));
-  if (speedChanges.length && speedChanges[speedChanges.length - 1].t === t) speedChanges[speedChanges.length - 1].speed_mps = v;
+  if (speedChanges.length && speedChanges[speedChanges.length - 1].t === t)
+    speedChanges[speedChanges.length - 1].speed_mps = v;
   else speedChanges.push({ t, speed_mps: v });
-  $<HTMLTextAreaElement>("json").value = JSON.stringify(activeCourse ?? challenge);
+  $<HTMLTextAreaElement>("json").value = JSON.stringify(
+    activeCourse ?? challenge,
+  );
 };
 
 const turnInput = $<HTMLInputElement>("turn");
@@ -510,12 +678,26 @@ const presetSel = $<HTMLSelectElement>("preset");
 Object.keys(PRESETS).forEach((name) => presetSel.add(new Option(name, name)));
 presetSel.add(new Option("Custom", "__custom"));
 const sameGround = (a: Challenge, b: Challenge) =>
-  (Object.keys(a) as (keyof Challenge)[]).every((k) => k === "speed_mps" || k === "note" || a[k] === b[k]);
+  (Object.keys(a) as (keyof Challenge)[]).every(
+    (k) => k === "speed_mps" || k === "note" || a[k] === b[k],
+  );
 
 function showChallenge(changes: string[] = []) {
-  document.querySelectorAll<HTMLButtonElement>("#groundChips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.g === challenge.ground)));
-  $("dirChips").hidden = challenge.ground !== "stairs" && challenge.ground !== "slope";
-  document.querySelectorAll<HTMLButtonElement>("#dirChips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.d === challenge.direction)));
+  document
+    .querySelectorAll<HTMLButtonElement>("#groundChips button")
+    .forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.g === challenge.ground)),
+    );
+  $("dirChips").hidden =
+    challenge.ground !== "stairs" && challenge.ground !== "slope";
+  document
+    .querySelectorAll<HTMLButtonElement>("#dirChips button")
+    .forEach((b) =>
+      b.setAttribute(
+        "aria-pressed",
+        String(b.dataset.d === challenge.direction),
+      ),
+    );
   for (const { row, input, out, def } of sliderEls.values()) {
     const [lo, hi] = rangeOf(def.key);
     input.min = String(lo);
@@ -530,10 +712,13 @@ function showChallenge(changes: string[] = []) {
   syncSpeed();
   $<HTMLInputElement>("unclamped").checked = unclamped;
   $<HTMLInputElement>("seed").value = String(challenge.seed);
-  $("seedRow").hidden = challenge.ground !== "rough" && challenge.ground !== "mountain";
+  $("seedRow").hidden =
+    challenge.ground !== "rough" && challenge.ground !== "mountain";
   $<HTMLInputElement>("note").value = challenge.note;
   $<HTMLTextAreaElement>("json").value = JSON.stringify(challenge);
-  const match = Object.keys(PRESETS).find((n) => sameGround(PRESETS[n], challenge));
+  const match = Object.keys(PRESETS).find((n) =>
+    sameGround(PRESETS[n], challenge),
+  );
   presetSel.value = match ?? "__custom";
   const changesEl = $("changes");
   changesEl.className = changes.length ? "note warn" : "note";
@@ -548,7 +733,8 @@ async function applyFields() {
   if (activeCourse) return;
   lastAiAnswer = null;
   const next: Record<string, unknown> = { ...challenge };
-  for (const { input, def } of sliderEls.values()) next[def.key] = Number(input.value);
+  for (const { input, def } of sliderEls.values())
+    next[def.key] = Number(input.value);
   next.seed = Number($<HTMLInputElement>("seed").value);
   next.note = $<HTMLInputElement>("note").value;
   await loadChallenge(next);
@@ -556,21 +742,26 @@ async function applyFields() {
 
 presetSel.onchange = () => {
   lastAiAnswer = null;
-  if (presetSel.value !== "__custom") void loadChallenge(PRESETS[presetSel.value]);
+  if (presetSel.value !== "__custom")
+    void loadChallenge(PRESETS[presetSel.value]);
 };
-document.querySelectorAll<HTMLButtonElement>("#groundChips button").forEach((b) => {
-  b.onclick = () => {
-    lastAiAnswer = null;
-    if (b.dataset.g === challenge.ground) return;
-    void loadChallenge({ ...challenge, ground: b.dataset.g, note: "" });
-  };
-});
-document.querySelectorAll<HTMLButtonElement>("#dirChips button").forEach((b) => {
-  b.onclick = () => {
-    lastAiAnswer = null;
-    void loadChallenge({ ...challenge, direction: b.dataset.d, note: "" });
-  };
-});
+document
+  .querySelectorAll<HTMLButtonElement>("#groundChips button")
+  .forEach((b) => {
+    b.onclick = () => {
+      lastAiAnswer = null;
+      if (b.dataset.g === challenge.ground) return;
+      void loadChallenge({ ...challenge, ground: b.dataset.g, note: "" });
+    };
+  });
+document
+  .querySelectorAll<HTMLButtonElement>("#dirChips button")
+  .forEach((b) => {
+    b.onclick = () => {
+      lastAiAnswer = null;
+      void loadChallenge({ ...challenge, direction: b.dataset.d, note: "" });
+    };
+  });
 $<HTMLInputElement>("unclamped").onchange = () => {
   unclamped = $<HTMLInputElement>("unclamped").checked;
   if (lastAiAnswer) {
@@ -588,7 +779,9 @@ $<HTMLInputElement>("unclamped").onchange = () => {
 $<HTMLInputElement>("seed").onchange = () => void applyFields();
 $<HTMLInputElement>("note").onchange = () => void applyFields();
 $("newSeed").onclick = () => {
-  $<HTMLInputElement>("seed").value = String(Math.floor(Math.random() * 100000));
+  $<HTMLInputElement>("seed").value = String(
+    Math.floor(Math.random() * 100000),
+  );
   void applyFields();
 };
 
@@ -616,7 +809,8 @@ $("aiPhotoClear").onclick = () => {
 };
 function setAiStage(stageLabel: string, spin = true) {
   aiStatus.className = "note";
-  if (spin) aiStatus.innerHTML = `<span class="ai-spin" aria-hidden="true"></span>${stageLabel}`;
+  if (spin)
+    aiStatus.innerHTML = `<span class="ai-spin" aria-hidden="true"></span>${stageLabel}`;
   else aiStatus.textContent = stageLabel;
 }
 $("aiAsk").onclick = async () => {
@@ -625,20 +819,27 @@ $("aiAsk").onclick = async () => {
   aiClamp.textContent = "";
   setAiStage("Reading prompt \u2192 Scaling \u2192 Building");
   try {
-    const answer = await askAi($<HTMLTextAreaElement>("aiText").value, aiPhoto.files?.[0] ?? null);
+    const answer = await askAi(
+      $<HTMLTextAreaElement>("aiText").value,
+      aiPhoto.files?.[0] ?? null,
+    );
     setAiStage("Scaling to robot \u2192 Building");
     const result = challengeFromAnswer(answer, { unclamped });
     if (!result.ok) throw new AiError(result.reason);
     lastAiAnswer = answer;
     setAiStage("Building 3D terrain...");
     await loadChallenge(result.challenge, result.changes);
-    aiStatus.textContent = "Scenario built. Check the sliders, then press Run policy.";
+    aiStatus.textContent =
+      "Scenario built. Check the sliders, then press Run policy.";
     aiClamp.className = result.changes.length ? "note warn" : "note";
-    aiClamp.textContent = result.changes.length ? result.changes.join(" \u00b7 ") : "";
+    aiClamp.textContent = result.changes.length
+      ? result.changes.join(" \u00b7 ")
+      : "";
   } catch (e) {
     aiStatus.className = "note err";
     aiStatus.textContent =
-      (e instanceof AiError ? e.message : "Something went wrong.") + " You can pick a ready-made scenario below instead.";
+      (e instanceof AiError ? e.message : "Something went wrong.") +
+      " You can pick a ready-made scenario below instead.";
     presetSel.focus();
   } finally {
     button.disabled = false;
@@ -654,7 +855,8 @@ $("loadJson").onclick = () => {
     $("changes").textContent = "That is not valid JSON.";
   }
 };
-$("copyJson").onclick = () => void navigator.clipboard?.writeText($<HTMLTextAreaElement>("json").value);
+$("copyJson").onclick = () =>
+  void navigator.clipboard?.writeText($<HTMLTextAreaElement>("json").value);
 $("shareLink").onclick = async () => {
   const url = `${location.origin}${location.pathname}${challengeToQuery(challenge, unclamped)}`;
   try {
@@ -670,7 +872,12 @@ $<HTMLInputElement>("showScan").onchange = () => {
   showScan = $<HTMLInputElement>("showScan").checked;
   syncScan();
 };
-const bindSimSlider = (id: string, outId: string, fmt: (v: number) => string, apply: (v: number) => void) => {
+const bindSimSlider = (
+  id: string,
+  outId: string,
+  fmt: (v: number) => string,
+  apply: (v: number) => void,
+) => {
   const el = $<HTMLInputElement>(id);
   paintRange(el);
   el.oninput = () => {
@@ -680,18 +887,33 @@ const bindSimSlider = (id: string, outId: string, fmt: (v: number) => string, ap
     apply(v);
   };
 };
-bindSimSlider("simMass", "simMassV", (v) => `${v.toFixed(2)}\u00d7`, (v) => {
-  massScale = v;
-  body?.setSimParams(massScale, motorScale);
-});
-bindSimSlider("simMotor", "simMotorV", (v) => `${v.toFixed(2)}\u00d7`, (v) => {
-  motorScale = v;
-  body?.setSimParams(massScale, motorScale);
-});
-bindSimSlider("simDelay", "simDelayV", (v) => `${v} ms`, (v) => {
-  sensorDelaySteps = Math.round(v / 20);
-  if (runner) runner.sensorDelaySteps = sensorDelaySteps;
-});
+bindSimSlider(
+  "simMass",
+  "simMassV",
+  (v) => `${v.toFixed(2)}\u00d7`,
+  (v) => {
+    massScale = v;
+    body?.setSimParams(massScale, motorScale);
+  },
+);
+bindSimSlider(
+  "simMotor",
+  "simMotorV",
+  (v) => `${v.toFixed(2)}\u00d7`,
+  (v) => {
+    motorScale = v;
+    body?.setSimParams(massScale, motorScale);
+  },
+);
+bindSimSlider(
+  "simDelay",
+  "simDelayV",
+  (v) => `${v} ms`,
+  (v) => {
+    sensorDelaySteps = Math.round(v / 20);
+    if (runner) runner.sensorDelaySteps = sensorDelaySteps;
+  },
+);
 
 // Ghost pinning
 $("ghostBtn").onclick = () => {
@@ -706,7 +928,11 @@ $("ghostBtn").onclick = () => {
     return;
   }
   if (fullTrace.length < 2) return;
-  const tag = verdict ? `fell ${verdict.time.toFixed(1)}s` : finishedAt !== null ? `done ${finishedAt.toFixed(1)}s` : `${runner.time.toFixed(1)}s`;
+  const tag = verdict
+    ? `fell ${verdict.time.toFixed(1)}s`
+    : finishedAt !== null
+      ? `done ${finishedAt.toFixed(1)}s`
+      : `${runner.time.toFixed(1)}s`;
   pinnedGhost = {
     label: `${currentPolicy.id.split("-")[0]} ${tag}`,
     challengeKey: key,
@@ -719,12 +945,27 @@ $("ghostBtn").onclick = () => {
 };
 
 // Voice commands (Web Speech API if available)
-const SpeechRec = (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown }).SpeechRecognition
-  || (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+const SpeechRec =
+  (
+    window as unknown as {
+      SpeechRecognition?: new () => unknown;
+      webkitSpeechRecognition?: new () => unknown;
+    }
+  ).SpeechRecognition ||
+  (window as unknown as { webkitSpeechRecognition?: new () => unknown })
+    .webkitSpeechRecognition;
 if (SpeechRec) {
   const voiceBtn = $<HTMLButtonElement>("voiceBtn");
   voiceBtn.hidden = false;
-  let rec: { continuous: boolean; interimResults: boolean; lang: string; onresult: (e: unknown) => void; onend: () => void; start: () => void; stop: () => void } | null = null;
+  let rec: {
+    continuous: boolean;
+    interimResults: boolean;
+    lang: string;
+    onresult: (e: unknown) => void;
+    onend: () => void;
+    start: () => void;
+    stop: () => void;
+  } | null = null;
   let listening = false;
   voiceBtn.onclick = () => {
     if (listening && rec) {
@@ -738,16 +979,25 @@ if (SpeechRec) {
     rec.lang = "en-US";
     listening = true;
     voiceBtn.textContent = "Listening...";
-    $("voiceStatus").textContent = 'Say "faster", "slower", "left", "right", "straight", "shove", "run", or "stop".';
+    $("voiceStatus").textContent =
+      'Say "faster", "slower", "left", "right", "straight", "shove", "run", or "stop".';
     rec.onresult = (ev: unknown) => {
       const e = ev as { results: ArrayLike<ArrayLike<{ transcript: string }>> };
-      const phrase = e.results[e.results.length - 1][0].transcript.toLowerCase().trim();
+      const phrase = e.results[e.results.length - 1][0].transcript
+        .toLowerCase()
+        .trim();
       $("voiceStatus").textContent = `Heard: "${phrase}"`;
       if (phrase.includes("faster")) {
-        challenge.speed_mps = Math.min(Number(speedInput.max), Number((challenge.speed_mps + 0.2).toFixed(1)));
+        challenge.speed_mps = Math.min(
+          Number(speedInput.max),
+          Number((challenge.speed_mps + 0.2).toFixed(1)),
+        );
         speedInput.dispatchEvent(new Event("input"));
       } else if (phrase.includes("slower")) {
-        challenge.speed_mps = Math.max(0, Number((challenge.speed_mps - 0.2).toFixed(1)));
+        challenge.speed_mps = Math.max(
+          0,
+          Number((challenge.speed_mps - 0.2).toFixed(1)),
+        );
         speedInput.dispatchEvent(new Event("input"));
       } else if (phrase.includes("left")) {
         turnRate = 0.4;
@@ -767,7 +1017,11 @@ if (SpeechRec) {
         $("reset").click();
       } else if (phrase.includes("stop") || phrase.includes("pause")) {
         if (running) $("run").click();
-      } else if (phrase.includes("run") || phrase.includes("walk") || phrase.includes("go")) {
+      } else if (
+        phrase.includes("run") ||
+        phrase.includes("walk") ||
+        phrase.includes("go")
+      ) {
         if (!running) $("run").click();
       }
     };
@@ -799,7 +1053,11 @@ policySel.onchange = async () => {
 $("run").onclick = () => {
   if (replay || (script && script.matched !== null)) return;
   if (running) return setRunning(false);
-  if (!script && ((verdict && stopOnFail) || finishedAt !== null || timedOutAt !== null)) resetRobot();
+  if (
+    !script &&
+    ((verdict && stopOnFail) || finishedAt !== null || timedOutAt !== null)
+  )
+    resetRobot();
   setRunning(true);
 };
 $("reset").onclick = () => {
@@ -835,13 +1093,30 @@ $("shove").onclick = () => {
 
 function setRate(r: number) {
   rate = r;
-  document.querySelectorAll("#rateGrp button").forEach((b) => b.setAttribute("aria-pressed", String(Number((b as HTMLElement).dataset.r) === r)));
+  document
+    .querySelectorAll("#rateGrp button")
+    .forEach((b) =>
+      b.setAttribute(
+        "aria-pressed",
+        String(Number((b as HTMLElement).dataset.r) === r),
+      ),
+    );
 }
-document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.onclick = () => setRate(Number(b.dataset.r))));
+document
+  .querySelectorAll<HTMLButtonElement>("#rateGrp button")
+  .forEach((b) => (b.onclick = () => setRate(Number(b.dataset.r))));
 
-document.querySelectorAll<HTMLButtonElement>("#viewGrp button").forEach((b) => (b.onclick = () => setView(b.dataset.v as ViewName)));
+document
+  .querySelectorAll<HTMLButtonElement>("#viewGrp button")
+  .forEach((b) => (b.onclick = () => setView(b.dataset.v as ViewName)));
 const zoom = (d: number) =>
-  renderer.domElement.dispatchEvent(new WheelEvent("wheel", { deltaY: d * 240, bubbles: true, cancelable: true }));
+  renderer.domElement.dispatchEvent(
+    new WheelEvent("wheel", {
+      deltaY: d * 240,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
 for (const [id, d] of [
   ["zoomIn", -1],
   ["zoomOut", 1],
@@ -853,7 +1128,9 @@ for (const [id, d] of [
     zoom(d);
     t = window.setInterval(() => zoom(d), 70);
   };
-  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => clearInterval(t)));
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
+    b.addEventListener(ev, () => clearInterval(t)),
+  );
 }
 
 addEventListener("keydown", (e) => {
@@ -861,7 +1138,11 @@ addEventListener("keydown", (e) => {
   const tag = document.activeElement?.tagName ?? "";
   const k = e.key.toLowerCase();
   if (tag === "TEXTAREA" || tag === "SELECT") return;
-  if (tag === "INPUT" && (document.activeElement as HTMLInputElement).type !== "range") return;
+  if (
+    tag === "INPUT" &&
+    (document.activeElement as HTMLInputElement).type !== "range"
+  )
+    return;
   if (tag === "BUTTON" && (k === " " || k === "enter")) return;
   if (k === " ") {
     e.preventDefault();
@@ -880,11 +1161,17 @@ addEventListener("keydown", (e) => {
     if (runner) runner.command[2] = turnRate;
   } else if (k === "arrowup") {
     e.preventDefault();
-    challenge.speed_mps = Math.min(Number(speedInput.max), Number((challenge.speed_mps + 0.1).toFixed(1)));
+    challenge.speed_mps = Math.min(
+      Number(speedInput.max),
+      Number((challenge.speed_mps + 0.1).toFixed(1)),
+    );
     speedInput.dispatchEvent(new Event("input"));
   } else if (k === "arrowdown") {
     e.preventDefault();
-    challenge.speed_mps = Math.max(0, Number((challenge.speed_mps - 0.1).toFixed(1)));
+    challenge.speed_mps = Math.max(
+      0,
+      Number((challenge.speed_mps - 0.1).toFixed(1)),
+    );
     speedInput.dispatchEvent(new Event("input"));
   } else if (k === "+" || k === "=") zoom(-1);
   else if (k === "-") zoom(1);
@@ -906,31 +1193,65 @@ async function catchUp() {
       steps++;
       const qSnap = Array.from<number>(body.data.qpos.slice(0, body.model.nq));
       trace.push({ t: runner.time, q: qSnap });
-      if (steps % 2 === 0 && fullTrace.length < 3000) fullTrace.push({ t: runner.time, q: qSnap });
-      while (trace.length > 1 && trace[0].t < runner.time - TRACE_SECONDS - 1e-6) trace.shift();
+      if (steps % 2 === 0 && fullTrace.length < 3000)
+        fullTrace.push({ t: runner.time, q: qSnap });
+      while (
+        trace.length > 1 &&
+        trace[0].t < runner.time - TRACE_SECONDS - 1e-6
+      )
+        trace.shift();
       const s = runner.status();
       const hadVerdict = verdict !== null;
       const hadFinish = finishedAt !== null;
       if (!verdict) {
-        verdict = detector.check(runner.time, s.upright, s.height, challenge.speed_mps);
+        verdict = detector.check(
+          runner.time,
+          s.upright,
+          s.height,
+          challenge.speed_mps,
+        );
         if (verdict && !script) addCrash(verdict); // only real runs are logged, never re-runs
       }
-      if (goalX !== null && finishedAt === null && body.data.qpos[0] >= goalX) finishedAt = runner.time;
+      if (goalX !== null && finishedAt === null && body.data.qpos[0] >= goalX)
+        finishedAt = runner.time;
       const hadTimeout = timedOutAt !== null;
-      if (activeCourse && !verdict && finishedAt === null && timedOutAt === null && timeLimit !== null && runner.time >= timeLimit) {
+      if (
+        activeCourse &&
+        !verdict &&
+        finishedAt === null &&
+        timedOutAt === null &&
+        timeLimit !== null &&
+        runner.time >= timeLimit
+      ) {
         timedOutAt = runner.time;
       }
-      if (steps % SAMPLE_EVERY === 0 || (!hadVerdict && verdict) || (!hadFinish && finishedAt !== null) || (!hadTimeout && timedOutAt !== null)) {
+      if (
+        steps % SAMPLE_EVERY === 0 ||
+        (!hadVerdict && verdict) ||
+        (!hadFinish && finishedAt !== null) ||
+        (!hadTimeout && timedOutAt !== null)
+      ) {
         tele.push(0, runner.time, Math.max(0, body.data.qpos[0]), s.upright);
       }
       if (!hadVerdict && verdict) tele.end(0, verdict.time, "fell");
-      else if (!hadFinish && !verdict && finishedAt !== null) tele.end(0, finishedAt, "done");
-      else if (!hadTimeout && timedOutAt !== null) tele.end(0, timedOutAt, "fell");
+      else if (!hadFinish && !verdict && finishedAt !== null)
+        tele.end(0, finishedAt, "done");
+      else if (!hadTimeout && timedOutAt !== null)
+        tele.end(0, timedOutAt, "fell");
       if (script && !script.regression && script.matched === null) {
-        if (verdict) script.matched = verdict.reason === script.record.reason && Math.abs(verdict.time - script.record.time) < 0.05;
-        else if (finishedAt !== null || runner.time > script.record.time + 3) script.matched = false;
+        if (verdict)
+          script.matched =
+            verdict.reason === script.record.reason &&
+            Math.abs(verdict.time - script.record.time) < 0.05;
+        else if (finishedAt !== null || runner.time > script.record.time + 3)
+          script.matched = false;
       }
-      if ((verdict && (stopOnFail || script)) || finishedAt !== null || timedOutAt !== null || (script && script.matched !== null)) {
+      if (
+        (verdict && (stopOnFail || script)) ||
+        finishedAt !== null ||
+        timedOutAt !== null ||
+        (script && script.matched !== null)
+      ) {
         setRunning(false);
         body.data.xfrc_applied.fill(0);
       }
@@ -952,7 +1273,10 @@ function applyScript() {
   if (!script) return;
   const rec = script.record;
   const t = runner.time + 1e-6;
-  while (script.speedIdx < rec.speed_changes.length && rec.speed_changes[script.speedIdx].t <= t) {
+  while (
+    script.speedIdx < rec.speed_changes.length &&
+    rec.speed_changes[script.speedIdx].t <= t
+  ) {
     const v = rec.speed_changes[script.speedIdx++].speed_mps;
     challenge.speed_mps = v;
     if (activeCourse) {
@@ -962,7 +1286,10 @@ function applyScript() {
     runner.command[0] = v;
     syncSpeed();
   }
-  while (script.shoveIdx < rec.shoves.length && rec.shoves[script.shoveIdx].t <= t) {
+  while (
+    script.shoveIdx < rec.shoves.length &&
+    rec.shoves[script.shoveIdx].t <= t
+  ) {
     const sh = rec.shoves[script.shoveIdx++];
     shoveLeft = SHOVE_DECISIONS;
     lastShove = runner.time;
@@ -979,17 +1306,29 @@ function lockControls() {
 }
 
 const crashList = $<HTMLSelectElement>("crashList");
-const selectedCrash = () => crashes.find((c) => c.id === crashList.value) ?? null;
+const selectedCrash = () =>
+  crashes.find((c) => c.id === crashList.value) ?? null;
 
-const courseKey = (c: Course) => JSON.stringify({ ...c, name: "", note: "", speed_mps: 0 });
+const courseKey = (c: Course) =>
+  JSON.stringify({ ...c, name: "", note: "", speed_mps: 0 });
 
 function renderCrashList(select?: string) {
   const keep = select ?? crashList.value;
   crashList.replaceChildren();
-  crashes.forEach((c, i) => crashList.add(new Option(`#${crashes.length - i}   ${describeRecord(c)} at ${c.time.toFixed(1)} s`, c.id)));
+  crashes.forEach((c, i) =>
+    crashList.add(
+      new Option(
+        `#${crashes.length - i}   ${describeRecord(c)} at ${c.time.toFixed(1)} s`,
+        c.id,
+      ),
+    ),
+  );
   if (crashes.some((c) => c.id === keep)) crashList.value = keep;
   else if (crashes.length) crashList.selectedIndex = 0;
-  $("crashCount").textContent = crashes.length ? `${crashes.length} saved` : "0 saved";
+  $("crashCount").textContent = crashes.length
+    ? `${crashes.length} saved`
+    : "0 saved";
+  cloudTrain.setFalls(crashes.length);
   const empty = crashes.length === 0;
   crashList.hidden = empty;
   $<HTMLButtonElement>("watchCrash").disabled = empty;
@@ -1002,7 +1341,8 @@ function renderCrashList(select?: string) {
 function showCrashInfo() {
   const c = selectedCrash();
   if (!c) {
-    $("crashInfo").textContent = "No crashes saved on this device yet. Make the robot fall and it will appear here.";
+    $("crashInfo").textContent =
+      "No crashes saved on this device yet. Make the robot fall and it will appear here.";
     return;
   }
   if (c.course_report) {
@@ -1025,11 +1365,13 @@ async function watchCrash() {
   setRunning(false);
   await idle();
   if (c.course) {
-    if (!activeCourse || courseKey(activeCourse) !== courseKey(c.course)) await loadCourse(c.course);
+    if (!activeCourse || courseKey(activeCourse) !== courseKey(c.course))
+      await loadCourse(c.course);
   } else if (
     activeCourse !== null ||
     challenge.ground !== c.challenge.ground ||
-    JSON.stringify({ ...challenge, speed_mps: 0, note: "" }) !== JSON.stringify({ ...c.challenge, speed_mps: 0, note: "" })
+    JSON.stringify({ ...challenge, speed_mps: 0, note: "" }) !==
+      JSON.stringify({ ...c.challenge, speed_mps: 0, note: "" })
   ) {
     await loadChallenge(c.challenge);
   }
@@ -1051,7 +1393,8 @@ async function rerunCrash() {
   if (!c) return;
   const version = manifest.versions.find((v) => v.id === c.policy.id);
   if (!version) {
-    $("crashInfo").textContent = `This crash was made with policy "${c.policy.id}", which is not in this app's policy list, so it cannot be re-run.`;
+    $("crashInfo").textContent =
+      `This crash was made with policy "${c.policy.id}", which is not in this app's policy list, so it cannot be re-run.`;
     return;
   }
   setRunning(false);
@@ -1077,10 +1420,13 @@ $("rerunCourseCrashes").onclick = async () => {
     return;
   }
   const btn = $<HTMLButtonElement>("rerunCourseCrashes");
-  const prevCourse = activeCourse ? (JSON.parse(JSON.stringify(activeCourse)) as Course) : null;
+  const prevCourse = activeCourse
+    ? (JSON.parse(JSON.stringify(activeCourse)) as Course)
+    : null;
   const prevChallenge = { ...challenge };
   regressionRunning = true;
   btn.disabled = true;
+  cloudTrain.setBlocked("Wait for the course re-run to finish.");
   $("regressionPanel").hidden = true;
   try {
     const report = await runCourseRegression(crashes, {
@@ -1092,22 +1438,39 @@ $("rerunCourseCrashes").onclick = async () => {
         setRunning(false);
         await idle();
         await loadCourse(rec.course!);
-        script = { record: rec, shoveIdx: 0, speedIdx: 0, matched: null, regression: true };
+        script = {
+          record: rec,
+          shoveIdx: 0,
+          speedIdx: 0,
+          matched: null,
+          regression: true,
+        };
         lockControls();
         setRunning(true);
         while (running) await new Promise((r) => setTimeout(r, 30));
         await idle();
-        return { verdict, finishedAt, timedOutAt, x: body.data.qpos[0], time: runner.time };
+        return {
+          verdict,
+          finishedAt,
+          timedOutAt,
+          x: body.data.qpos[0],
+          time: runner.time,
+        };
       },
     });
     if (report) {
       lastRegression = report;
       $("regressionStatus").textContent = "";
       $("regressionPanel").hidden = false;
-      renderRegressionResults(report, $("regressionTableWrap"), $("regressionSummary"));
+      renderRegressionResults(
+        report,
+        $("regressionTableWrap"),
+        $("regressionSummary"),
+      );
     }
   } finally {
     regressionRunning = false;
+    cloudTrain.setBlocked("");
     script = null;
     if (prevCourse) await loadCourse(prevCourse);
     else await loadChallenge(prevChallenge);
@@ -1116,7 +1479,8 @@ $("rerunCourseCrashes").onclick = async () => {
   }
 };
 $("regressionCopy").onclick = () => {
-  if (lastRegression) void navigator.clipboard?.writeText(regressionReportText(lastRegression));
+  if (lastRegression)
+    void navigator.clipboard?.writeText(regressionReportText(lastRegression));
 };
 $("regressionDownload").onclick = () => {
   if (lastRegression) downloadRegressionReport(lastRegression);
@@ -1127,7 +1491,10 @@ $("deleteCrash").onclick = () => {
   renderCrashList();
 };
 $("clearCrashes").onclick = () => {
-  if (crashes.length && confirm(`Delete all ${crashes.length} saved crashes from this device?`)) {
+  if (
+    crashes.length &&
+    confirm(`Delete all ${crashes.length} saved crashes from this device?`)
+  ) {
     crashes = saveCrashes([]);
     renderCrashList();
   }
@@ -1146,12 +1513,34 @@ importFile.onchange = async () => {
     const fresh = records.filter((r) => !have.has(r.id));
     crashes = saveCrashes([...fresh, ...crashes]);
     renderCrashList();
-    $("crashInfo").textContent = `Imported ${fresh.length} crash(es)` + (skipped ? `, skipped ${skipped} that were not valid` : "") + ".";
+    $("crashInfo").textContent =
+      `Imported ${fresh.length} crash(es)` +
+      (skipped ? `, skipped ${skipped} that were not valid` : "") +
+      ".";
   } catch {
     $("crashInfo").textContent = "That file is not a riglab crash export.";
   }
   importFile.value = "";
 };
+
+// "Train from these falls": the same card as on the Auto agent page (cloudTrain.ts). The falls leave the log only after the
+// training service has accepted the run, and only the ones that were sent, so the next run never mixes in old falls.
+const cloudTrain = mountCloudTrain({
+  report: () => ({ crashes }),
+  removeSent: (sent) => {
+    const gone = new Set(sent.map((c) => c.id));
+    crashes = saveCrashes(crashes.filter((c) => !gone.has(c.id)));
+    renderCrashList();
+  },
+  restore: (records) => {
+    const have = new Set(crashes.map((c) => c.id));
+    crashes = saveCrashes([
+      ...records.filter((r) => !have.has(r.id)),
+      ...crashes,
+    ]);
+    renderCrashList();
+  },
+});
 renderCrashList();
 
 // ------------------------------------------------------------------ telemetry strip
@@ -1163,14 +1552,19 @@ const put = (id: string, v: string) => {
   }
 };
 const pieceShortLabel = (p: Piece) =>
-  p.type === "stairs" || p.type === "slope" ? `${p.type} ${p.direction}` : p.type;
+  p.type === "stairs" || p.type === "slope"
+    ? `${p.type} ${p.direction}`
+    : p.type;
 const scenarioLine = () =>
   activeCourse
     ? `${activeCourse.name}: ${describeCourse(activeCourse)}, asked ${activeCourse.speed_mps.toFixed(1)} m/s`
     : `${cap1(describeChallenge(challenge))}, grip ${challenge.grip.toFixed(2)}, asked ${challenge.speed_mps.toFixed(1)} m/s`;
 function paintScenario() {
   $("flag").hidden = goalX === null;
-  put("endLbl", goalX === null ? "Open ground" : `Finish, ${goalX.toFixed(1)} m`);
+  put(
+    "endLbl",
+    goalX === null ? "Open ground" : `Finish, ${goalX.toFixed(1)} m`,
+  );
 }
 $("teleToggle").onclick = () => {
   const t = $("tele");
@@ -1192,7 +1586,10 @@ function paintUi() {
   let label = runner.time > 0 ? "Paused" : "Ready";
   let whyText = "";
   let head = runner.time > 0 ? "Paused" : "Ready to walk";
-  let sub = runner.time > 0 ? `Reached ${dist.toFixed(2)} m so far.` : "Pick a scenario or describe the ground, then press Run policy.";
+  let sub =
+    runner.time > 0
+      ? `Reached ${dist.toFixed(2)} m so far.`
+      : "Pick a scenario or describe the ground, then press Run policy.";
   let headTone: "idle" | "win" | "loss" = "idle";
   let pillText = "";
   let pillTone = "";
@@ -1239,12 +1636,16 @@ function paintUi() {
     whyText = cap1(REASON_TEXT[verdict.reason]);
     head = `Fell at ${verdict.time.toFixed(1)} s`;
     headTone = "loss";
-    sub = `${cap1(REASON_TEXT[verdict.reason])} at x = ${verdict.x.toFixed(2)} m. ${verdict.detail}` + (running ? " Still running." : "");
+    sub =
+      `${cap1(REASON_TEXT[verdict.reason])} at x = ${verdict.x.toFixed(2)} m. ${verdict.detail}` +
+      (running ? " Still running." : "");
     pillText = "Fell";
     pillTone = "lose";
   } else if (finishedAt !== null) {
     tone = "done";
-    label = activeCourse ? `Passed in ${finishedAt.toFixed(1)} s` : `Finished in ${finishedAt.toFixed(1)} s`;
+    label = activeCourse
+      ? `Passed in ${finishedAt.toFixed(1)} s`
+      : `Finished in ${finishedAt.toFixed(1)} s`;
     head = label;
     headTone = "win";
     sub = `Reached the ${goalX!.toFixed(1)} m finish with ${shoves.length} shove(s).`;
@@ -1295,10 +1696,21 @@ function paintUi() {
   $("effR").style.width = `${Math.round(feel.rightEffort * 100)}%`;
   $("slipL").classList.toggle("on", feel.leftSlip);
   $("slipR").classList.toggle("on", feel.rightSlip);
-  $("prog").style.width = goalX ? `${Math.max(0, Math.min(1, dist / goalX)) * 100}%` : "0%";
+  $("prog").style.width = goalX
+    ? `${Math.max(0, Math.min(1, dist / goalX)) * 100}%`
+    : "0%";
   const pushEl = $("push");
-  const showPush = (!replay && !(verdict && stopOnFail) && finishedAt === null && runner.time - lastShove < 0.5) || performance.now() < pushBannerUntil;
-  if (showPush) put("push", performance.now() < pushBannerUntil ? pushBannerText : "Shoved");
+  const showPush =
+    (!replay &&
+      !(verdict && stopOnFail) &&
+      finishedAt === null &&
+      runner.time - lastShove < 0.5) ||
+    performance.now() < pushBannerUntil;
+  if (showPush)
+    put(
+      "push",
+      performance.now() < pushBannerUntil ? pushBannerText : "Shoved",
+    );
   pushEl.classList.toggle("on", showPush);
 
   put("scenarioLine", scenarioLine());
@@ -1332,9 +1744,14 @@ function paintUi() {
   const k = Math.max(0, Math.min(1, dist / scale));
   $("tokA").style.left = `${k * w}px`;
   $("fillA").style.width = `${k * w}px`;
-  $("tokA").dataset.s = verdict || timedOutAt !== null ? "fell" : finishedAt !== null ? "done" : "";
+  $("tokA").dataset.s =
+    verdict || timedOutAt !== null ? "fell" : finishedAt !== null ? "done" : "";
 
-  const isFinal = Boolean(verdict && stopOnFail) || finishedAt !== null || timedOutAt !== null || Boolean(script && script.matched !== null);
+  const isFinal =
+    Boolean(verdict && stopOnFail) ||
+    finishedAt !== null ||
+    timedOutAt !== null ||
+    Boolean(script && script.matched !== null);
   if (isFinal && !cache.get("announced")) {
     cache.set("announced", "1");
     $("announce").textContent = `${head}. ${sub}`;
@@ -1352,7 +1769,10 @@ const courseBuilder = new CourseBuilder({
   getCurrentChallenge: () => challenge,
 });
 warmAi();
-await loadPolicy(manifest.versions.find((v) => v.id === manifest.default) ?? manifest.versions[0]);
+await loadPolicy(
+  manifest.versions.find((v) => v.id === manifest.default) ??
+    manifest.versions[0],
+);
 setView("angle");
 const shared = challengeFromQuery(location.search);
 if (shared) {
@@ -1363,23 +1783,59 @@ if (shared) {
   presetSel.value = "Flat ground";
 }
 (window as unknown as { __app: unknown }).__app = {
-  get runner() { return runner; },
-  get body() { return body; },
-  get challenge() { return challenge; },
-  get activeCourse() { return activeCourse; },
-  get activeCourseWorld() { return activeCourseWorld; },
-  get shoves() { return shoves; },
-  get verdict() { return verdict; },
-  get finishedAt() { return finishedAt; },
-  get timedOutAt() { return timedOutAt; },
-  get timeLimit() { return timeLimit; },
-  get detector() { return detector; },
-  get goalX() { return goalX; },
-  get policy() { return currentPolicy; },
-  get crashes() { return crashes; },
-  get script() { return script; },
-  get replay() { return replay; },
-  loadCourse, watchCrash, rerunCrash, addCrash, exportText: () => exportText(crashes),
+  get runner() {
+    return runner;
+  },
+  get body() {
+    return body;
+  },
+  get challenge() {
+    return challenge;
+  },
+  get activeCourse() {
+    return activeCourse;
+  },
+  get activeCourseWorld() {
+    return activeCourseWorld;
+  },
+  get shoves() {
+    return shoves;
+  },
+  get verdict() {
+    return verdict;
+  },
+  get finishedAt() {
+    return finishedAt;
+  },
+  get timedOutAt() {
+    return timedOutAt;
+  },
+  get timeLimit() {
+    return timeLimit;
+  },
+  get detector() {
+    return detector;
+  },
+  get goalX() {
+    return goalX;
+  },
+  get policy() {
+    return currentPolicy;
+  },
+  get crashes() {
+    return crashes;
+  },
+  get script() {
+    return script;
+  },
+  get replay() {
+    return replay;
+  },
+  loadCourse,
+  watchCrash,
+  rerunCrash,
+  addCrash,
+  exportText: () => exportText(crashes),
 };
 
 let last = performance.now();
@@ -1395,7 +1851,8 @@ renderer.setAnimationLoop((now) => {
     const first = replay.frames[0].t;
     const elapsed = first + ((now - replay.startedAt) / 1000) * replay.rate;
     let k = 0;
-    while (k < replay.frames.length - 1 && replay.frames[k + 1].t <= elapsed) k++;
+    while (k < replay.frames.length - 1 && replay.frames[k + 1].t <= elapsed)
+      k++;
     body.data.qpos.set(replay.frames[k].q);
     body.data.qvel.fill(0);
     body.mujoco.mj_forward(body.model, body.data);
@@ -1419,7 +1876,11 @@ renderer.setAnimationLoop((now) => {
     let dTheta = to.theta - from.theta;
     dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));
     const off = new THREE.Vector3().setFromSpherical(
-      new THREE.Spherical(from.radius + (to.radius - from.radius) * e, from.phi + (to.phi - from.phi) * e, from.theta + dTheta * e),
+      new THREE.Spherical(
+        from.radius + (to.radius - from.radius) * e,
+        from.phi + (to.phi - from.phi) * e,
+        from.theta + dTheta * e,
+      ),
     );
     camera.position.copy(target).add(off);
     if (k >= 1) tween = null;

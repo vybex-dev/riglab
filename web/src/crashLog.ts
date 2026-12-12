@@ -51,7 +51,9 @@ let memory: CrashRecord[] = [];
 export function loadCrashes(): CrashRecord[] {
   try {
     const parsed = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    memory = Array.isArray(parsed) ? parsed.map(check).filter((r): r is CrashRecord => r !== null) : [];
+    memory = Array.isArray(parsed)
+      ? parsed.map(check).filter((r): r is CrashRecord => r !== null)
+      : [];
   } catch {
     // storage blocked or damaged: keep whatever is in memory
   }
@@ -109,17 +111,45 @@ function isValidCourseInput(c: unknown): boolean {
 /** Make sure something read from storage or from a file really is a crash record. */
 function check(x: unknown): CrashRecord | null {
   const r = x as Partial<CrashRecord> | null;
-  if (!r || r.schema !== 1 || typeof r.id !== "string" || !REASONS.includes(r.reason as FallReason)) return null;
-  if (!r.policy || typeof r.policy.id !== "string" || typeof r.policy.file !== "string") return null;
-  if (typeof r.time !== "number" || !r.position || !Array.isArray(r.last2s) || !Array.isArray(r.shoves) || !Array.isArray(r.speed_changes)) return null;
-  if (!r.last2s.every((f) => f && typeof f.t === "number" && Array.isArray(f.q))) return null;
-  const out: CrashRecord = { ...(r as CrashRecord), challenge: cleanChallenge(r.challenge).challenge };
+  if (
+    !r ||
+    r.schema !== 1 ||
+    typeof r.id !== "string" ||
+    !REASONS.includes(r.reason as FallReason)
+  )
+    return null;
+  if (
+    !r.policy ||
+    typeof r.policy.id !== "string" ||
+    typeof r.policy.file !== "string"
+  )
+    return null;
+  if (
+    typeof r.time !== "number" ||
+    !r.position ||
+    !Array.isArray(r.last2s) ||
+    !Array.isArray(r.shoves) ||
+    !Array.isArray(r.speed_changes)
+  )
+    return null;
+  if (
+    !r.last2s.every((f) => f && typeof f.t === "number" && Array.isArray(f.q))
+  )
+    return null;
+  const out: CrashRecord = {
+    ...(r as CrashRecord),
+    challenge: cleanChallenge(r.challenge).challenge,
+  };
   if (isValidCourseInput(r.course)) {
     out.course = cleanCourse(r.course).course;
   } else {
     delete out.course;
   }
-  if (typeof r.course_report === "object" && r.course_report !== null && !Array.isArray(r.course_report)) {
+  if (
+    typeof r.course_report === "object" &&
+    r.course_report !== null &&
+    !Array.isArray(r.course_report)
+  ) {
     out.course_report = r.course_report;
   } else {
     delete out.course_report;
@@ -127,20 +157,45 @@ function check(x: unknown): CrashRecord | null {
   return out;
 }
 
+/** Validate a list of records that came from storage (the same check the saved log and imports use). */
+export function reviveCrashes(items: unknown): CrashRecord[] {
+  return Array.isArray(items)
+    ? items.map(check).filter((r): r is CrashRecord => r !== null)
+    : [];
+}
+
 export function exportText(list: CrashRecord[]): string {
-  return JSON.stringify({ schema: 1, app: "riglab-web", exported: new Date().toISOString(), crashes: list }, null, 1);
+  return JSON.stringify(
+    {
+      schema: 1,
+      app: "riglab-web",
+      exported: new Date().toISOString(),
+      crashes: list,
+    },
+    null,
+    1,
+  );
 }
 
 /** Read an exported file. Returns the valid records and how many entries were skipped. */
-export function parseImport(text: string): { records: CrashRecord[]; skipped: number } {
+export function parseImport(text: string): {
+  records: CrashRecord[];
+  skipped: number;
+} {
   const doc = JSON.parse(text) as { crashes?: unknown[] } | unknown[];
-  const items = Array.isArray(doc) ? doc : Array.isArray(doc.crashes) ? doc.crashes : [];
+  const items = Array.isArray(doc)
+    ? doc
+    : Array.isArray(doc.crashes)
+      ? doc.crashes
+      : [];
   const records = items.map(check).filter((r): r is CrashRecord => r !== null);
   return { records, skipped: items.length - records.length };
 }
 
 export function downloadText(filename: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "application/json" }),
+  );
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
