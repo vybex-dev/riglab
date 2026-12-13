@@ -586,6 +586,9 @@
         cursor: pointer;
         border-radius: var(--rs);
       }
+      .modebar button:nth-child(3) {
+        grid-column: 1 / -1; /* the Room safety tab gets its own row */
+      }
       .modebar button:hover {
         color: var(--ink);
       }
@@ -1634,8 +1637,18 @@
             >
               Custom course
             </button>
+            <button
+              type="button"
+              role="tab"
+              id="modeRoom"
+              aria-selected="false"
+              aria-controls="paneRoom"
+            >
+              Room safety
+            </button>
           </div>
           <p class="lead" id="modeLead"></p>
+          <div id="paneRoom" role="tabpanel" hidden></div>
 
           <!-- ===== 1. Choose the ground ===== -->
           <div class="grp">
@@ -2375,14 +2388,23 @@
     </footer>
     <p class="sr" id="announce" aria-live="polite"></p>
     <script type="module" src="/src/challenge_run.ts"></script>
+    <script type="module" src="/src/roomRun.ts"></script>
 
     <script>
       // Left panel: "Single challenge" / "Custom course" switch. Only shows and hides panes; the real
       // mode change still goes through the existing Load / "Back to single challenge" buttons.
       (() => {
         const $ = (id) => document.getElementById(id);
-        const tabs = { single: $("modeSingle"), course: $("modeCourse") };
-        const panes = { single: $("paneSingle"), course: $("paneCourse") };
+        const tabs = {
+          single: $("modeSingle"),
+          course: $("modeCourse"),
+          room: $("modeRoom"),
+        };
+        const panes = {
+          single: $("paneSingle"),
+          course: $("paneCourse"),
+          room: $("paneRoom"),
+        };
         const lead = $("modeLead");
         const banner = $("courseModeBanner");
         const LEAD = {
@@ -2390,19 +2412,41 @@
             "Test the robot on one piece of ground. Pick a scenario below, or set the ground yourself.",
           course:
             "Chain several pieces of ground, with optional wet patches. Pick a course and press Load, or start a new one.",
+          room: "Describe a room in a sentence and watch the robot walk through it.",
         };
+        let current = null;
         function show(mode) {
-          for (const k of ["single", "course"]) {
+          for (const k of ["single", "course", "room"]) {
             tabs[k].setAttribute("aria-selected", String(k === mode));
             panes[k].hidden = k !== mode;
           }
           lead.textContent = LEAD[mode];
+          // Tell the other scripts which tab is open (the Simulator pauses itself, the Room tab starts or closes).
+          if (mode !== current) {
+            current = mode;
+            window.dispatchEvent(
+              new CustomEvent("riglab:mode", { detail: { mode } }),
+            );
+          }
         }
         tabs.single.addEventListener("click", () => {
           if (!banner.hidden) $("courseExit").click(); // leave course mode, then show the single pane
           show("single");
         });
         tabs.course.addEventListener("click", () => show("course"));
+        tabs.room.addEventListener("click", () => {
+          // The Simulator may refuse (it is in the middle of a course re-run, which cannot be paused).
+          const ok = window.dispatchEvent(
+            new CustomEvent("riglab:mode-request", {
+              detail: { mode: "room" },
+              cancelable: true,
+            }),
+          );
+          if (ok) show("room");
+          else
+            lead.textContent =
+              "Wait for the course re-run to finish, then open Room safety.";
+        });
         new MutationObserver(() =>
           show(banner.hidden ? "single" : "course"),
         ).observe(banner, {

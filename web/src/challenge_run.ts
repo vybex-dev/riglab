@@ -1134,6 +1134,7 @@ for (const [id, d] of [
 }
 
 addEventListener("keydown", (e) => {
+  if (roomActive) return; // the Room tab has its own keys
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const tag = document.activeElement?.tagName ?? "";
   const k = e.key.toLowerCase();
@@ -1838,10 +1839,24 @@ if (shared) {
   exportText: () => exportText(crashes),
 };
 
+// Room safety tab (roomRun.ts): while it is open this page's own run is paused and it draws nothing.
+let roomActive = false;
+addEventListener("riglab:mode-request", (e) => {
+  if (regressionRunning) e.preventDefault(); // a course re-run cannot be paused: refuse the switch
+});
+addEventListener("riglab:mode", (e) => {
+  roomActive = (e as CustomEvent<{ mode: string }>).detail.mode === "room";
+  if (roomActive) {
+    setRunning(false);
+    replay = null;
+  }
+});
+
 let last = performance.now();
 renderer.setAnimationLoop((now) => {
   const dt = (now - last) / 1000;
   last = now;
+  if (roomActive) return;
   if (running && !busy) {
     const k = regressionRunning ? REGRESSION_RATE : rate;
     owed = Math.min(owed + dt * k, 0.1 * k);

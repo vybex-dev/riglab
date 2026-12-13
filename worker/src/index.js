@@ -10,6 +10,8 @@
 // Step 2: Gemini fills fixed fields only (no free text goes to the robot). The sizes come back in
 // real-world units with size_basis; the website scales and clamps them (steps 3 and 4).
 
+import { handleRoom } from "./room.js";
+
 const MAX_TEXT_CHARS = 500;
 const MAX_IMAGE_BASE64_CHARS = 1_400_000; // about 1 MB of image after the browser shrinks it
 const MAX_BODY_CHARS = MAX_IMAGE_BASE64_CHARS + 5_000;
@@ -109,6 +111,9 @@ export default {
     } catch {
       return json(400, { error: "Send JSON." }, cors);
     }
+    // Room safety has its own route and its own fixed job (see room.js). Everything above still applies to it.
+    if (new URL(request.url).pathname === "/room") return handleRoom(input, env, cors);
+
     const text = typeof input.text === "string" ? input.text.trim().slice(0, MAX_TEXT_CHARS) : "";
     const image = input.image && typeof input.image === "object" ? input.image : null;
     if (image && (!IMAGE_TYPES.includes(image.mime) || typeof image.data !== "string" || image.data.length > MAX_IMAGE_BASE64_CHARS || !/^[A-Za-z0-9+/=]+$/.test(image.data))) {

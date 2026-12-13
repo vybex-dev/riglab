@@ -1,0 +1,236 @@
+// Room safety: the 3D view. Owns its own WebGL renderer and removes it completely on dispose(), so the
+// Simulator's own view is not touched and nothing stays behind when the Room tab is left.
+//
+// Everything is drawn in MuJoCo axes inside the body's root group (x forward, y left, z up), the same
+// way the other pages do it, so positions come straight from the layout.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { FOG_COLOR, createScanOverlay, skyTexture } from "./compareStage.ts";
+import { KIND_COLOR, WALL_HEIGHT } from "./roomWorld.ts";
+import type { RoomSim } from "./roomSim.ts";
+
+export type RoomViewName = "room" | "top" | "chase";
+export const ROOM_VIEWS: RoomViewName[] = ["room", "top", "chase"];
+
+const mj = (x: number, y: number, z: number) => new THREE.Vector3(y, z, x); // MuJoCo -> three.js (same as physicsBody.ts)
+
+export class RoomView {
+  private readonly host: HTMLElement;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.05, 200);
+  private readonly controls: OrbitControls;
+  private readonly sun = new THREE.DirectionalLight(0xffffff, 2.1);
+  private readonly resize: ResizeObserver;
+  private readonly sky: THREE.Texture;
+  private readonly extras = new THREE.Group(); // what we add inside the body's root
+  private readonly disposables: { dispose(): void }[] = [];
+  private sim: RoomSim | null = null;
+  private scan: ReturnType<typeof createScanOverlay> | null = null;
+  private pathLine: THREE.Line | null = null;
+  private showScan = true;
+  private showPath = true;
+  private view: RoomViewName = "room";
+  private size = 8;
+
+  constructor(host: HTMLElement) {
+    this.host = host;
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    host.prepend(this.renderer.domElement);
+
+    this.sky = skyTexture();
+    this.scene.background = this.sky;
+    this.scene.fog = new THREE.Fog(FOG_COLOR, 30, 90);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a949e, 1.5));
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.camera.near = 0.5;
+    this.sun.shadow.camera.far = 60;
+    this.sun.shadow.intensity = 0.55;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.02;
+    this.scene.add(this.sun, this.sun.target);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enablePan = false;
+    this.controls.minDistance = 1.3;
+    this.controls.maxDistance = 40;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
+
+    this.resize = new ResizeObserver(() => this.fit());
+    this.resize.observe(host);
+    this.fit();
+  }
+
+  private fit() {
+    const w = this.host.clientWidth;
+    const h = this.host.clientHeight;
+    if (!w || !h) return;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  }
+
+  /** Show this run's room. Replaces whatever was shown before (the caller disposes the old RoomSim). */
+  setSim(sim: RoomSim) {
+    this.clearRoom();
+    this.sim = sim;
+    const { layout } = sim;
+    const root = sim.rb.body.root;
+    this.scene.add(root);
+    this.size = Math.max(layout.length, layout.width);
+
+    // MuJoCo draws the walls and furniture see-through; we draw sharp boxes instead (roomWorld.ts says why).
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mat = m.material as THREE.Material;
+      if (mat.opacity === 0) m.visible = false;
+      else {
+        m.receiveShadow = true;
+        m.castShadow = !(m.geometry instanceof THREE.PlaneGeometry);
+      }
+    });
+
+    const own = <T extends { dispose(): void }>(x: T): T => {
+      this.disposables.push(x);
+      return x;
+    };
+    const L = layout.length;
+    const W = layout.width;
+
+    const floor = new THREE.Mesh(own(new THREE.PlaneGeometry(L, W)), own(new THREE.MeshStandardMaterial({ color: 0xd9c9a8, roughness: 0.9 })));
+    floor.position.set(L / 2, 0, 0.004);
+    floor.receiveShadow = true;
+    this.extras.add(floor);
+
+    const wallMat = own(new THREE.MeshStandardMaterial({ color: 0xf2f3f6, transparent: true, opacity: 0.55, roughness: 0.8 }));
+    const t = 0.1;
+    const wall = (cx: number, cy: number, sx: number, sy: number) => {
+      const m = new THREE.Mesh(own(new THREE.BoxGeometry(sx, sy, WALL_HEIGHT)), wallMat);
+      m.position.set(cx, cy, WALL_HEIGHT / 2);
+      this.extras.add(m);
+    };
+    wall(L / 2, -W / 2 - t / 2, L + 2 * t, t);
+    wall(L / 2, W / 2 + t / 2, L + 2 * t, t);
+    wall(-t / 2, 0, t, W);
+    wall(L + t / 2, 0, t, W);
+
+    const edge = own(new THREE.LineBasicMaterial({ color: 0x2a323b, transparent: true, opacity: 0.45 }));
+    for (const it of layout.items) {
+      const [r, g, b] = KIND_COLOR[it.kind].split(" ").map(Number);
+      const geo = own(new THREE.BoxGeometry(2 * it.hx, 2 * it.hy, it.h));
+      const m = new THREE.Mesh(geo, own(new THREE.MeshStandardMaterial({ color: new THREE.Color(r, g, b), roughness: 0.75 })));
+      m.position.set(it.x, it.y, it.h / 2);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.add(new THREE.LineSegments(own(new THREE.EdgesGeometry(geo)), edge));
+      this.extras.add(m);
+    }
+
+    const disc = (p: { x: number; y: number }, color: number, radius: number) => {
+      const m = new THREE.Mesh(own(new THREE.CircleGeometry(radius, 40)), own(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5 })));
+      m.position.set(p.x, p.y, 0.008);
+      this.extras.add(m);
+    };
+    disc(layout.start, 0x2f6fe4, 0.32);
+    disc(layout.goal, 0x14804a, 0.5);
+    const pole = new THREE.Mesh(own(new THREE.CylinderGeometry(0.02, 0.02, 1.4, 8).rotateX(Math.PI / 2)), own(new THREE.MeshBasicMaterial({ color: 0x14804a })));
+    pole.position.set(layout.goal.x, layout.goal.y, 0.7);
+    this.extras.add(pole);
+
+    const pts = layout.path.map((p) => new THREE.Vector3(p.x, p.y, 0.02));
+    this.pathLine = new THREE.Line(own(new THREE.BufferGeometry().setFromPoints(pts)), own(new THREE.LineBasicMaterial({ color: 0x2f6fe4, transparent: true, opacity: 0.75 })));
+    this.pathLine.visible = this.showPath;
+    this.extras.add(this.pathLine);
+
+    root.add(this.extras);
+    this.scan = createScanOverlay(root);
+    this.syncScan();
+
+    const half = this.size / 2 + 1;
+    const c = this.sun.shadow.camera;
+    c.left = -half;
+    c.right = half;
+    c.top = half;
+    c.bottom = -half;
+    c.updateProjectionMatrix();
+    this.setView(this.view);
+  }
+
+  private clearRoom() {
+    if (this.sim) this.sim.rb.body.root.removeFromParent();
+    this.extras.removeFromParent();
+    this.extras.clear();
+    for (const d of this.disposables) d.dispose();
+    this.disposables.length = 0;
+    this.scan = null;
+    this.pathLine = null;
+    this.sim = null;
+  }
+
+  setView(v: RoomViewName) {
+    this.view = v;
+    const layout = this.sim?.layout;
+    if (!layout) return;
+    const D = this.size * 0.95;
+    const centre = mj(layout.length / 2, 0, 0.3);
+    this.controls.target.copy(centre);
+    if (v === "top") this.camera.position.copy(centre).add(new THREE.Vector3(0.001, 1.3 * D, -0.15 * D));
+    else if (v === "room") this.camera.position.copy(centre).add(new THREE.Vector3(-0.35 * D, 0.8 * D, -0.85 * D));
+    else {
+      const p = this.sim!.pose;
+      const behind = mj(p.x - Math.cos(p.yaw) * 3.2, p.y - Math.sin(p.yaw) * 3.2, 1.6);
+      this.camera.position.copy(behind);
+      this.controls.target.copy(mj(p.x, p.y, 0.5));
+    }
+    this.controls.update();
+  }
+  get currentView(): RoomViewName {
+    return this.view;
+  }
+
+  setScanVisible(on: boolean) {
+    this.showScan = on;
+    this.syncScan();
+  }
+  setPathVisible(on: boolean) {
+    this.showPath = on;
+    if (this.pathLine) this.pathLine.visible = on;
+  }
+  private syncScan() {
+    if (this.scan && this.sim) this.scan.sync(this.sim.runner.scanStarts, this.sim.runner.scanHits, this.showScan);
+  }
+
+  /** Draw one frame. Call from the animation loop. */
+  render() {
+    const sim = this.sim;
+    if (!sim) return;
+    this.syncScan();
+    if (this.view === "chase") {
+      const q = sim.rb.body.data.qpos;
+      const target = mj(q[0], q[1], Math.max(q[2], 0.4));
+      this.camera.position.add(target.clone().sub(this.controls.target));
+      this.controls.target.copy(target);
+    }
+    this.controls.update();
+    const t = this.controls.target;
+    this.sun.target.position.copy(t);
+    this.sun.position.copy(t).add(new THREE.Vector3(this.size * 0.3, this.size * 0.9, this.size * 0.2));
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Remove the canvas, free the GPU memory and the WebGL context. */
+  dispose() {
+    this.resize.disconnect();
+    this.clearRoom();
+    this.controls.dispose();
+    this.sky.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+  }
+}

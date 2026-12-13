@@ -1,0 +1,144 @@
+/* Room safety tab. Everything here is scoped to .room-* classes or to the .room-on switch that
+   roomApp.ts puts on the page while the tab is open (and removes again when it closes). */
+
+/* left rail: only the room pane (and the tab bar) stay */
+.rail.setup.room-on .rail-scroll > .grp,
+.rail.setup.room-on #modeLead {
+  display: none;
+}
+/* the key hints below the rail belong to the Simulator */
+.rail.setup.room-on .keys {
+  display: none;
+}
+/* right rail (crash log) is not used by this tab */
+.app.room-on {
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+}
+.app.room-on > .rail.log {
+  display: none;
+}
+/* centre: our own view replaces the arena and charts */
+.stage.room-on > .arena,
+.stage.room-on > .tele {
+  display: none;
+}
+.stage.room-on {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.room-pane h2 {
+  margin: 0 0 8px;
+}
+.room-pane section {
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--line2);
+}
+.room-pane section:first-child {
+  border-top: 0;
+}
+.room-pane textarea {
+  width: 100%;
+  resize: vertical;
+}
+.room-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.room-row label.chk {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.room-pane ul.room-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.room-pane ul.room-list li + li {
+  margin-top: 3px;
+}
+.room-pane input[type="number"] {
+  width: 84px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+  font: inherit;
+}
+.room-pane details {
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.room-pane details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.room-root {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+.room-root .view {
+  min-height: 260px;
+}
+.room-hud {
+  width: 252px;
+}
+.room-hud .room-kv {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 10px;
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+.room-hud .room-kv span {
+  color: var(--steel);
+}
+.room-hud .room-kv b {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.room-hud .room-why {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.room-hud[data-tone="run"] .dot {
+  background: var(--signal);
+}
+.room-info {
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12.5px;
+  color: var(--ink2);
+  max-height: 150px;
+  overflow-y: auto;
+}
+.room-info p {
+  margin: 0 0 4px;
+}
+.room-info .room-title {
+  font-weight: 650;
+  color: var(--ink);
+}
+.room-dock-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.room-dock-extra + .sep,
+.room-root .dock .sep {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.18);
+  margin: 0 4px;
+}
