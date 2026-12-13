@@ -14,6 +14,7 @@ import { buildLayout, checkLayout } from "../src/roomLayout.ts";
 import { Crowd, PERSON_RADIUS } from "../src/roomPeople.ts";
 import { distToRect } from "../src/roomPlan.ts";
 import { RoomSim } from "../src/roomSim.ts";
+import { carefulLimit, CAREFUL } from "../src/roomPilot.ts";
 import { buildRoomBody, placeRobot, writePeople } from "../src/roomWorld.ts";
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? Number(process.argv[i + 1]) : dflt; };
@@ -141,6 +142,52 @@ console.log(`5. the humanoid walks to the goal among furniture, no people (${NAV
   }
   console.log(`      ${runs} runs: ${arrived} reached the goal, ${fell} fell, ${timeout} timed out, ${touched} touched furniture or a wall`);
   ok(arrived === runs && touched === 0, "every run reached the goal without touching anything (this is a measurement; if it fails, tell the person)");
+}
+
+console.log("6. both policies, same seeds");
+{
+  const rs = parseRoomSentence(SENTENCE).spec;
+  // (a) people ignore the robot: the same seed gives the same walk whichever policy drives
+  for (const seed of [3, 11]) {
+    const walk = async (policy) => {
+      const sim = await RoomSim.create({ baseXml: xml, spec, infer, layout: buildLayout(rs, seed), nPeople: 4, seed, policy, draw: false });
+      for (let i = 0; i < 400 && sim.outcome === "running"; i++) await sim.step(); // 8 s
+      const out = sim.crowd.people.map((p) => [p.x, p.y]); sim.dispose(); return out;
+    };
+    const a = await walk("naive"); const b = await walk("careful");
+    ok(JSON.stringify(a) === JSON.stringify(b), `seed ${seed}: people are in exactly the same places after 8 s with NAIVE and CAREFUL`);
+  }
+  // (b) CAREFUL's rule, on made-up positions
+  const pose = { x: 0, y: 0, yaw: 0 };
+  ok(carefulLimit(pose, [{ x: 3.5, y: 0 }]).limit === 1 && carefulLimit(pose, [{ x: 3.5, y: 0 }]).person === -1, "a person 3.5 m ahead is ignored");
+  ok(Math.abs(carefulLimit(pose, [{ x: 2.1, y: 0 }]).limit - 0.5) < 1e-9, "a person 2.1 m ahead halves the speed (midway between 3.0 and 1.2 m)");
+  ok(carefulLimit(pose, [{ x: 1.0, y: 0 }]).limit === 0, "a person 1.0 m ahead means stop");
+  ok(carefulLimit(pose, [{ x: -1.5, y: 0 }]).person === -1, "a person behind is ignored");
+  ok(carefulLimit(pose, [{ x: 0.2, y: 1.5 }]).person === -1, "a person almost beside it (above 75 degrees) is ignored");
+  ok(CAREFUL.range === 3 && CAREFUL.stop === 1.2, "CAREFUL's numbers are still the ones fixed before the batch (3.0 m, 1.2 m)");
+  // (c) a person touching the robot is always a collision, never a "near-miss" with gap 0
+  let nm = 0, zero = 0;
+  for (const policy of ["naive", "careful"]) for (const seed of [2, 9, 19]) {
+    const sim = await RoomSim.create({ baseXml: xml, spec, infer, layout: buildLayout(rs, seed), nPeople: 4, seed, policy, draw: false });
+    while (sim.outcome === "running") await sim.step();
+    for (const n of sim.monitor.nearMisses) { nm++; if (n.gap < 0.005) zero++; }
+    sim.dispose();
+  }
+  ok(zero === 0, `no near-miss has a zero gap (${nm} near-misses checked)`);
+}
+
+console.log("7. memory stays flat from run to run (the contact-list leak is guarded)");
+{
+  // PolicyRunner.decide() and FallDetector.check() leak a copy of the contact list per call unless RoomBody.guard frees it
+  // (about 78 KB a decision, which ran a 40-run batch out of the browser's 2 GB). Without the guard these 8 short runs
+  // would grow the process by about 300 MB.
+  const rs = parseRoomSentence(SENTENCE).spec;
+  const run = async (seed) => { const sim = await RoomSim.create({ baseXml: xml, spec, infer, layout: buildLayout(rs, seed), nPeople: 4, seed, policy: "careful", draw: false }); for (let i = 0; i < 500 && sim.outcome === "running"; i++) await sim.step(); sim.dispose(); };
+  await run(1); await run(2); // warm up
+  const before = process.memoryUsage().rss;
+  for (let seed = 3; seed < 11; seed++) await run(seed);
+  const grew = (process.memoryUsage().rss - before) / 1e6;
+  ok(grew < 120, `8 more runs grew the process by ${grew.toFixed(0)} MB (limit 120 MB)`);
 }
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall checks passed");

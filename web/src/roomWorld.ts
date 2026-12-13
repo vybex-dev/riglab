@@ -63,8 +63,46 @@ export function roomXml(baseXml: string, layout: RoomLayout, nPeople: number): s
   return baseXml.replace("</worldbody>", s + "</worldbody>");
 }
 
+/** The MuJoCo binding's `data.contact` makes a NEW copy of the contact list on every access, and the copy must be freed by hand. */
+type Freeable = { delete(): void; isDeleted?(): boolean };
+
+/**
+ * PolicyRunner.decide() and FallDetector.check() read `data.contact` and never free the copy, which leaks
+ * about 78 KB per decision: a 40-run batch runs the browser's 2 GB WebAssembly memory out. We cannot change
+ * those two files, so this hands them exactly the same copy as before but remembers it, and flush() frees
+ * every copy once the decision is finished. Nothing they read changes. (Found in stage 2; see ROOM_PROGRESS.md.)
+ */
+function guardContacts(data: object): { flush(): void } {
+  const desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(data), "contact");
+  const real = desc?.get;
+  if (!real) return { flush() {} };
+  const pending: Freeable[] = [];
+  Object.defineProperty(data, "contact", {
+    configurable: true,
+    get() {
+      const v = real.call(data) as Freeable;
+      pending.push(v);
+      return v;
+    },
+  });
+  return {
+    flush() {
+      for (const v of pending) {
+        try {
+          if (!v.isDeleted?.()) v.delete();
+        } catch {
+          /* already freed */
+        }
+      }
+      pending.length = 0;
+    },
+  };
+}
+
 export type RoomBody = {
   body: PhysicsBody;
+  /** Frees the contact-list copies made since the last call. RoomSim calls it after every decision. */
+  guard: { flush(): void };
   /** MuJoCo's mocap slot of each person (to write their position). */
   mocap: number[];
   /** What each room geom is, by geom id. Any contact between one of these and another geom is a robot touch. */
@@ -90,7 +128,7 @@ export async function buildRoomBody(baseXml: string, layout: RoomLayout, nPeople
     mocap.push(model.body_mocapid[mujoco.mj_name2id(model, bodyType, `person_${i}`)]);
   }
   for (const id of targets.keys()) if (id < 0) throw new Error("a room geom was not found in the compiled model");
-  const rb: RoomBody = { body, mocap, targets, nPeople };
+  const rb: RoomBody = { body, guard: guardContacts(body.data), mocap, targets, nPeople };
   return rb;
 }
 

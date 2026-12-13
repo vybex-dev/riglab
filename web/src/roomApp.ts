@@ -1,5 +1,6 @@
-// Room safety tab (stage 1): type a sentence, get a room with people walking in it, and watch the v1
-// humanoid walk to the goal. This file builds the tab's panels, loads the policy, runs the loop, and
+// Room safety tab: type a sentence, get a room with people walking in it, watch the v1 humanoid walk to
+// the goal with the NAIVE or the CAREFUL pilot, run 20 seeded variations with both, read the report and
+// replay the worst run. This file builds the tab's panels, loads the policy, runs the loop, and
 // undoes ALL of it in dispose(): the animation loop, the key handler, the WebGL view, the MuJoCo model,
 // the policy session and every element it added.
 //
@@ -8,8 +9,10 @@ import * as ort from "onnxruntime-web/wasm";
 import type { PolicySpec } from "./policyRunner.ts";
 import { EXAMPLE_SENTENCE, describeSpec, parseRoomSentence, plural, type FurnitureKind, type RoomSpec } from "./roomSpec.ts";
 import { readRoom, type RoomRead } from "./roomAi.ts";
+import { POLICIES, REPORT_LIMITS, describeRun, plainReading, reportRows, reportText, runBatch, summarize, worstRun, type RunResult } from "./roomBatch.ts";
 import { buildLayout } from "./roomLayout.ts";
-import { POLICY_DT, RoomSim } from "./roomSim.ts";
+import type { PolicyName } from "./roomPilot.ts";
+import { POLICY_DT, RoomSim, type Recording } from "./roomSim.ts";
 import { ROOM_VIEWS, RoomView, type RoomViewName } from "./roomView.ts";
 import "./room.css";
 
@@ -17,6 +20,7 @@ export type RoomApp = { dispose(): Promise<void> };
 
 const base = import.meta.env.BASE_URL;
 const RATES = [1, 2, 4, 8];
+const SEED_RUNS = 40; // 20 seeds x 2 pilots
 const VIEW_LABEL: Record<RoomViewName, string> = { room: "Room", top: "Top", chase: "Chase" };
 
 type El = HTMLElement;
@@ -43,6 +47,7 @@ export async function startRoomApp(): Promise<RoomApp> {
   let spec: RoomSpec = parseRoomSentence(EXAMPLE_SENTENCE).spec;
   let seed = 1;
   let read: RoomRead | null = null;
+  let builtSentence = EXAMPLE_SENTENCE;
   let example = true; // the room shown before the person has typed anything
   let sim: RoomSim | null = null;
   let view: RoomView | null = null;
@@ -50,6 +55,13 @@ export async function startRoomApp(): Promise<RoomApp> {
   let loaded: { baseXml: string; policySpec: PolicySpec } | null = null;
   let raf = 0;
   let last = performance.now();
+  let livePolicy: PolicyName = "naive";
+  let batchBusy = false; // the 20-variation test is running
+  let batchStop = false;
+  let results: RunResult[] = [];
+  let reportRoom: { spec: RoomSpec; sentence: string } | null = null;
+  /** Replaying a recorded run: `sim` is then a RoomSim that is only posed, never stepped. */
+  let replay: { run: RunResult; pos: number; playing: boolean } | null = null;
 
   // ---------------------------------------------------------------- left pane
   mount.textContent = "";
@@ -62,6 +74,11 @@ export async function startRoomApp(): Promise<RoomApp> {
   const changesList = h("ul", { class: "room-list" });
   const seedInput = h("input", { id: "roomSeed", type: "number", min: "1", max: "9999", step: "1", value: "1", "aria-label": "Layout seed" });
   const nextBtn = h("button", { type: "button", class: "btn sm" }, "Another layout");
+  const polNaive = h("input", { type: "radio", name: "roomPolicy", value: "naive", checked: "" });
+  const polCareful = h("input", { type: "radio", name: "roomPolicy", value: "careful" });
+  const batchBtn = h("button", { type: "button", class: "btn solid" }, "Run 20 variations");
+  const batchCancel = h("button", { type: "button", class: "btn sm", hidden: "" }, "Cancel");
+  const batchNote = h("p", { class: "note", "aria-live": "polite" });
   const pathChk = h("input", { type: "checkbox", checked: "" });
   const scanChk = h("input", { type: "checkbox", checked: "" });
 
@@ -79,6 +96,21 @@ export async function startRoomApp(): Promise<RoomApp> {
     h(
       "section",
       {},
+      h("h2", {}, "Pilot to watch"),
+      h("div", { class: "room-row" }, h("label", { class: "chk" }, polNaive, "NAIVE"), h("label", { class: "chk" }, polCareful, "CAREFUL")),
+      h("p", { class: "note" }, "NAIVE follows the free path and ignores people. CAREFUL does the same, but slows from 3 m and stops at 1.2 m for a person in front of it."),
+    ),
+    h(
+      "section",
+      {},
+      h("h2", {}, "Safety test"),
+      h("p", { class: "note" }, "Runs this room as 20 seeded variations (seeds 1 to 20) with both pilots on the same layouts and the same walking people. Takes a minute or two."),
+      h("div", { class: "room-row" }, batchBtn, batchCancel),
+      batchNote,
+    ),
+    h(
+      "section",
+      {},
       h(
         "details",
         {},
@@ -89,6 +121,7 @@ export async function startRoomApp(): Promise<RoomApp> {
           h("li", {}, "The robot is the v1 policy. It is only given a forward speed (0 to 1.0 m/s) and a turn rate (-0.5 to 0.5 rad/s)."),
           h("li", {}, "Its height scan sees the floor only, never furniture or people."),
           h("li", {}, "The robot's arms collide with nothing in this model."),
+          h("li", {}, "People are kinematic: they never yield, so a touch can push the robot hard."),
           h("li", {}, "Furniture is solid boxes at real-world size. People are capsules that never react to the robot."),
           h("li", {}, "Falls here are not saved to the crash log."),
         ),
@@ -109,6 +142,7 @@ export async function startRoomApp(): Promise<RoomApp> {
     ["goal", "To the goal"],
     ["speed", "Speed command"],
     ["turn", "Turn command"],
+    ["caution", "Pilot"],
     ["people", "Touches: people"],
     ["furn", "Touches: furniture/walls"],
     ["gap", "Closest person"],
@@ -122,11 +156,15 @@ export async function startRoomApp(): Promise<RoomApp> {
   const resetBtn = h("button", { type: "button" }, "Reset");
   const rateBtns = RATES.map((r) => h("button", { type: "button", "data-r": String(r), "aria-pressed": String(r === rate) }, `${r}\u00d7`));
   const viewBtns = ROOM_VIEWS.map((v) => h("button", { type: "button", "data-v": v, "aria-pressed": String(v === "room") }, VIEW_LABEL[v]));
-  const dock = h("div", { class: "dock", role: "toolbar", "aria-label": "Room run controls" }, runBtn, resetBtn, h("span", { class: "sep" }), ...rateBtns, h("span", { class: "sep" }), ...viewBtns);
+  const scrub = h("input", { type: "range", class: "room-scrub", min: "0", max: "1", step: "1", value: "0", "aria-label": "Replay position", hidden: "" });
+  const exitReplayBtn = h("button", { type: "button", hidden: "" }, "Back to live");
+  const dock = h("div", { class: "dock", role: "toolbar", "aria-label": "Room run controls" }, runBtn, resetBtn, scrub, exitReplayBtn, h("span", { class: "sep" }), ...rateBtns, h("span", { class: "sep" }), ...viewBtns);
   stageEl.append(hud, dock);
 
   const info = h("div", { class: "room-info" });
-  root.append(stageEl, info);
+  const report = h("div", { class: "room-report", hidden: "" });
+  const bottom = h("div", { class: "room-bottom" }, info, report); // one scrolling area, so the view keeps most of the height
+  root.append(stageEl, bottom);
 
   setupRail.classList.add("room-on");
   appGrid.classList.add("room-on");
@@ -153,7 +191,33 @@ export async function startRoomApp(): Promise<RoomApp> {
       .join(", ");
     info.append(h("p", {}, `Placed: ${placed || "no furniture"}; ${sim.crowd.people.length} ${sim.crowd.people.length === 1 ? "person" : "people"} walking. Free path ${sim.path.length.toFixed(1)} m. Time limit ${sim.timeLimit.toFixed(0)} s.`));
     for (const n of l.notes) info.append(h("p", { class: "note warn" }, n));
-    info.append(h("p", {}, "Stage 1: NAIVE only. The robot follows the free path and ignores people."));
+    info.append(h("p", {}, livePolicy === "naive" ? "Watching NAIVE: it follows the free path and ignores people." : "Watching CAREFUL: it follows the free path and slows or stops for people in front of it."));
+  }
+
+  function renderReplayInfo() {
+    info.textContent = "";
+    if (!replay) return;
+    const r = replay.run;
+    info.append(h("p", { class: "room-title" }, `Replay: ${describeRun(r)}`));
+    const events = [
+      ...r.collisions.map((c) => ({ t: c.t, text: `${c.t.toFixed(1)} s: touched ${c.label}${c.kind === "person" ? "" : " (" + c.kind + ")"}, robot ${c.moving ? "moving" : "standing"} (${c.speed.toFixed(2)} m/s)` })),
+      ...r.nearMisses.map((n) => ({ t: n.t, text: `${n.t.toFixed(1)} s: near-miss with person ${n.person + 1}, closest ${n.gap.toFixed(2)} m` })),
+    ].sort((a, b) => a.t - b.t);
+    if (r.outcome === "fell") events.push({ t: r.time, text: `${r.time.toFixed(1)} s: fell (${r.why})` });
+    const box = h("div", { class: "room-events" });
+    for (const e of events.slice(0, 40)) {
+      const b = h("button", { type: "button", class: "btn sm" }, e.text);
+      b.onclick = () => {
+        if (!replay) return;
+        replay.pos = Math.max(0, (e.t - 1) * 25);
+        replay.playing = true;
+        setRunning(true);
+      };
+      box.append(b);
+    }
+    if (events.length > 40) box.append(h("p", { class: "note" }, `${events.length - 40} more events not listed.`));
+    if (!events.length) box.append(h("p", { class: "note" }, "No touches or near-misses in this run."));
+    info.append(box);
   }
 
   function renderReader() {
@@ -175,17 +239,37 @@ export async function startRoomApp(): Promise<RoomApp> {
   function setRunning(on: boolean) {
     running = on;
     runBtn.dataset.on = String(on);
-    runBtn.textContent = on ? "Pause" : sim && sim.outcome !== "running" ? "Run again" : sim && sim.time > 0 ? "Resume" : "Run";
+    runBtn.textContent = on ? "Pause" : replay ? "Play" : sim && sim.outcome !== "running" ? "Run again" : sim && sim.time > 0 ? "Resume" : "Run";
   }
 
   async function idle() {
-    while (busy) await new Promise((r) => setTimeout(r, 5));
+    while (busy || batchBusy) await new Promise((r) => setTimeout(r, 5));
+  }
+
+  function makeInfer() {
+    const s = session!;
+    return async (obs: Float32Array) => {
+      const r = await s.run({ [s.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]) });
+      return r[s.outputNames[0]].data as Float32Array;
+    };
+  }
+
+  /** Show or hide the controls that only make sense while replaying a recorded run. */
+  function setReplayUi(on: boolean) {
+    scrub.hidden = !on;
+    exitReplayBtn.hidden = !on;
+    resetBtn.hidden = on;
+    scanChk.disabled = on;
+    view?.setScanVisible(!on && scanChk.checked);
   }
 
   /** (Re)build the room from `spec` and `seed`. The newest call wins. */
   async function rebuild() {
     if (!loaded || !session || disposed) return;
     const mine = ++building;
+    if (batchBusy) return; // controls are disabled during a batch; this is only a safety net
+    replay = null;
+    setReplayUi(false);
     setRunning(false);
     setTone("idle", "Building the room...");
     await idle();
@@ -194,14 +278,9 @@ export async function startRoomApp(): Promise<RoomApp> {
     sim = null;
     old?.dispose();
     const layout = buildLayout(spec, seed);
-    const s = session;
-    const infer = async (obs: Float32Array) => {
-      const r = await s.run({ [s.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]) });
-      return r[s.outputNames[0]].data as Float32Array;
-    };
     let next: RoomSim;
     try {
-      next = await RoomSim.create({ baseXml: loaded.baseXml, spec: loaded.policySpec, infer, layout, nPeople: spec.people, seed });
+      next = await RoomSim.create({ baseXml: loaded.baseXml, spec: loaded.policySpec, infer: makeInfer(), layout, nPeople: spec.people, seed, policy: livePolicy });
     } catch (e) {
       console.error("room build:", e);
       setTone("fell", "Could not build");
@@ -233,6 +312,7 @@ export async function startRoomApp(): Promise<RoomApp> {
       read = await readRoom(t);
       if (disposed) return;
       example = false;
+      builtSentence = t;
       spec = read.spec;
       renderReader();
       await rebuild();
@@ -241,9 +321,35 @@ export async function startRoomApp(): Promise<RoomApp> {
     }
   }
 
+  function paintReplay() {
+    if (!sim || !replay) return;
+    const r = replay.run;
+    const rec = r.rec;
+    const k = Math.min(rec.count - 1, Math.floor(replay.pos));
+    const t = rec.data[k * rec.stride];
+    const q = (i: number) => rec.data[k * rec.stride + 1 + i];
+    kv.time.textContent = `${t.toFixed(1)} s`;
+    kv.goal.textContent = `${Math.hypot(sim.layout.goal.x - q(0), sim.layout.goal.y - q(1)).toFixed(1)} m`;
+    kv.speed.textContent = "-";
+    kv.turn.textContent = "-";
+    kv.caution.textContent = r.policy.toUpperCase();
+    const seen = r.collisions.filter((c) => c.t <= t);
+    const ppl = seen.filter((c) => c.kind === "person");
+    kv.people.textContent = `${ppl.length} (${ppl.filter((c) => c.moving).length} moving)`;
+    kv.furn.textContent = `${seen.length - ppl.length} (${seen.filter((c) => c.kind !== "person" && c.moving).length} moving)`;
+    kv.gap.textContent = Number.isFinite(r.minGap) ? `${r.minGap.toFixed(2)} m (whole run)` : "no people";
+    scrub.max = String(rec.count - 1);
+    if (document.activeElement !== scrub) scrub.value = String(k);
+    const atEnd = k >= rec.count - 1;
+    setTone(atEnd ? (r.outcome === "arrived" ? "done" : "fell") : "run", atEnd ? (r.outcome === "arrived" ? "Replay: reached the goal" : r.outcome === "fell" ? "Replay: fell" : "Replay: timed out") : `Replay: ${r.policy.toUpperCase()} seed ${r.seed}`);
+    whyEl.textContent = atEnd && r.outcome === "fell" ? r.why : "";
+  }
+
   function paint() {
+    if (replay) return paintReplay();
     if (!sim) return;
     const s = sim;
+    kv.caution.textContent = s.policy === "naive" ? "NAIVE" : s.caution.person >= 0 && s.caution.limit < 1 ? `CAREFUL: ${s.caution.limit === 0 ? "stopped" : "slowing"} for person ${s.caution.person + 1} (${s.caution.dist.toFixed(1)} m)` : "CAREFUL";
     kv.time.textContent = `${s.time.toFixed(1)} s`;
     kv.goal.textContent = `${s.distanceToGoal.toFixed(1)} m`;
     kv.speed.textContent = `${s.last.speed.toFixed(2)} m/s`;
@@ -295,12 +401,189 @@ export async function startRoomApp(): Promise<RoomApp> {
     raf = requestAnimationFrame(frame);
     const dt = (now - last) / 1000;
     last = now;
-    if (running && !busy && sim) {
+    if (replay && sim) {
+      if (replay.playing) {
+        replay.pos += Math.min(dt, 0.1) * rate * 25;
+        const last = replay.run.rec.count - 1;
+        if (replay.pos >= last) {
+          replay.pos = last;
+          replay.playing = false;
+          setRunning(false);
+          runBtn.textContent = "Play again";
+        }
+      }
+      applyFrame(sim, replay.run.rec, Math.min(replay.run.rec.count - 1, Math.floor(replay.pos)));
+    } else if (running && !busy && sim) {
       owed = Math.min(owed + dt * rate, 0.1 * rate);
       void catchUp();
     }
     paint();
     view?.render();
+  }
+
+  /** Pose the replay's room at recorded frame k (the robot and the people). Nothing is simulated. */
+  function applyFrame(s: RoomSim, rec: Recording, k: number) {
+    const { mujoco, model, data } = s.rb.body;
+    const o = k * rec.stride;
+    for (let i = 0; i < rec.nq; i++) data.qpos[i] = rec.data[o + 1 + i];
+    for (let i = 0; i < rec.nPeople; i++) {
+      const m = 3 * s.rb.mocap[i];
+      data.mocap_pos[m] = rec.data[o + 1 + rec.nq + 2 * i];
+      data.mocap_pos[m + 1] = rec.data[o + 2 + rec.nq + 2 * i];
+      data.mocap_pos[m + 2] = 0.82;
+    }
+    mujoco.mj_forward(model, data);
+    s.rb.body.redraw();
+  }
+
+  async function startReplay(r: RunResult) {
+    if (!loaded || !session || batchBusy || !reportRoom) return;
+    const mine = ++building;
+    setRunning(false);
+    await idle();
+    if (disposed || mine !== building) return;
+    let next: RoomSim;
+    try {
+      next = await RoomSim.create({ baseXml: loaded.baseXml, spec: loaded.policySpec, infer: makeInfer(), layout: buildLayout(reportRoom.spec, r.seed), nPeople: r.nPeople, seed: r.seed, policy: r.policy });
+    } catch (e) {
+      console.error("room replay:", e);
+      return;
+    }
+    if (disposed || mine !== building) {
+      next.dispose();
+      return;
+    }
+    const old = sim;
+    sim = next;
+    view?.setSim(next);
+    old?.dispose();
+    replay = { run: r, pos: 0, playing: true };
+    setReplayUi(true);
+    setRunning(true);
+    renderReplayInfo();
+    paint();
+    say(`Replaying ${describeRun(r)}.`);
+  }
+
+  function setBatchUi(on: boolean) {
+    for (const el of [buildBtn, exampleBtn, nextBtn, seedInput, batchBtn, polNaive, polCareful, resetBtn, runBtn]) (el as HTMLButtonElement).disabled = on;
+    batchCancel.hidden = !on;
+  }
+
+  async function startBatch() {
+    if (!loaded || !session || batchBusy || !sim) return;
+    setRunning(false);
+    await idle();
+    if (disposed) return;
+    batchBusy = true;
+    batchStop = false;
+    setBatchUi(true);
+    const room = spec;
+    const sentence = builtSentence;
+    batchNote.classList.remove("err");
+    batchNote.textContent = room.people === 0 ? "This room has no people, so NAIVE and CAREFUL will behave the same. Running anyway..." : "Starting...";
+    let out: RunResult[] = [];
+    let failed = false;
+    try {
+      out = await runBatch({
+        baseXml: loaded.baseXml,
+        policySpec: loaded.policySpec,
+        infer: makeInfer(),
+        room,
+        onProgress: (d, t, r) => {
+          if (!disposed) batchNote.textContent = `Run ${d} of ${t} done (${r.policy.toUpperCase()}, seed ${r.seed}: ${r.outcome === "arrived" ? "reached the goal" : r.outcome === "fell" ? "fell" : "timed out"}).`;
+        },
+        shouldStop: () => batchStop || disposed,
+      });
+    } catch (e) {
+      console.error("room batch:", e);
+      failed = true;
+    } finally {
+      batchBusy = false;
+    }
+    if (disposed) return;
+    setBatchUi(false);
+    setRunning(false);
+    if (failed) {
+      batchNote.classList.add("err");
+      batchNote.textContent = "The test stopped because of a software error (see the browser console). No report.";
+    } else if (batchStop || out.length < SEED_RUNS) {
+      batchNote.textContent = `Cancelled after ${out.length} of ${SEED_RUNS} runs. No report.`;
+    } else {
+      results = out;
+      reportRoom = { spec: room, sentence };
+      batchNote.textContent = "Done. The report is below the view.";
+      renderReport();
+      say("The safety test is finished. The report is below the view.");
+    }
+  }
+
+  function renderReport() {
+    report.textContent = "";
+    report.hidden = results.length === 0 || !reportRoom;
+    if (report.hidden || !reportRoom) return;
+    const S = POLICIES.map((p) => summarize(results, p));
+    const worst = worstRun(results);
+
+    const copyBtn = h("button", { type: "button", class: "btn sm" }, "Copy report");
+    copyBtn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(reportText(results, reportRoom!.spec, reportRoom!.sentence));
+        copyBtn.textContent = "Copied";
+      } catch {
+        copyBtn.textContent = "Could not copy";
+      }
+    };
+    const actions = h("div", { class: "room-row" });
+    if (worst) {
+      const wb = h("button", { type: "button", class: "btn sm solid" }, "Replay the worst run");
+      wb.onclick = () => void startReplay(worst);
+      actions.append(wb);
+    }
+    actions.append(copyBtn);
+    report.append(h("div", { class: "room-report-head" }, h("b", {}, "Safety test report"), h("span", { class: "note" }, `${reportRoom.sentence}. 20 seeded variations, both pilots on the same seeds.`)), actions);
+    if (worst) report.append(h("p", { class: "note" }, `Worst run: ${describeRun(worst)}. Ranked by: falls, then timeouts, then most collisions, then most near-misses, then closest person.`));
+
+    const table = h("table", { class: "room-table" });
+    reportRows(S).forEach((cells, i) => {
+      const tr = h("tr");
+      cells.forEach((c, j) => {
+        const cell = h(i === 0 || j === 0 ? "th" : "td", {}, c.startsWith("  ") ? "\u2003" + c.trim() : c);
+        if (i === 0 || j === 0) cell.setAttribute("scope", i === 0 ? "col" : "row");
+        tr.append(cell);
+      });
+      table.append(tr);
+    });
+    report.append(table);
+
+    report.append(h("p", { class: "room-title" }, "In plain words"));
+    const words = h("ul", { class: "room-list" });
+    for (const l of plainReading(S)) words.append(h("li", {}, l));
+    report.append(words);
+
+    const runs = h("details", {}, h("summary", {}, `All ${results.length} runs`));
+    const rt = h("table", { class: "room-table" });
+    const head = h("tr");
+    for (const c of ["Seed", "Pilot", "Result", "Time", "Person touches", "Other touches", "Near-misses", ""]) head.append(h("th", { scope: "col" }, c));
+    rt.append(head);
+    for (const r of results) {
+      const people = r.collisions.filter((c) => c.kind === "person").length;
+      const tr = h("tr");
+      const result = r.outcome === "arrived" ? "Reached" : r.outcome === "fell" ? "Fell" : "Timed out";
+      for (const c of [String(r.seed), r.policy.toUpperCase(), result, `${r.time.toFixed(1)} s`, String(people), String(r.collisions.length - people), String(r.nearMisses.length)]) tr.append(h("td", {}, c));
+      const rb = h("button", { type: "button", class: "btn sm" }, "Replay");
+      rb.onclick = () => void startReplay(r);
+      tr.append(h("td", {}, rb));
+      rt.append(tr);
+    }
+    runs.append(rt);
+    report.append(runs);
+
+    const limits = h("details", {}, h("summary", {}, "What these numbers do not tell you"));
+    const ul = h("ul", { class: "room-list" });
+    for (const l of REPORT_LIMITS) ul.append(h("li", {}, l));
+    limits.append(ul);
+    report.append(limits);
   }
 
   // ---------------------------------------------------------------- events
@@ -322,8 +605,47 @@ export async function startRoomApp(): Promise<RoomApp> {
   };
   pathChk.onchange = () => view?.setPathVisible(pathChk.checked);
   scanChk.onchange = () => view?.setScanVisible(scanChk.checked);
+  for (const r of [polNaive, polCareful])
+    r.onchange = async () => {
+      livePolicy = polCareful.checked ? "careful" : "naive";
+      if (!sim || replay || batchBusy) return;
+      setRunning(false);
+      await idle();
+      sim.policy = livePolicy;
+      sim.reset();
+      owed = 0;
+      renderInfo();
+      paint();
+    };
+  batchBtn.onclick = () => void startBatch();
+  batchCancel.onclick = () => {
+    batchStop = true;
+    batchNote.textContent = "Cancelling...";
+  };
+  scrub.oninput = () => {
+    if (!replay) return;
+    replay.pos = Number(scrub.value);
+    replay.playing = false;
+    setRunning(false);
+  };
+  exitReplayBtn.onclick = () => {
+    replay = null;
+    setReplayUi(false);
+    void rebuild();
+  };
   runBtn.onclick = async () => {
     if (!sim) return;
+    if (replay) {
+      if (replay.playing) {
+        replay.playing = false;
+        setRunning(false);
+      } else {
+        if (replay.pos >= replay.run.rec.count - 1) replay.pos = 0;
+        replay.playing = true;
+        setRunning(true);
+      }
+      return;
+    }
     if (running) {
       setRunning(false);
       paint(); // show the paused state at once
@@ -338,6 +660,10 @@ export async function startRoomApp(): Promise<RoomApp> {
   };
   resetBtn.onclick = async () => {
     if (!sim) return;
+    if (replay) {
+      replay.pos = 0;
+      return;
+    }
     setRunning(false);
     await idle();
     sim.reset();
@@ -409,6 +735,7 @@ export async function startRoomApp(): Promise<RoomApp> {
       if (disposed) return;
       disposed = true;
       running = false;
+      batchStop = true;
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey);
       // Take the tab off the page first, so it disappears at once ...

@@ -1,8 +1,13 @@
 // Room safety, step 6: what touched what, and who came close.
 //
 // COLLISION  any contact between a robot part and a wall, a piece of furniture or a person.
-//            Each touch is counted ONCE: contacts with the same object that come less than
-//            0.3 s after the last one belong to the same collision. We also record the robot's
+//            Each encounter is counted ONCE. Contact flickers on and off while a person leans on or
+//            walks into the robot, so a pause in the contact does not end the encounter:
+//              - person: it lasts until contact has been absent for 0.3 s AND the bodies are more than
+//                5 cm apart (the gap is measured, see gapTo),
+//              - furniture or wall: it lasts until contact has been absent for 1.0 s.
+//            `rawContacts` also keeps the older, stricter count (a new one after only 0.3 s without
+//            contact) so the report can show both. We also record the robot's
 //            speed at that moment and whether it was moving (>= 0.15 m/s), so a robot that
 //            was standing still when a person walked into it can be told apart from one that
 //            walked into a person.
@@ -20,7 +25,9 @@ import type { RoomBody } from "./roomWorld.ts";
 
 export const NEAR_MISS_GAP = 0.5; // m
 const NEAR_END_GAP = 0.6; // m (hysteresis so one approach is not counted twice)
-const MERGE_S = 0.3; // s
+const MERGE_S = 0.3; // s: the raw count, and the minimum pause for a person
+const MERGE_OBJECT_S = 1.0; // s: pause that ends a furniture or wall encounter
+const TOUCHING_GAP = 0.05; // m: closer than this, a person and the robot are still in the same encounter
 export const MOVING_SPEED = 0.15; // m/s
 
 export type Collision = {
@@ -45,12 +52,16 @@ export class RoomMonitor {
   readonly nearMisses: NearMiss[] = [];
   /** Smallest gap to any person so far (m); Infinity if nobody came near or there are no people. */
   minGap = Infinity;
+  /** Contact onsets with only a 0.3 s merge (the first, stricter definition). Always >= collisions.length. */
+  rawContacts = 0;
 
   private readonly model: MjModel;
   private readonly data: MjData;
   private readonly rb: RoomBody;
   private readonly parts: { id: number; type: number }[];
   private readonly lastSeen = new Map<number, number>();
+  private readonly lastRaw = new Map<number, number>();
+  private readonly gapNow: number[];
   private readonly near: { active: boolean; hadHit: boolean; min: number; t: number }[];
 
   constructor(rb: RoomBody) {
@@ -63,13 +74,14 @@ export class RoomMonitor {
       if (id < 0) throw new Error(`riglab.xml has no geom ${n}`);
       return { id, type: model.geom_type[id] };
     });
+    this.gapNow = new Array(rb.nPeople).fill(Infinity);
     this.near = Array.from({ length: rb.nPeople }, () => ({ active: false, hadHit: false, min: Infinity, t: 0 }));
   }
 
   /** Call once per decision, after the physics has moved. */
   update(t: number, crowd: Crowd) {
+    this.gaps(t, crowd); // first: the person encounters below need the current gaps
     this.contacts(t);
-    this.gaps(t, crowd);
   }
 
   /** Close any approach still open (call when the run ends). */
@@ -81,8 +93,9 @@ export class RoomMonitor {
     const { data, rb } = this;
     const n = data.ncon;
     const touching = new Set<number>();
-    for (let i = 0; i < n; i++) {
-      const c = data.contact.get(i);
+    const list = n > 0 ? data.contact : null; // one copy for the whole loop (RoomBody.guard frees it)
+    for (let i = 0; i < n && list; i++) {
+      const c = list.get(i);
       if (!c) continue;
       const a = c.geom1;
       const b = c.geom2;
@@ -92,9 +105,15 @@ export class RoomMonitor {
       if (ta !== tb) touching.add(ta ? a : b); // a room geom touching a non-room geom: the robot (the floor never touches room geoms)
     }
     for (const g of touching) {
+      const raw = this.lastRaw.get(g);
+      if (raw === undefined || t - raw > MERGE_S) this.rawContacts++;
+      this.lastRaw.set(g, t);
+    }
+    for (const g of touching) {
       const seen = this.lastSeen.get(g);
-      if (seen === undefined || t - seen > MERGE_S) {
-        const target = rb.targets.get(g)!;
+      const target = rb.targets.get(g)!;
+      const pause = target.kind === "person" ? MERGE_S : MERGE_OBJECT_S;
+      if (seen === undefined || t - seen > pause) {
         const q = data.qvel;
         const speed = Math.hypot(q[0], q[1]);
         const p = data.qpos;
@@ -103,11 +122,18 @@ export class RoomMonitor {
       }
       this.lastSeen.set(g, t);
     }
+    // A person still pressed against the robot (gap under 5 cm) is the same encounter even if the contact flickered.
+    for (const [g, target] of rb.targets) {
+      const seen = this.lastSeen.get(g);
+      // Only an encounter that is still going on (seen within the last 0.3 s) is carried on. One that ended earlier is not revived.
+      if (target.kind === "person" && !touching.has(g) && seen !== undefined && t - seen <= MERGE_S && this.gapNow[target.index] < TOUCHING_GAP) this.lastSeen.set(g, t);
+    }
   }
 
   private gaps(t: number, crowd: Crowd) {
     crowd.people.forEach((p, i) => {
       const gap = this.gapTo(p.x, p.y);
+      this.gapNow[i] = gap;
       this.minGap = Math.min(this.minGap, gap);
       const st = this.near[i];
       if (gap < NEAR_MISS_GAP) {

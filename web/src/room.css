@@ -120,8 +120,12 @@
   background: var(--panel);
   font-size: 12.5px;
   color: var(--ink2);
-  max-height: 150px;
+}
+.room-bottom {
+  max-height: 40vh;
   overflow-y: auto;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
 }
 .room-info p {
   margin: 0 0 4px;
@@ -141,4 +145,81 @@
   height: 20px;
   background: rgba(255, 255, 255, 0.18);
   margin: 0 4px;
+}
+
+/* buttons set their own display, which would beat the hidden attribute */
+.room-root [hidden],
+.room-pane [hidden] {
+  display: none !important;
+}
+.room-scrub {
+  accent-color: #fff;
+}
+.room-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.room-report {
+  padding: 12px 18px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+.room-report .room-report-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.room-report .room-title {
+  margin: 10px 0 2px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.room-report details {
+  margin-top: 8px;
+}
+.room-report summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.room-table {
+  border-collapse: collapse;
+  margin-top: 8px;
+  min-width: 420px;
+  font-variant-numeric: tabular-nums;
+}
+.room-table th,
+.room-table td {
+  padding: 3px 14px 3px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line2);
+  font-weight: 400;
+}
+.room-table th[scope="col"] {
+  font-weight: 650;
+  color: var(--ink);
+}
+.room-table th[scope="row"] {
+  color: var(--ink2);
+}
+
+/* keep the dock on one row when there is room (it wrapped when the replay scrubber was added) */
+.room-root .dock {
+  max-width: calc(100% - 24px);
+  flex-wrap: nowrap;
+}
+.room-root .dock .room-scrub {
+  flex: 0 0 120px;
+  width: 120px;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .room-root .dock {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
 }
