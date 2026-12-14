@@ -157,6 +157,16 @@ console.log("6. both policies, same seeds");
     const a = await walk("naive"); const b = await walk("careful");
     ok(JSON.stringify(a) === JSON.stringify(b), `seed ${seed}: people are in exactly the same places after 8 s with NAIVE and CAREFUL`);
   }
+  // (a2) with nobody in the room CAREFUL has nothing to react to, so it must behave exactly like NAIVE
+  {
+    const empty = parseRoomSentence("a 6 by 8 m room with 2 tables and 5 chairs").spec;
+    let same = 0;
+    for (const seed of [1, 2]) {
+      const go = async (policy) => { const sim = await RoomSim.create({ baseXml: xml, spec, infer, layout: buildLayout(empty, seed), nPeople: 0, seed, policy, draw: false }); while (sim.outcome === "running") await sim.step(); const r = JSON.stringify([sim.outcome, sim.endedAt, sim.monitor.collisions.length]); sim.dispose(); return r; };
+      if ((await go("naive")) === (await go("careful"))) same++;
+    }
+    ok(same === 2, "with no people, CAREFUL and NAIVE give identical runs");
+  }
   // (b) CAREFUL's rule, on made-up positions
   const pose = { x: 0, y: 0, yaw: 0 };
   ok(carefulLimit(pose, [{ x: 3.5, y: 0 }]).limit === 1 && carefulLimit(pose, [{ x: 3.5, y: 0 }]).person === -1, "a person 3.5 m ahead is ignored");

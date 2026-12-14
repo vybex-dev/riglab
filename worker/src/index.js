@@ -4,7 +4,8 @@
 //   - the Gemini key lives only here (a Cloudflare secret), never in the website
 //   - only the sites in ALLOWED_ORIGINS get an answer (browsers on other sites are refused)
 //   - requests are small, shaped and rate limited
-//   - it can only do ONE job: turn a sentence/photo into a challenge. The instruction is fixed
+//   - it can only do TWO fixed jobs: turn a sentence/photo into a challenge (POST /), and turn a
+//     sentence into a room size and counts (POST /room, see room.js). Both instructions are fixed
 //     here, so the site cannot use it as a general Gemini proxy.
 //
 // Step 2: Gemini fills fixed fields only (no free text goes to the robot). The sizes come back in

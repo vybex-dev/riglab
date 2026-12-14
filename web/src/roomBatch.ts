@@ -211,6 +211,18 @@ export function reportRows(S: Summary[]): string[][] {
   ];
 }
 
+/** Things the person should know before trusting the table: pieces or people that did not fit in some layouts. */
+export function coverageNotes(results: RunResult[], room: RoomSpec): string[] {
+  const out: string[] = [];
+  const seeds = [...new Set(results.map((r) => r.seed))];
+  const trimmed = seeds.filter((sd) => buildLayout(room, sd).notes.length > 0).length;
+  if (trimmed) out.push(`In ${trimmed} of ${seeds.length} layouts some furniture did not fit without blocking the way and was left out.`);
+  const fewer = seeds.filter((sd) => results.some((r) => r.seed === sd && r.nPeople < room.people)).length;
+  if (fewer) out.push(`In ${fewer} of ${seeds.length} variations fewer than the ${room.people} people asked for fitted in the room.`);
+  if (room.people === 0) out.push("There are no people in this room, so NAIVE and CAREFUL behave the same.");
+  return out;
+}
+
 /** A few factual sentences comparing the two policies. Only what the numbers say, nothing more. */
 export function plainReading(S: Summary[]): string[] {
   const [n, c] = S;
@@ -238,6 +250,7 @@ export function reportText(results: RunResult[], room: RoomSpec, sentence: strin
     `Room safety report: ${seeds} seeded variations, both policies on the same seeds`,
     `Room: "${sentence}"`,
     `People: ${room.people}. Seeds: ${[...new Set(results.map((r) => r.seed))].join(", ")}.`,
+    ...coverageNotes(results, room).map((l) => "Note: " + l),
     "",
     ...reportRows(S).map(([label, a, b]) => `${label.padEnd(40)}${a.padEnd(12)}${b}`),
     "",

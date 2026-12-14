@@ -31,7 +31,7 @@ async function askWorker(text: string): Promise<Partial<RoomAnswer>> {
   if (res.status === 429) throw new Error("too many requests to the AI service");
   if (res.status === 403) throw new Error("this site is not allowed to use the AI service");
   const data = await res.json().catch(() => null);
-  if (!res.ok || !data?.room || typeof data.room !== "object") throw new Error(data?.error || "the AI service has no room route yet");
+  if (!res.ok || !data?.room || typeof data.room !== "object") throw new Error(data?.error || "the AI service has not been updated with the room route yet");
   const room = data.room as Partial<RoomAnswer>;
   if (FIELDS.every((k) => room[k] === null || room[k] === undefined)) throw new Error("the AI service found nothing in that sentence");
   return room;

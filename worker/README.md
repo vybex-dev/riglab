@@ -28,6 +28,40 @@ Other site (should print 403 "This site is not allowed"):
     curl -s -i https://riglab-gemini.<your-account>.workers.dev \
       -H "Origin: https://example.com" -H "content-type: application/json" -d '{"text":"hi"}'
 
+## The room route (Room safety tab)
+
+The Room safety tab uses a second route on the same Worker: `POST /room`. It has its own fixed instruction
+(`src/room.js`): the model may only return the room size, how many tables, chairs, sofas, shelves, plants and boxes,
+and how many people. It never returns positions; the website's code places everything. Any other field the model
+sends is dropped. The origin check, rate limit (shared with the challenge route) and size limits are the same.
+
+Until this version is deployed, the old Worker answers `/room` with a challenge and no room. The page notices, says
+"the AI service has not been updated with the room route yet", and reads the sentence with its built-in rules instead.
+
+Deploy (your key and `ALLOWED_ORIGINS` are already stored, so only this is needed):
+
+    cd worker
+    npx wrangler deploy
+
+Test it (use your real site after `Origin:`; for local development use `http://localhost:5173`):
+
+    curl -s -X POST https://riglab-gemini.<your-account>.workers.dev/room \
+      -H "Origin: http://localhost:5173" -H "content-type: application/json" \
+      -d '{"text":"a 5 by 5 m room with 2 people, 2 chairs and 1 table"}'
+
+It should print JSON that starts `{"room":{"room_width_m":5,"room_depth_m":5,...` with `"table":1`, `"chair":2`,
+`"people":2` and nulls for what the sentence did not mention. Then press **Build room** in the page: the note under the
+button should say "Read by the AI".
+
+If it does not work:
+
+- `403 This site is not allowed`: the site is not in `ALLOWED_ORIGINS` in `wrangler.toml`.
+- `429`: more than 8 calls a minute; wait a minute.
+- `502` with "refused the request" and a `status`: Gemini said no (for example a wrong model name in `GEMINI_MODEL`
+  or the key's quota is used up). Google's own message is deliberately not passed on; look at `npx wrangler tail`.
+- The page keeps saying "has not been updated": you deployed from the wrong folder, or the page's `VITE_AI_URL`
+  points at a different Worker than the one you deployed.
+
 ## What protects it, honestly
 
 - The key is a Cloudflare secret. It is not in the repo, the website or the browser.

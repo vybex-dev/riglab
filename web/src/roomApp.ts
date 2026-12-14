@@ -9,7 +9,7 @@ import * as ort from "onnxruntime-web/wasm";
 import type { PolicySpec } from "./policyRunner.ts";
 import { EXAMPLE_SENTENCE, describeSpec, parseRoomSentence, plural, type FurnitureKind, type RoomSpec } from "./roomSpec.ts";
 import { readRoom, type RoomRead } from "./roomAi.ts";
-import { POLICIES, REPORT_LIMITS, describeRun, plainReading, reportRows, reportText, runBatch, summarize, worstRun, type RunResult } from "./roomBatch.ts";
+import { POLICIES, REPORT_LIMITS, coverageNotes, describeRun, plainReading, reportRows, reportText, runBatch, summarize, worstRun, type RunResult } from "./roomBatch.ts";
 import { buildLayout } from "./roomLayout.ts";
 import type { PolicyName } from "./roomPilot.ts";
 import { POLICY_DT, RoomSim, type Recording } from "./roomSim.ts";
@@ -97,7 +97,7 @@ export async function startRoomApp(): Promise<RoomApp> {
       "section",
       {},
       h("h2", {}, "Pilot to watch"),
-      h("div", { class: "room-row" }, h("label", { class: "chk" }, polNaive, "NAIVE"), h("label", { class: "chk" }, polCareful, "CAREFUL")),
+      h("div", { class: "room-row", role: "radiogroup", "aria-label": "Pilot to watch" }, h("label", { class: "chk" }, polNaive, "NAIVE"), h("label", { class: "chk" }, polCareful, "CAREFUL")),
       h("p", { class: "note" }, "NAIVE follows the free path and ignores people. CAREFUL does the same, but slows from 3 m and stops at 1.2 m for a person in front of it."),
     ),
     h(
@@ -191,6 +191,7 @@ export async function startRoomApp(): Promise<RoomApp> {
       .join(", ");
     info.append(h("p", {}, `Placed: ${placed || "no furniture"}; ${sim.crowd.people.length} ${sim.crowd.people.length === 1 ? "person" : "people"} walking. Free path ${sim.path.length.toFixed(1)} m. Time limit ${sim.timeLimit.toFixed(0)} s.`));
     for (const n of l.notes) info.append(h("p", { class: "note warn" }, n));
+    if (sim.crowd.people.length < l.spec.people) info.append(h("p", { class: "note warn" }, `Only ${sim.crowd.people.length} of ${l.spec.people} people fit in this room.`));
     info.append(h("p", {}, livePolicy === "naive" ? "Watching NAIVE: it follows the free path and ignores people." : "Watching CAREFUL: it follows the free path and slows or stops for people in front of it."));
   }
 
@@ -527,11 +528,20 @@ export async function startRoomApp(): Promise<RoomApp> {
 
     const copyBtn = h("button", { type: "button", class: "btn sm" }, "Copy report");
     copyBtn.onclick = async () => {
+      const text = reportText(results, reportRoom!.spec, reportRoom!.sentence);
       try {
-        await navigator.clipboard.writeText(reportText(results, reportRoom!.spec, reportRoom!.sentence));
+        await navigator.clipboard.writeText(text);
         copyBtn.textContent = "Copied";
       } catch {
-        copyBtn.textContent = "Could not copy";
+        // No clipboard access (an http page, or the browser said no): show the text so it can be selected and copied by hand.
+        copyBtn.textContent = "Select and copy the text below";
+        if (!report.querySelector(".room-copybox")) {
+          const box = h("textarea", { class: "room-copybox", readonly: "", rows: "12", "aria-label": "Report text" });
+          box.value = text;
+          report.querySelector(".room-row")?.after(box);
+          box.focus();
+          box.select();
+        }
       }
     };
     const actions = h("div", { class: "room-row" });
@@ -543,6 +553,8 @@ export async function startRoomApp(): Promise<RoomApp> {
     actions.append(copyBtn);
     report.append(h("div", { class: "room-report-head" }, h("b", {}, "Safety test report"), h("span", { class: "note" }, `${reportRoom.sentence}. 20 seeded variations, both pilots on the same seeds.`)), actions);
     if (worst) report.append(h("p", { class: "note" }, `Worst run: ${describeRun(worst)}. Ranked by: falls, then timeouts, then most collisions, then most near-misses, then closest person.`));
+
+    for (const n of coverageNotes(results, reportRoom.spec)) report.append(h("p", { class: "note warn" }, n));
 
     const table = h("table", { class: "room-table" });
     reportRows(S).forEach((cells, i) => {
