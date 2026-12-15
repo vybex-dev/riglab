@@ -20,6 +20,7 @@ Rules:
 - third_floor: true when there is a 3rd floor or 3 floors; false when explicitly none; null when not said.
 - floor_height_m / floor2_height_m: elevation of the 2nd floor above ground in metres (convert cm; null if not given).
 - floor3_height_m: elevation of the 3rd floor above ground in metres (convert cm; null if not given).
+- floor2_width_m, floor3_width_m: optional custom width of the 2nd or 3rd floor in metres (null if not specified).
 - link: "stairs" if reached by stairs, staircase or steps, "ramp" if by a ramp, slope or incline, null if not said.
 - route: ordered array of 0-based floor indices (0 = ground/first, 1 = 2nd, 2 = 3rd) describing the robot's path when specified (e.g. "ground to 2nd then 3rd and back to 2nd" -> [0, 1, 2, 1]; "climb till 2nd and reach goal 3rd" -> [0, 1, 2]). null when not specified.
 - Never return positions, coordinates, layouts or any other field.
@@ -44,6 +45,8 @@ const FIELDS = {
   floor_height_m: { type: "NUMBER", nullable: true },
   floor2_height_m: { type: "NUMBER", nullable: true },
   floor3_height_m: { type: "NUMBER", nullable: true },
+  floor2_width_m: { type: "NUMBER", nullable: true },
+  floor3_width_m: { type: "NUMBER", nullable: true },
   link: { type: "STRING", nullable: true, enum: ["stairs", "ramp"] },
   route: { type: "ARRAY", items: { type: "NUMBER" }, nullable: true },
   note: { type: "STRING", nullable: true },

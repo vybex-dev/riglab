@@ -17,6 +17,9 @@ export type FloorSpec = {
   /** Elevation above the ground floor (m). */
   height_m: number;
   link: "stairs" | "ramp";
+  /** Optional custom slab width (m, along room width) and length (m, along room length). */
+  width_m?: number | null;
+  length_m?: number | null;
 };
 
 export type RoomSpec = {
@@ -24,6 +27,8 @@ export type RoomSpec = {
   size_a_m: number;
   size_b_m: number;
   counts: Counts;
+  /** Optional per-floor furniture counts [ground, 2nd, 3rd]; null = split total `counts` across floors. */
+  countsByFloor: [Partial<Counts>, Partial<Counts>, Partial<Counts>] | null;
   /** Total people requested across all active floors. */
   people: number;
   /** Optional per-floor people counts [ground, 2nd, 3rd]; null = not fixed (distribute variably, max 8 per floor). */
@@ -76,6 +81,8 @@ export type RoomAnswer = {
   floor_height_m: number | null;
   floor2_height_m: number | null;
   floor3_height_m: number | null;
+  floor2_width_m: number | null;
+  floor3_width_m: number | null;
   link: "stairs" | "ramp" | null;
   route: number[] | null;
   note: string | null;
@@ -87,19 +94,22 @@ const emptyCounts = (): Counts => ({ table: 0, chair: 0, sofa: 0, shelf: 0, plan
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export type RawFloorInput = { height_m?: unknown; link?: unknown };
+export type RawFloorInput = { height_m?: unknown; link?: unknown; width_m?: unknown; length_m?: unknown };
 
 /** Clamp every number to what the room builder supports, and say what was changed. */
 export function cleanRoomSpec(raw: {
   a?: unknown;
   b?: unknown;
   counts?: Partial<Record<FurnitureKind, unknown>>;
+  counts_by_floor?: Partial<Record<FurnitureKind, unknown>>[];
   people?: unknown;
   people_by_floor?: (number | null | undefined)[];
   second_floor?: unknown;
   third_floor?: unknown;
   floor_height_m?: unknown;
   floor_heights_m?: (number | null | undefined)[];
+  floor_widths_m?: (number | null | undefined)[];
+  floor_lengths_m?: (number | null | undefined)[];
   floors?: RawFloorInput[];
   link?: unknown;
   route?: unknown;
@@ -145,7 +155,14 @@ export function cleanRoomSpec(raw: {
         }
       }
       prevZ = round2(prevZ + gap);
-      floors.push({ height_m: prevZ, link: fLink ?? "stairs" });
+      const givenW = num(fIn?.width_m) ?? num(raw.floor_widths_m?.[idx]);
+      const givenL = num(fIn?.length_m) ?? num(raw.floor_lengths_m?.[idx]);
+      floors.push({
+        height_m: prevZ,
+        link: fLink ?? "stairs",
+        width_m: givenW !== null && givenW > 0 ? round2(givenW) : null,
+        length_m: givenL !== null && givenL > 0 ? round2(givenL) : null,
+      });
     }
   }
 
@@ -168,12 +185,34 @@ export function cleanRoomSpec(raw: {
   const size_b_m = side(raw.b, defB, "Room side 2");
 
   const counts = emptyCounts();
-  for (const k of FURNITURE) {
-    const n = num(raw.counts?.[k]);
-    if (n === null || n <= 0) continue;
-    const c = Math.min(L.perKind, Math.round(n));
-    if (c !== Math.round(n)) changes.push(`${Math.round(n)} ${k}s is more than ${L.perKind}: using ${c}`);
-    counts[k] = c;
+  let countsByFloor: [Partial<Counts>, Partial<Counts>, Partial<Counts>] | null = null;
+  if (Array.isArray(raw.counts_by_floor) && raw.counts_by_floor.some((c) => c && Object.values(c).some((v) => num(v) !== null && (num(v) ?? 0) > 0))) {
+    countsByFloor = [{}, {}, {}];
+    for (let f = 0; f < totalFloors && f < 3; f++) {
+      const cRaw = raw.counts_by_floor[f] ?? {};
+      for (const k of FURNITURE) {
+        const n = num(cRaw[k]);
+        if (n !== null && n > 0) {
+          const val = Math.round(n);
+          countsByFloor[f][k] = val;
+          counts[k] += val;
+        }
+      }
+    }
+    for (const k of FURNITURE) {
+      if (counts[k] > L.perKind) {
+        changes.push(`${counts[k]} ${k}s is more than ${L.perKind}: using ${L.perKind}`);
+        counts[k] = L.perKind;
+      }
+    }
+  } else {
+    for (const k of FURNITURE) {
+      const n = num(raw.counts?.[k]);
+      if (n === null || n <= 0) continue;
+      const c = Math.min(L.perKind, Math.round(n));
+      if (c !== Math.round(n)) changes.push(`${Math.round(n)} ${k}s is more than ${L.perKind}: using ${c}`);
+      counts[k] = c;
+    }
   }
   let totalFurn = FURNITURE.reduce((s, k) => s + counts[k], 0);
   if (totalFurn > L.furnitureTotal) {
@@ -182,6 +221,7 @@ export function cleanRoomSpec(raw: {
       counts[biggest]--;
       totalFurn--;
     }
+    countsByFloor = null;
     changes.push(`More than ${L.furnitureTotal} pieces of furniture: reduced to ${L.furnitureTotal}`);
   }
 
@@ -249,7 +289,7 @@ export function cleanRoomSpec(raw: {
 
   const note = typeof raw.note === "string" ? raw.note.replace(/[\u0000-\u001f<>]/g, " ").slice(0, 120) : "";
   return {
-    spec: { size_a_m, size_b_m, counts, people, peopleByFloor: byFloor, floors, route, note },
+    spec: { size_a_m, size_b_m, counts, countsByFloor, people, peopleByFloor: byFloor, floors, route, note },
     changes,
   };
 }
@@ -267,6 +307,7 @@ export function specFromAnswer(answer: Partial<RoomAnswer> | null | undefined): 
     third_floor: a.third_floor,
     floor_height_m: a.floor_height_m,
     floor_heights_m: [a.floor2_height_m ?? a.floor_height_m, a.floor3_height_m],
+    floor_widths_m: [a.floor2_width_m, a.floor3_width_m],
     link: a.link,
     route: a.route,
     note: a.note,
@@ -392,29 +433,49 @@ export function parseRoomSentence(text: string): SpecResult {
     }
   }
 
-  // --- furniture counts
-  const found: Partial<Record<FurnitureKind | "people", number>> = {};
-  for (const [kind, nouns] of Object.entries(NOUNS) as [FurnitureKind | "people", string][]) {
-    if (kind === "people") continue;
-    const none = new RegExp(`\\b(?:no|zero|without)\\s+(?:[a-z-]+\\s+){0,1}?(?:${nouns})\\b`);
-    if (none.test(t)) {
-      found[kind] = 0;
-      continue;
+  // --- floor widths / sizes: "2nd floor width 4 m", "2nd floor 4 m wide", "3rd floor 8 by 4 m", "floors width 4 m"
+  const floorWidths: [number | null, number | null] = [null, null];
+  const floorLengths: [number | null, number | null] = [null, null];
+  const fWidthRe1 = /\b(second|2nd|third|3rd)\s*(?:floor|level|storey|story)?\s+(?:is\s+|has\s+|with\s+)?(?:width\s*(?:of|is|=)?\s*)?(\d+(?:\.\d+)?)\s*(?:m|meters?|metres?)\s*wide\b/g;
+  const fWidthRe2 = /\b(?:width\s+(?:of\s+)?(?:the\s+)?(second|2nd|third|3rd)\s*(?:floor|level|storey|story)?|(second|2nd|third|3rd)\s*(?:floor|level|storey|story)?\s+width)\s*(?:is|of|=|:)?\s*(\d+(?:\.\d+)?)\s*(?:m|meters?|metres?)\b/g;
+  const fSizeRe = /\b(second|2nd|third|3rd)\s*(?:floor|level|storey|story)?\s+(?:is\s+|of\s+|size\s+)?(\d+(?:\.\d+)?)\s*(?:m|meters?|metres?)?\s*(?:by|x|\*)\s*(\d+(?:\.\d+)?)\s*(?:m|meters?|metres?)\b/g;
+  for (const m of t.matchAll(fWidthRe1)) {
+    const val = Number(m[2]);
+    if (m[1] === "second" || m[1] === "2nd") floorWidths[0] = val;
+    else floorWidths[1] = val;
+  }
+  for (const m of t.matchAll(fWidthRe2)) {
+    const tok = m[1] || m[2];
+    const val = Number(m[3]);
+    if (tok === "second" || tok === "2nd") floorWidths[0] = val;
+    else floorWidths[1] = val;
+  }
+  for (const m of t.matchAll(fSizeRe)) {
+    const u = Number(m[2]);
+    const v = Number(m[3]);
+    const len = Math.max(u, v);
+    const wid = Math.min(u, v);
+    if (m[1] === "second" || m[1] === "2nd") {
+      floorLengths[0] = len;
+      floorWidths[0] = wid;
+    } else {
+      floorLengths[1] = len;
+      floorWidths[1] = wid;
     }
-    const re = new RegExp(`\\b(\\d+|${Object.keys(NUMBER_WORDS).join("|")})\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,2}?(?:${nouns})\\b`, "g");
-    let total = 0;
-    let hit = false;
-    for (const m of t.matchAll(re)) {
-      const word = m[1];
-      const n = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word];
-      if (VAGUE.has(word)) changes.push(`Read "${word}" as ${n} ${kind}s`);
-      total += n;
-      hit = true;
-    }
-    if (hit) found[kind] = total;
+  }
+  const allFloorsWide = t.match(/\b(?:both|all|upper)?\s*floors?\s+(?:width\s*(?:of|is|=)?\s*)?(\d+(?:\.\d+)?)\s*(?:m|meters?|metres?)\s*wide\b|\bfloor\s+width\s*(?:is|of|=)?\s*(\d+(?:\.\d+)?)\s*(?:m|meters?|metres?)\b/);
+  if (allFloorsWide) {
+    const val = Number(allFloorsWide[1] || allFloorsWide[2]);
+    if (floorWidths[0] === null) floorWidths[0] = val;
+    if (hasThirdFloor && floorWidths[1] === null) floorWidths[1] = val;
   }
 
-  // --- people: per-floor ("on first floor put 3 people on 2nd put 8 people and on 3rd put 5 people") or total
+  // --- clause-aware furniture & people counts
+  // Splits by sentence & comma while tracking which floor a clause describes (e.g. "..., 2nd floor connected by stairs having 2 people and 2 table, 3rd floor ...").
+  const found: Partial<Record<FurnitureKind | "people", number>> = {};
+  const countsByFloor: [Partial<Counts>, Partial<Counts>, Partial<Counts>] = [{}, {}, {}];
+  let sawPerFloorFurniture = false;
+
   const pf: [number | null, number | null, number | null] = [null, null, null];
   const pNouns = NOUNS.people;
   const numPat = `(\\d+|${Object.keys(NUMBER_WORDS).join("|")})`;
@@ -425,6 +486,7 @@ export function parseRoomSentence(text: string): SpecResult {
   const reFloorFirst = new RegExp(`\\bon\\s+(?:the\\s+)?${flPat}\\s+(?:put|place|add|have|has|with|are|there\\s+are)?\\s*${numPat}(?:\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,2}?(?:${pNouns}))?\\b`, "g");
   const rePeopleFirst = new RegExp(`\\b${numPat}\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,2}?(?:${pNouns})\\s+(?:on|at|in)\\s+(?:the\\s+)?${flPat}\\b`, "g");
 
+  // Track explicit per-floor mentions first ("on first floor put 3 people..." or "3 people on 2nd floor")
   for (const sent of sentences) {
     const sentMap = buildFloorMap(sent, hasThirdFloor);
     const usedSpans: [number, number][] = [];
@@ -457,33 +519,85 @@ export function parseRoomSentence(text: string): SpecResult {
     }
   }
 
+  // Also parse clause-by-clause ("..., 2nd floor connected by stairs having 2 people and 2 table, 3rd floor ... having 1 people")
+  const explicitPerFloorMode = pf.some((v) => v !== null);
+  let totalPeopleUnscoped = 0;
+  let sawUnscopedPeople = false;
+
+  for (const sent of sentences) {
+    const sentMap = buildFloorMap(sent, hasThirdFloor);
+    const isNav = /\b(?:robot|climb|climbs|go|goes|walk|walks|reach|reaches|goal|pathway|route|path|come\s+back|back\s+to|return|visit)\b/.test(sent) && !/\b(?:having|with|put|place)\b/.test(sent);
+    if (isNav) continue;
+    let activeFloor: FloorIndex = 0;
+    const clauses = sent.split(/,/);
+    for (const cl of clauses) {
+      // Does this clause introduce a specific floor context? (e.g. "2nd floor ...", "on 3rd floor ...", "ground floor ...")
+      const flHead = cl.match(/^\s*(?:and\s+)?(?:on\s+)?(?:the\s+)?(ground|downstairs|bottom|1st|first|2nd|second|3rd|third)\s*(?:floor|level|storey|story)\b/) ??
+        cl.match(/\b(ground|2nd|second|3rd|third)\s*(?:floor|level|storey|story)\b(?=[^,]*(?:having|with|has|have|put|place))/);
+      if (flHead) {
+        const ft = tokenToFloorToken(flHead[1]);
+        if (ft) activeFloor = sentMap[ft];
+      }
+      if (activeFloor > 0) sawPerFloorFurniture = true;
+
+      for (const [kind, nouns] of Object.entries(NOUNS) as [FurnitureKind | "people", string][]) {
+        if (kind === "people") continue;
+        const none = new RegExp(`\\b(?:no|zero|without)\\s+(?:[a-z-]+\\s+){0,1}?(?:${nouns})\\b`);
+        if (none.test(cl)) {
+          countsByFloor[activeFloor][kind] = 0;
+          if (found[kind] === undefined) found[kind] = 0;
+          continue;
+        }
+        const re = new RegExp(`\\b(\\d+|${Object.keys(NUMBER_WORDS).join("|")})\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,2}?(?:${nouns})\\b`, "g");
+        for (const m of cl.matchAll(re)) {
+          const word = m[1];
+          const n = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word];
+          if (VAGUE.has(word)) changes.push(`Read "${word}" as ${n} ${kind}s`);
+          found[kind] = (found[kind] ?? 0) + n;
+          countsByFloor[activeFloor][kind] = (countsByFloor[activeFloor][kind] ?? 0) + n;
+        }
+      }
+
+      if (!explicitPerFloorMode) {
+        const reTotal = new RegExp(`\\b${numPat}\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,2}?(?:${pNouns})\\b`, "g");
+        for (const m of cl.matchAll(reTotal)) {
+          const word = m[1];
+          const n = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word];
+          if (VAGUE.has(word)) changes.push(`Read "${word}" as ${n} people`);
+          totalPeopleUnscoped += n;
+          sawUnscopedPeople = true;
+          if (flHead) {
+            pf[activeFloor] = (pf[activeFloor] ?? 0) + n;
+          } else if (activeFloor === 0 && hasSecondFloor) {
+            // Remember count on ground if later clauses switch to 2nd/3rd floor!
+            pf[0] = (pf[0] ?? 0) + n;
+          }
+        }
+      }
+    }
+  }
+
+  // Only keep clause-based pf if at least one elevated floor clause also specified people (otherwise e.g. "4 people, 2nd floor" means 4 people total, not 4 fixed on ground!)
+  const hasElevatedPeopleClause = pf[1] !== null || pf[2] !== null;
+  if (!explicitPerFloorMode && !hasElevatedPeopleClause) {
+    pf[0] = null;
+  }
+
   let totalPeople: number | null = null;
   const noPeople = new RegExp(`\\b(?:no|zero|without)\\s+(?:[a-z-]+\\s+){0,1}?(?:${pNouns})\\b`).test(t);
   if (noPeople && pf.every((v) => v === null)) {
     totalPeople = 0;
-  } else if (pf.every((v) => v === null)) {
-    const reTotal = new RegExp(`\\b${numPat}\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,2}?(?:${pNouns})\\b`, "g");
-    let sum = 0;
-    let hit = false;
-    for (const m of t.matchAll(reTotal)) {
-      const word = m[1];
-      const n = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word];
-      if (VAGUE.has(word)) changes.push(`Read "${word}" as ${n} people`);
-      sum += n;
-      hit = true;
-    }
-    if (hit) totalPeople = sum;
+  } else if (pf.every((v) => v === null) && sawUnscopedPeople) {
+    totalPeople = totalPeopleUnscoped;
   }
 
   // --- robot pathway / route across floors
-  // Look for clauses mentioning climbing/going/walking/reaching/coming back/goal
   const route: FloorIndex[] = [];
   for (const sent of sentences) {
     const isNav = /\b(?:robot|climb|climbs|go|goes|walk|walks|reach|reaches|goal|pathway|route|path|come\s+back|back\s+to|return|visit|directly|then)\b/.test(sent);
-    const isOnlyPeople = /\b(?:put|place)\b/.test(sent) && !isNav;
+    const isOnlyPeople = /\b(?:put|place|having)\b/.test(sent) && !isNav;
     if (!isNav || isOnlyPeople) continue;
     const sentMap = buildFloorMap(sent, hasThirdFloor);
-    // Scan floor mentions in order within this navigation sentence (ignoring "N people on <floor>" spans if mixed)
     const reNavFloor = /\b(ground|downstairs|bottom|1st|first|2nd|second|3rd|third)\b/g;
     for (const m of sent.matchAll(reNavFloor)) {
       const before = sent.slice(Math.max(0, (m.index ?? 0) - 25), m.index ?? 0);
@@ -499,11 +613,14 @@ export function parseRoomSentence(text: string): SpecResult {
     a,
     b,
     counts: found,
+    counts_by_floor: sawPerFloorFurniture ? countsByFloor : undefined,
     people: totalPeople,
     people_by_floor: pf,
     second_floor: noFloor ? false : hasSecondFloor || implied ? true : null,
     third_floor: noFloor ? false : hasThirdFloor ? true : null,
     floor_heights_m: [floor2H, floor3H],
+    floor_widths_m: floorWidths,
+    floor_lengths_m: floorLengths,
     link: hasSecondFloor || implied ? link : null,
     route: route.length ? route : undefined,
     note: "",

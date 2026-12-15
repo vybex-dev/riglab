@@ -1,6 +1,6 @@
-// Room safety: sentence -> RoomSpec. Try the Worker (Gemini) first; if that fails for any reason,
-// read the sentence with the plain rules in roomSpec.ts. Either way the result goes through the same
-// clamping, and the person is told which reader was used and what was changed.
+// Room safety: sentence -> RoomSpec. Try the Worker (Gemini) first; if that fails or returns
+// an older schema without 3rd-floor / per-floor / width / route fields, enrich with the built-in
+// rule-based parser in roomSpec.ts so every feature works in the browser right away.
 import { AI_URL } from "./askAi.ts";
 import { parseRoomSentence, specFromAnswer, type RoomAnswer, type RoomSpec } from "./roomSpec.ts";
 
@@ -31,6 +31,8 @@ const FIELDS: (keyof RoomAnswer)[] = [
   "floor_height_m",
   "floor2_height_m",
   "floor3_height_m",
+  "floor2_width_m",
+  "floor3_width_m",
   "link",
   "route",
 ];
@@ -59,13 +61,44 @@ async function askWorker(text: string): Promise<Partial<RoomAnswer>> {
 
 export async function readRoom(text: string): Promise<RoomRead> {
   const t = text.trim().slice(0, 500);
+  const local = parseRoomSentence(t);
   let why = "";
   try {
-    const { spec, changes } = specFromAnswer(await askWorker(t));
+    const ans = await askWorker(t);
+    const workerSupportsMulti = "third_floor" in ans || "people_floor1" in ans || "route" in ans;
+    if (!workerSupportsMulti) {
+      // Remote Worker is still on the older 2-floor schema: merge local multi-floor, per-floor, width & route fields!
+      const h2Given = !local.changes.some((c) => c.startsWith("Second floor height not given"));
+      const h3Given = !local.changes.some((c) => c.startsWith("Third floor height not given"));
+      const merged: Partial<RoomAnswer> = {
+        ...ans,
+        third_floor: local.spec.floors.length >= 2 ? true : false,
+        second_floor: ans.second_floor ?? local.spec.floors.length >= 1,
+        floor2_height_m: ans.floor_height_m ?? (h2Given ? local.spec.floors[0]?.height_m ?? null : null),
+        floor3_height_m: h3Given ? local.spec.floors[1]?.height_m ?? null : null,
+        floor2_width_m: local.spec.floors[0]?.width_m ?? null,
+        floor3_width_m: local.spec.floors[1]?.width_m ?? null,
+        people_floor1: local.spec.peopleByFloor[0],
+        people_floor2: local.spec.peopleByFloor[1],
+        people_floor3: local.spec.peopleByFloor[2],
+        route: local.spec.route,
+      };
+      const { spec, changes } = specFromAnswer(merged);
+      if (local.spec.countsByFloor) spec.countsByFloor = local.spec.countsByFloor;
+      for (let i = 0; i < spec.floors.length; i++) {
+        if (local.spec.floors[i]?.length_m) spec.floors[i].length_m = local.spec.floors[i].length_m;
+      }
+      return { spec, changes, source: "ai", why };
+    }
+    const { spec, changes } = specFromAnswer(ans);
+    if (local.spec.countsByFloor && !spec.countsByFloor) spec.countsByFloor = local.spec.countsByFloor;
+    for (let i = 0; i < spec.floors.length; i++) {
+      if (!spec.floors[i].width_m && local.spec.floors[i]?.width_m) spec.floors[i].width_m = local.spec.floors[i].width_m;
+      if (!spec.floors[i].length_m && local.spec.floors[i]?.length_m) spec.floors[i].length_m = local.spec.floors[i].length_m;
+    }
     return { spec, changes, source: "ai", why };
   } catch (e) {
     why = e instanceof Error ? e.message : "the AI service failed";
   }
-  const { spec, changes } = parseRoomSentence(t);
-  return { spec, changes, source: "rules", why };
+  return { spec: local.spec, changes: local.changes, source: "rules", why };
 }

@@ -74,6 +74,29 @@ console.log("1. sentence reader (multi-floor, heights up to 6 m, per-floor peopl
 
   const tall = parseRoomSentence("a 8 by 10 m room with a second floor 5.5 m up and stairs").spec;
   ok(tall.floors.length === 1 && tall.floors[0].height_m === 5.5, `5.5 m floor height accepted without 0.96 m clamp (got ${tall.floors[0]?.height_m})`);
+
+  const shot = parseRoomSentence("a 10 by 10 m room with 2 tables, 5 chairs and 4 people, 2nd floor connected by stairs having 2 people and 2 table and 1 chair, 3rd floor connected by stairs having 1 people").spec;
+  ok(
+    shot.floors.length === 2 &&
+      shot.people === 7 &&
+      shot.peopleByFloor[0] === 4 &&
+      shot.peopleByFloor[1] === 2 &&
+      shot.peopleByFloor[2] === 1 &&
+      shot.countsByFloor?.[0]?.table === 2 &&
+      shot.countsByFloor?.[0]?.chair === 5 &&
+      shot.countsByFloor?.[1]?.table === 2 &&
+      shot.countsByFloor?.[1]?.chair === 1,
+    `clause-based 3-floor prompt parsed accurately (3 floors, people [4,2,1], per-floor furniture)`,
+  );
+
+  const customW = parseRoomSentence("a 10 by 10 m room with 3 floors and stairs, 2nd floor width 4 m, 3rd floor width 3 m").spec;
+  const customWL = buildLayout(customW, 1);
+  const s1w = customWL.floors ? customWL.floors.slabs[0].y1 - customWL.floors.slabs[0].y0 : 0;
+  const s2w = customWL.floors ? customWL.floors.slabs[1].y1 - customWL.floors.slabs[1].y0 : 0;
+  ok(
+    Math.abs(s1w - 4) < 1e-6 && Math.abs(s2w - 3) < 1e-6 && checkLayout(customWL).length === 0,
+    `custom floor widths applied cleanly (2nd=${s1w.toFixed(1)} m, 3rd=${s2w.toFixed(1)} m)`,
+  );
 }
 
 console.log("2. layouts (100 seeds x 3 single-floor rooms): no overlap, inside walls, start/goal free, free path");

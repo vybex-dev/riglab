@@ -352,12 +352,12 @@ export function buildLayout(spec: RoomSpec, seed: number): RoomLayout {
 
   const order: FurnitureKind[] = ["sofa", "shelf", "table", "chair", "box", "plant"];
   for (const kind of order) {
-    // Distribute furniture across active floors cleanly
+    // Distribute furniture across active floors cleanly (or use explicit per-floor counts if specified)
     let remaining = spec.counts[kind];
     for (let fi = 0; fi < floorsInUse.length; fi++) {
       const f = floorsInUse[fi];
       const leftFloors = floorsInUse.length - fi;
-      const want = Math.ceil(remaining / leftFloors);
+      const want = spec.countsByFloor ? (spec.countsByFloor[f]?.[kind] ?? 0) : Math.ceil(remaining / leftFloors);
       remaining -= want;
       let got = 0;
       const d = domain[f];

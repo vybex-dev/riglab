@@ -206,8 +206,17 @@ function make4Pillars(prefix: string, x0: number, x1: number, y0: number, y1: nu
   ];
 }
 
+function applySlabDim(req: number | null | undefined, minDim: number, maxDim: number, label: string, notes: string[]): number {
+  if (req === null || req === undefined || !Number.isFinite(req)) return maxDim;
+  const clamped = Math.min(maxDim, Math.max(minDim, Math.round(req * 100) / 100));
+  if (Math.abs(clamped - req) > 1e-4) {
+    notes.push(`${label} ${req} m adjusted to ${clamped.toFixed(2)} m (fits ${minDim.toFixed(1)} to ${maxDim.toFixed(2)} m here).`);
+  }
+  return clamped;
+}
+
 /** Try building a 1-flight straight plan (only for 2 floors with H <= 0.96 m). */
-function tryStraightPlan(spec: FloorSpec, L: number, W: number, yc: number): FloorPlan | null {
+function tryStraightPlan(spec: FloorSpec, L: number, W: number, yc: number, notes: string[]): FloorPlan | null {
   const H = spec.height_m;
   if (H > 0.96 + 1e-9) return null;
   const laneHalf = LANE_HALF;
@@ -221,10 +230,21 @@ function tryStraightPlan(spec: FloorSpec, L: number, W: number, yc: number): Flo
   const run = st ? st.run : rp!.run;
   const x2 = xs + run;
   const margin = 0.06;
+  const maxLen = L - margin - x2;
+  const maxWid = W - 2 * margin;
+  const slabLen = applySlabDim(spec.length_m, Math.min(DEPTH_MIN, maxLen), maxLen, "2nd floor length", notes);
+  const slabWid = applySlabDim(spec.width_m, Math.min(2 * laneHalf + 0.4, maxWid), maxWid, "2nd floor width", notes);
   const slabX0 = x2;
-  const slabX1 = L - margin;
-  const slabY0 = -W / 2 + margin;
-  const slabY1 = W / 2 - margin;
+  const slabX1 = x2 + slabLen;
+  // Keep slab centered around yc while staying inside [-W/2+margin, W/2-margin]
+  const y0Min = -W / 2 + margin;
+  const y1Max = W / 2 - margin;
+  let slabY0 = Math.min(yc - laneHalf - 0.2, Math.max(y0Min, yc - slabWid / 2));
+  let slabY1 = slabY0 + slabWid;
+  if (slabY1 > y1Max) {
+    slabY1 = y1Max;
+    slabY0 = slabY1 - slabWid;
+  }
 
   const flight: Flight = {
     id: "f0_1",
@@ -277,7 +297,7 @@ function tryStraightPlan(spec: FloorSpec, L: number, W: number, yc: number): Flo
 }
 
 /** Try building a 2-flight L-turn plan (+x along south, 90° corner landing, +y along east onto slab). */
-function tryLTurnPlan(spec: FloorSpec, L: number, W: number): FloorPlan | null {
+function tryLTurnPlan(spec: FloorSpec, L: number, W: number, notes: string[]): FloorPlan | null {
   const H = spec.height_m;
   const margin = 0.08;
   const laneHalf = LANE_HALF;
@@ -313,11 +333,15 @@ function tryLTurnPlan(spec: FloorSpec, L: number, W: number): FloorPlan | null {
   const xs1 = xCorner0 - run1;
   const yTop = yCorner1 + run2;
 
-  const slabX0 = margin;
+  const maxSlabL = L - 2 * margin;
+  const maxSlabW = W / 2 - margin - yTop;
+  if (maxSlabW < DEPTH_MIN - 1e-6) return null;
+  const slabLen = applySlabDim(spec.length_m, Math.min(2.4, maxSlabL), maxSlabL, "2nd floor length", notes);
+  const slabWid = applySlabDim(spec.width_m, Math.min(DEPTH_MIN, maxSlabW), maxSlabW, "2nd floor width", notes);
   const slabX1 = L - margin;
+  const slabX0 = slabX1 - slabLen;
   const slabY0 = yTop;
-  const slabY1 = W / 2 - margin;
-  if (slabY1 - slabY0 < DEPTH_MIN - 1e-6) return null;
+  const slabY1 = yTop + slabWid;
 
   const f1: Flight = {
     id: "l1",
@@ -592,7 +616,7 @@ function buildSwitchbackTransition(
 }
 
 /** Try building a 2- or 3-floor switchback plan with 4-pillar raised slabs. */
-function trySwitchbackPlan(specs: FloorSpec[], L: number, W: number): FloorPlan | null {
+function trySwitchbackPlan(specs: FloorSpec[], L: number, W: number, notes: string[]): FloorPlan | null {
   const margin = 0.08;
   // Slightly tighten lane if W is narrow (5.2..5.9 m) so platform retains >= 2.1 m depth
   const laneHalf = W < 5.9 ? 0.78 : LANE_HALF;
@@ -605,14 +629,15 @@ function trySwitchbackPlan(specs: FloorSpec[], L: number, W: number): FloorPlan 
   const yB1 = yA0 + stairW;
 
   const slabY0 = yB1;
-  const slabY1 = W / 2 - margin;
-  if (slabY1 - slabY0 < DEPTH_MIN - 0.1) return null;
+  const maxSlabW = W / 2 - margin - slabY0;
+  if (maxSlabW < DEPTH_MIN - 0.1) return null;
 
   const xW0 = margin;
   const xW1 = margin + LANDING_SIZE;
   const xE1 = L - margin;
   const xE0 = L - margin - LANDING_SIZE;
   if (xE0 - xW1 < 1.5) return null;
+  const maxSlabL = xE1 - xW0;
 
   const transitions: Transition[] = [];
   const slabs: Slab[] = [];
@@ -643,11 +668,16 @@ function trySwitchbackPlan(specs: FloorSpec[], L: number, W: number): FloorPlan 
     transitions.push(tr);
 
     const floorNum = (i + 1) as 1 | 2;
+    const fLabel = floorNum === 1 ? "2nd floor" : "3rd floor";
+    const slabLen = applySlabDim(specs[i].length_m, Math.min(2.4, maxSlabL), maxSlabL, `${fLabel} length`, notes);
+    const slabWid = applySlabDim(specs[i].width_m, Math.min(2.0, maxSlabW), maxSlabW, `${fLabel} width`, notes);
+    const slabX1 = xW0 + slabLen;
+    const slabY1 = slabY0 + slabWid;
     const openings: EdgeOpening[] = [{ edge: "south", a: xW0, b: xW1 }];
     slabs.push({
       floor: floorNum,
       x0: xW0,
-      x1: xE1,
+      x1: slabX1,
       y0: slabY0,
       y1: slabY1,
       z,
@@ -655,7 +685,15 @@ function trySwitchbackPlan(specs: FloorSpec[], L: number, W: number): FloorPlan 
       walkableBelow: z - prevZ - SLAB_THICK >= MIN_HEADROOM,
       openings,
     });
-    pillars.push(...make4Pillars(`p${floorNum}`, xW0, xE1, slabY0, slabY1, prevZ, z - SLAB_THICK));
+    const newPillars = make4Pillars(`p${floorNum}`, xW0, slabX1, slabY0, slabY1, prevZ, z - SLAB_THICK);
+    // If 3rd floor overhangs 2nd floor, overhanging pillars extend down to ground (z0 = 0)
+    if (floorNum === 2 && slabs[0]) {
+      const s1 = slabs[0];
+      for (const p of newPillars) {
+        if (p.x + p.hx > s1.x1 - 0.02 || p.y + p.hy > s1.y1 - 0.02) p.z0 = 0;
+      }
+    }
+    pillars.push(...newPillars);
     prevZ = z;
   }
 
@@ -684,22 +722,30 @@ export function planFloors(specs: FloorSpec[], L: number, W: number, yc: number)
   }
 
   // Try exact requested heights first
+  let dimNotes: string[] = [];
   const attempt = (cand: FloorSpec[]): FloorPlan | null => {
+    const localNotes: string[] = [];
+    let res: FloorPlan | null = null;
     if (cand.length === 1) {
       const s = cand[0];
-      if (s.height_m <= 0.96 + 1e-9) {
-        const st = tryStraightPlan(s, L, W, yc);
-        if (st) return st;
+      if (s.height_m <= 0.96 + 1e-9) res = tryStraightPlan(s, L, W, yc, localNotes);
+      if (!res && s.height_m <= 2.35) {
+        localNotes.length = 0;
+        res = tryLTurnPlan(s, L, W, localNotes);
       }
-      if (s.height_m <= 2.35) {
-        const lt = tryLTurnPlan(s, L, W);
-        if (lt) return lt;
+      if (!res) {
+        localNotes.length = 0;
+        res = trySwitchbackPlan(cand, L, W, localNotes);
       }
-      const sw = trySwitchbackPlan(cand, L, W);
-      if (sw) return sw;
-      return tryLTurnPlan(s, L, W);
+      if (!res) {
+        localNotes.length = 0;
+        res = tryLTurnPlan(s, L, W, localNotes);
+      }
+    } else {
+      res = trySwitchbackPlan(cand, L, W, localNotes);
     }
-    return trySwitchbackPlan(cand, L, W);
+    if (res) dimNotes = localNotes;
+    return res;
   };
 
   let plan = attempt(working);
@@ -738,6 +784,8 @@ export function planFloors(specs: FloorSpec[], L: number, W: number, yc: number)
 
   if (!plan) {
     notes.push(`This ${W} by ${L} m room is too small for the requested raised floor and stairs: built as a single ground floor.`);
+  } else {
+    notes.push(...dimNotes);
   }
   return { plan, notes };
 }

@@ -82,6 +82,17 @@ export async function startRoomApp(): Promise<RoomApp> {
   const batchNote = h("p", { class: "note", "aria-live": "polite" });
   const pathChk = h("input", { type: "checkbox", checked: "" });
   const scanChk = h("input", { type: "checkbox", checked: "" });
+  const f2WidthIn = h("input", { id: "roomF2W", type: "number", min: "2", max: "24", step: "0.1", placeholder: "auto", "aria-label": "2nd floor width (m)" });
+  const f3WidthIn = h("input", { id: "roomF3W", type: "number", min: "2", max: "24", step: "0.1", placeholder: "auto", "aria-label": "3rd floor width (m)" });
+  const f2WidthRow = h("div", { class: "room-row", hidden: "" }, h("label", { for: "roomF2W" }, "2nd floor width (m)"), f2WidthIn);
+  const f3WidthRow = h("div", { class: "room-row", hidden: "" }, h("label", { for: "roomF3W" }, "3rd floor width (m)"), f3WidthIn);
+
+  function syncFloorWidthUi() {
+    f2WidthRow.hidden = spec.floors.length < 1;
+    f3WidthRow.hidden = spec.floors.length < 2;
+    f2WidthIn.value = spec.floors[0]?.width_m ? String(spec.floors[0].width_m) : "";
+    f3WidthIn.value = spec.floors[1]?.width_m ? String(spec.floors[1].width_m) : "";
+  }
 
   mount.append(
     h("section", {}, h("h2", {}, "Describe the room"), text, h("div", { class: "room-row" }, buildBtn, exampleBtn), readerNote, changesList),
@@ -90,6 +101,8 @@ export async function startRoomApp(): Promise<RoomApp> {
       {},
       h("h2", {}, "Layout"),
       h("div", { class: "room-row" }, h("label", { for: "roomSeed" }, "Seed"), seedInput, nextBtn),
+      f2WidthRow,
+      f3WidthRow,
       h("p", { class: "note" }, "The same sentence and seed always make the same room, with the people walking the same way."),
       h("div", { class: "room-row" }, h("label", { class: "chk" }, pathChk, "Show free path")),
       h("div", { class: "room-row" }, h("label", { class: "chk" }, scanChk, "Show height scan")),
@@ -323,6 +336,7 @@ export async function startRoomApp(): Promise<RoomApp> {
       example = false;
       builtSentence = t;
       spec = read.spec;
+      syncFloorWidthUi();
       renderReader();
       await rebuild();
     } finally {
@@ -635,6 +649,19 @@ export async function startRoomApp(): Promise<RoomApp> {
     seedInput.value = String(seed);
     void rebuild();
   };
+  const applyWidth = (idx: 0 | 1, input: HTMLInputElement) => {
+    const fl = spec.floors[idx];
+    if (!fl) return;
+    const raw = input.value.trim();
+    if (!raw) fl.width_m = null;
+    else {
+      const v = Number(raw);
+      fl.width_m = Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : null;
+    }
+    void rebuild();
+  };
+  f2WidthIn.onchange = () => applyWidth(0, f2WidthIn);
+  f3WidthIn.onchange = () => applyWidth(1, f3WidthIn);
   pathChk.onchange = () => view?.setPathVisible(pathChk.checked);
   scanChk.onchange = () => view?.setScanVisible(scanChk.checked);
   for (const r of [polNaive, polCareful])
