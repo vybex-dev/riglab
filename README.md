@@ -8,7 +8,7 @@
 
 **Describe the ground. Watch a humanoid try to walk it.**
 
-A 1.2 m simulated humanoid, trained with reinforcement learning to walk over stairs, slopes, rough ground and a rocky mountain, and running **entirely in your browser**. Type a sentence or upload a photo of real terrain, and an AI turns it into a challenge the robot has to survive. Then put two policies head to head, or let an agent stress-test your own model on every ground.
+A 1.2 m simulated humanoid, trained with reinforcement learning to walk over stairs, slopes, rough ground and a rocky mountain, and running **entirely in your browser**. Type a sentence or upload a photo of real terrain, and an AI turns it into a challenge the robot has to survive. Chain pieces into your own course, drop the robot into a furnished room full of walking people, put two policies head to head, or let an agent stress-test your own model on every ground.
 
 [![Publish site](https://github.com/vybex-dev/riglab/actions/workflows/pages.yml/badge.svg)](https://github.com/vybex-dev/riglab/actions/workflows/pages.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
@@ -18,7 +18,7 @@ A 1.2 m simulated humanoid, trained with reinforcement learning to walk over sta
 ![TypeScript](https://img.shields.io/badge/TypeScript-Vite-3178C6?logo=typescript&logoColor=white)
 ![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-Web-005CED?logo=onnx&logoColor=white)
 
-[**Live demo**](https://vybex-dev.github.io/riglab/challenge.html) · [Modes](#modes) · [How it works](#how-it-works) · [Results](#results) · [Quick start](#quick-start) · [Architecture](#architecture)
+[**Live demo**](https://vybex-dev.github.io/riglab/challenge.html) · [Modes](#modes) · [Custom courses](#custom-courses) · [Room safety](#room-safety) · [How it works](#how-it-works) · [Results](#results) · [Quick start](#quick-start) · [Architecture](#architecture)
 
 </div>
 
@@ -30,20 +30,31 @@ A 1.2 m simulated humanoid, trained with reinforcement learning to walk over sta
 - **Trained for hard terrain.** Slopes up to 15°, stairs from 3 to 8 cm, rough rocky ground, and a 1.2 m rocky mountain climb, all learned with PPO in [mjlab](https://github.com/mujocolab/mjlab).
 - **Terrain from a sentence or a photo.** An AI reads your description, and plain, auditable code scales it to the robot's size and clamps it to what the robot was trained on. You see every adjustment before the run starts.
 - **Honest, reproducible evaluation.** Fixed test sets, a fixed seed and written pass rules. Every number in this README can be re-measured.
-- **Three modes.** A hands-on **Simulator**, a side-by-side **Compare** mode for two policies, and an **Auto agent** that tests a model on every ground and exports one JSON file. See [Modes](#modes).
+- **Three modes.** A hands-on **Simulator** (single challenge, custom course or room safety), a side-by-side **Compare** mode for two policies, and an **Auto agent** that tests a model on every ground and exports one JSON file. See [Modes](#modes).
+- **Custom courses.** Chain flat, stairs, slope, mountain and rough pieces, add wet-floor patches, and every crash is triaged into whether the robot needs practice or the course is beyond it. See [Custom courses](#custom-courses).
+- **Room safety.** A sentence like "a 6 by 8 m room with 2 tables, 5 chairs and 4 people" becomes a furnished room with people walking through it. Run 20 seeded variations with a NAIVE and a CAREFUL pilot and read a collision report. See [Room safety](#room-safety).
 - **Bring your own model.** Compare and Auto agent both accept your own `.onnx` policy, so you can test it with the same physics and fall rules as the shipped one.
 - **Crash log.** Every fall is recorded with the exact challenge that caused it, can be replayed, and exported as JSON. The Auto agent writes the same format.
+- **Closed training loop.** Falls become a practice set, and an optional Kaggle Worker can retrain the policy on them and hand the result back to Compare. A new policy only ships if it passes the [release gate](#release-gate).
 - **Pinned toolchain.** MuJoCo 3.11.0 is used everywhere (laptop, training, browser) so training and the browser agree.
 
 ## Modes
 
-The site has three tools. They share the same physics, challenge format and fall rules, so a result from one can be reproduced in another.
+The site has three tools (plus a landing page with a 3D showcase). They share the same physics, challenge format and fall rules, so a result from one can be reproduced in another.
 
 | Mode | Page | What it is for |
 |---|---|---|
-| **Simulator** | [`challenge.html`](https://vybex-dev.github.io/riglab/challenge.html) | Build one challenge by hand, from a sentence or from a photo. Watch the robot walk it, shove it, replay falls. |
+| **Simulator** | [`challenge.html`](https://vybex-dev.github.io/riglab/challenge.html) | Three tabs: a **single challenge** (by hand, from a sentence or from a photo), a **custom course** you chain together, and **room safety** (furniture and walking people). Watch the robot, shove it, replay falls. |
 | **Compare** | [`compare.html`](https://vybex-dev.github.io/riglab/compare.html) | Run two policies side by side on the same ground, speed and shoves, and see which one lasts. |
 | **Auto agent** | [`agent.html`](https://vybex-dev.github.io/riglab/agent.html) | Upload a policy and let an agent run it on every ground, grip, speed and shove, then export one JSON file to train from. |
+
+### Simulator
+
+The Simulator page has three setup tabs. All of them use the same physics, the same policy and the same fall detector.
+
+- **Single challenge.** One ground type, set by hand, by sentence or by photo (see [Challenge format](#challenge-format)).
+- **Custom course.** See [Custom courses](#custom-courses).
+- **Room safety.** See [Room safety](#room-safety).
 
 ### Compare
 
@@ -94,6 +105,51 @@ The Simulator makes you drag a slider, press run, look, and repeat. The agent do
 ```bash
 uv run python tests/build_practice_set.py <agent-export.json>
 RIGLAB_PRACTICE=training/practice_set.json uv run train Riglab-Velocity-Rough ...
+```
+
+## Custom courses
+
+The **Custom course** tab on the Simulator page chains pieces (`flat`, `stairs`, `slope`, `mountain`, `rough`) end to end from x = 1.0 m, with optional full-width **wet-floor patches** (lower friction).
+
+- **Builder.** Saved courses and presets, piece and patch editing, a live height-profile preview, and JSON import / export. Courses are stored in the browser (`localStorage`).
+- **Honest limits.** Values are clamped to sane physical limits, but may go past what the policy was trained on. Those pieces get a *trained-range* badge instead of being silently changed.
+- **Crash report (v2).** A fall on a course records the ground hash, trained-range status, progress, the failing piece, the wet-patch state, peak foot slip in the last 2 s, the 105 height-scan distances and a one-line cause.
+- **Triage.** Every course crash is labelled `needs_practice`, `cant_see`, `stretch` or `beyond_robot`, by looking only at the failing piece and the one before it.
+- **Regression.** **Re-run all course crashes** replays every saved course crash against the selected policy at up to 8× speed and shows a results table you can copy or download.
+
+Checks and tools:
+
+```bash
+uv run python tests/course_parity.py                       # Python course_world.py matches web/src/courseGround.ts
+uv run python tests/course_gaps.py                         # no gap, pit or ramp next to a staircase
+node tests/course_limits.mjs                               # course length limits
+node tests/make_course_fixtures.mjs                        # regenerate tests/course_fixtures.json from the TypeScript builder
+uv run python tests/build_practice_set.py <export.json>    # <= 5.4 m training snippets around needs_practice and cant_see failures
+uv run python tests/build_practice_set.py <export.json> --include-stretch   # also add `stretch` (beyond_robot is never included)
+uv run python training/check_practice.py training/practice_set.json         # sub-terrain shares sum to 1.0
+uv run python tests/score_courses.py <checkpoint.pt> <export.json>         # how many saved failed courses now pass
+```
+
+## Room safety
+
+The **Room safety** tab asks a different question: *can the robot cross a furnished room with people walking in it without touching anyone?* The tab is loaded only when you open it and removes itself completely when you leave.
+
+1. **Sentence to room spec.** A sentence becomes a `RoomSpec`: the room size, how many tables, chairs, sofas, shelves, plants and boxes, and how many people. The AI (route `POST /room` on the relay Worker) never chooses positions. If the Worker is unreachable or not yet updated, plain built-in rules read the sentence instead, and the page says which reader was used.
+2. **Layout by code.** `roomLayout.ts` places everything. Pieces never overlap (3 cm gap) or leave the walls, nothing stands on the start or goal (0.9 m free around each), and a free path of at least 0.55 m clearance always exists from start to goal. A piece that cannot be placed is left out and the notes say so. The same spec and seed always give the same room.
+3. **People.** Each person is a 22 cm radius, 1.64 m tall capsule walking between random points with a simple social-force model. People never react to the robot. That is on purpose: it is what the robot is tested against.
+4. **Two pilots.** The v1 policy only takes a forward speed (0–1.0 m/s) and a turn rate (±0.5 rad/s), so that is all a pilot may control. **NAIVE** follows the free path and ignores people. **CAREFUL** is the same follower plus a speed limit for people in front of it. The CAREFUL numbers were fixed before any batch was run and are not tuned to make it win.
+5. **Collision monitor.** Any contact between the robot and a wall, a piece of furniture or a person is counted once per encounter, with the robot's speed at that moment, so a robot that stood still while someone walked into it can be told apart from one that drove into them.
+6. **Batch.** Run 20 seeded variations. Seed *n* gives the same furniture, start, goal and walking people for both pilots, so only the pilot differs. Read the report and replay the worst run.
+
+Falls and collisions in a room are shown only there. They are never written to the crash log.
+
+The room code is plain TypeScript with no DOM, so it can be checked from the terminal (Node 22.18+; on 22.6–22.17 add `--experimental-strip-types`):
+
+```bash
+cd web
+node tools/room_check.mjs              # sentence reader, layout rules, people rules, height scan sees only the floor, robot can cross a room (about a minute)
+node tools/room_check.mjs --nav 60     # more navigation runs
+node tools/room_batch.mjs "a 6 by 8 m room with 2 tables, 5 chairs and 4 people"   # the same 20-variation batch, printed as text
 ```
 
 ## How it works
@@ -173,7 +229,7 @@ npm ci
 npm run dev        # http://localhost:5173
 ```
 
-`npm run dev` and `npm run build` first sync the body, the policies and the ONNX Runtime WASM files into `public/`. To use your own AI relay instead of the default, set `VITE_AI_URL` when you build.
+`npm run dev` and `npm run build` first sync the body, the policies and the ONNX Runtime WASM files into `public/` (`public/models/riglab.xml`, `public/models/policies/`, `public/models/policies.json` and `public/ort/` are generated copies and are git-ignored). The AI relay and training Worker addresses default to the project's own Workers; override them with `VITE_AI_URL` and `VITE_TRAIN_URL`.
 
 ```bash
 # production build for GitHub Pages (served from /<repo name>/)
@@ -235,6 +291,21 @@ uv run --no-sync python tests/export_onnx.py <checkpoint.pt> policies/<name>.onn
 
 Checkpoints (`*.pt`) are not stored in the repo. The exported `.onnx` policies are.
 
+### Release gate
+
+A new policy is added to `policies/policies.json` only if, on the frozen 500-case tests, it scores at least:
+
+| Test | Minimum | v1 |
+|---|---:|---:|
+| Walk | 99.0 % | 99.6 % |
+| Slope | 97.0 % | 98.0 % |
+| Stairs | 95.0 % | 96.4 % |
+| Mountain | 78.0 % | 79.8 % |
+
+**and** passes more of the saved failed courses than v1 does (`tests/score_courses.py`).
+
+`policies/policies.json` is the version list the website reads. It currently holds v1 (the default) and five earlier checkpoints kept for comparison.
+
 ### Cloud training (optional)
 
 After an Auto agent run, the **Train from these crashes** card can train the v1 policy further on the falls it found, on a free Kaggle GPU, and open the result in Compare as robot B. A second Cloudflare Worker, [`worker-train/`](worker-train/README.md), holds the Kaggle credentials and a password; the website only knows its address (`VITE_TRAIN_URL`, same pattern as the AI relay). The Worker pushes a private Kaggle kernel that builds the practice set, resumes `model_8250.pt` from a private `riglab-ckpt` dataset, trains, exports the `.onnx` and hands it back. Nothing changes if the Worker is not set up: the card just shows a plain error. Setup (Kaggle dataset, secrets, deploy, curl tests) is in [`worker-train/README.md`](worker-train/README.md).
@@ -243,13 +314,15 @@ After an Auto agent run, the **Train from these crashes** card can train the v1 
 
 The website never sees the Gemini key. A small Cloudflare Worker holds it. Setup takes about five minutes; follow [`worker/README.md`](worker/README.md).
 
+The Worker has two routes, each with its own fixed instruction: the challenge route (ground type, sizes, grip) and `POST /room` (room size, furniture counts, people count, never positions). Redeploy the Worker after updating, or the site falls back to its built-in rules for room sentences.
+
 | Protection | Detail |
 |---|---|
 | Secret key | stored as a Cloudflare secret, never in the repo or browser |
 | Origin allow-list | other websites are refused (this alone does not stop a scripted client faking the header) |
-| Rate limit | 8 requests per minute per visitor, per Cloudflare location (approximate) |
+| Rate limit | 8 requests per minute per visitor, per Cloudflare location (approximate), shared by both routes |
 | Size limits | 500 characters of text, about 1 MB of image, JPEG / PNG / WebP only |
-| One fixed job | the instruction lives in the Worker, so the relay cannot be used as a general Gemini proxy |
+| Fixed jobs only | each route's instruction lives in the Worker, so the relay cannot be used as a general Gemini proxy |
 | Constrained output | fixed schema; unknown fields are dropped and strings are sanitised |
 | Privacy | photos are shrunk to 768 px and re-encoded in the browser, which strips camera, date and GPS metadata before upload |
 
@@ -292,16 +365,20 @@ Values outside the trained range are clamped to the nearest edge:
 ```
 riglab/
 ├── body/               Robot body: measurements → generated MuJoCo XML, policy_spec.json, plots, viewers
-├── src/riglab/         mjlab package: robot config, tasks, terrains, ground-scan grid, practice sets
-├── training/           Task checks and the practice set used to focus training
-├── tests/              Fixed test sets, scorers, ONNX export and reference checks
+├── src/riglab/         mjlab package: robot config, tasks, terrains, custom-course world, ground-scan grid, practice sets
+├── training/           Task and practice-set checks, and the practice set used to focus training
+├── tests/              Fixed test sets, scorers, ONNX export, reference checks, course parity / gap / limit tests
 ├── policies/           Exported ONNX policies and policies.json (the version list)
-├── crashes/            Exported crash logs from the browser
+├── crashes/            Exported crash logs from the browser (git-ignored)
 ├── web/                Vite + TypeScript site: MuJoCo WASM, ONNX Runtime Web, three.js
-│   └── src/            challenge, terrain, policy runner, fall detector, crash log, AI client,
-│                       compare (compare, compareCharts, compareStage), auto agent (agentPlan, agent_run, agentReport)
-├── worker/             Cloudflare Worker that relays requests to Gemini
-├── worker-train/       Cloudflare Worker that starts a Kaggle training run from the Auto agent page
+│   ├── *.html          One page per tool: index (landing), challenge (Simulator), compare, agent, plus small check pages
+│   ├── src/            challenge, terrain, policy runner, fall detector, crash log, AI client,
+│   │                   course* (builder, ground, world, report, triage, regression),
+│   │                   room* (spec, layout, people, pilot, world, sim, batch, monitor, view, app),
+│   │                   compare* and agent* (plan, run, report), cloudTrain / cloudModel, landingStage
+│   └── tools/          Headless Node checks for Room safety (room_check, room_batch)
+├── worker/             Cloudflare Worker that relays requests to Gemini (challenge route and /room)
+├── worker-train/       Cloudflare Worker that starts a Kaggle training run from the Auto agent / Simulator page
 ├── .github/workflows/  Builds and publishes the site to GitHub Pages
 └── VERSIONS.md         Pinned versions, training recipe, known issues
 ```
@@ -323,6 +400,8 @@ riglab/
 - The policy is trained for **forward walking up to 1.0 m/s** on the ranges above. It is not expected to handle terrain outside them, and the app clamps requests accordingly.
 - The mountain climb succeeds in roughly four of five cases, not nine of ten.
 - The AI estimates sizes from text and photos; photos in particular give rough numbers. The app shows what it changed so you can judge.
+- In Room safety the room is a flat rectangle, people ignore the robot, and the pilot can only set forward speed and turn rate. The NAIVE vs CAREFUL result describes this simulation, not real pedestrians.
+- Custom courses may go past the trained range (they are badged); crashes there often mean `beyond_robot`, not a bug.
 - The arms carry weight but do not collide with anything, and there is no self-collision.
 - This is a simulation of a simulated robot. Nothing here has been run on hardware.
 
@@ -340,24 +419,3 @@ Copyright 2026 Harsh. Licensed under the [Apache License, Version 2.0](LICENSE).
 - [mjlab](https://github.com/mujocolab/mjlab) for the training framework and the Unitree G1 task this one builds on.
 - [RobotExpressive](https://threejs.org/examples/#webgl_animation_skinning_morph) by Tomás Laulhé (modified by Don McCurdy), the visual model the body was measured from.
 - [three.js](https://threejs.org/) and [ONNX Runtime Web](https://onnxruntime.ai/) for rendering and in-browser inference.
-
-## Custom courses
-
-The Challenge page (`web/challenge.html`) includes a **Custom course** builder for chaining pieces (`flat`, `stairs`, `slope`, `mountain`, `rough`) with full-width wet-floor patches (lower friction).
-
-- **Course geometry parity**: `uv run python tests/course_parity.py` verifies that `src/riglab/course_world.py` matches `web/src/courseGround.ts` (`tests/course_fixtures.json`).
-- **Practice set from v2 crash exports**: `uv run python tests/build_practice_set.py <export.json>` extracts `<= 5.4 m` training snippets around `needs_practice` and `cant_see` failures (pass `--include-stretch` for `stretch`; `beyond_robot` is never included).
-- **Check proportions**: `uv run python training/check_practice.py training/practice_set.json` verifies sub-terrain shares sum to `1.0`.
-- **Re-run in browser & Python**: Use **Re-run all course crashes** on `challenge.html` or run `uv run python tests/score_courses.py <checkpoint.pt> <export.json>` to check how many previously failed courses now pass.
-
-### Release gate
-
-A new policy is added to `policies/policies.json` only if, on the frozen 500-case tests, it scores at least:
-
-- **walk**: 99.0% (v1: 99.6%)
-- **slope**: 97.0% (v1: 98.0%)
-- **stairs**: 95.0% (v1: 96.4%)
-- **mountain**: 78.0% (v1: 79.8%)
-
-**and** passes more of the saved failed courses than v1 does.
-
