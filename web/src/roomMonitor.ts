@@ -79,8 +79,8 @@ export class RoomMonitor {
   }
 
   /** Call once per decision, after the physics has moved. */
-  update(t: number, crowd: Crowd) {
-    this.gaps(t, crowd); // first: the person encounters below need the current gaps
+  update(t: number, crowd: Crowd, robotFloor: 0 | 1 | null = 0) {
+    this.gaps(t, crowd, robotFloor); // first: the person encounters below need the current gaps
     this.contacts(t);
   }
 
@@ -130,9 +130,10 @@ export class RoomMonitor {
     }
   }
 
-  private gaps(t: number, crowd: Crowd) {
+  private gaps(t: number, crowd: Crowd, robotFloor: 0 | 1 | null) {
     crowd.people.forEach((p, i) => {
-      const gap = this.gapTo(p.x, p.y);
+      // A person on another floor (or beside the stairs while the robot is on them) is behind a wall: not a near-miss.
+      const gap = robotFloor !== null && p.floor === robotFloor ? this.gapTo(p.x, p.y, p.floor === 1 ? this.rb.floorHeight : 0) : Infinity;
       this.gapNow[i] = gap;
       this.minGap = Math.min(this.minGap, gap);
       const st = this.near[i];
@@ -159,7 +160,7 @@ export class RoomMonitor {
   }
 
   /** Surface-to-surface distance (m) between a standing person at (px, py) and the closest robot part. */
-  gapTo(px: number, py: number): number {
+  gapTo(px: number, py: number, z0 = 0): number {
     const { model, data } = this;
     const pos = data.geom_xpos;
     const mat = data.geom_xmat;
@@ -172,7 +173,8 @@ export class RoomMonitor {
       const s0 = model.geom_size[3 * id];
       const s1 = model.geom_size[3 * id + 1];
       const s2 = model.geom_size[3 * id + 2];
-      for (const z of AXIS_Z) {
+      for (const zz of AXIS_Z) {
+        const z = zz + z0;
         // the sample point in the geom's own axes: local = R^T (world - centre)
         const dx = px - cx;
         const dy = py - cy;

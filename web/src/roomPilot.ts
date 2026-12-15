@@ -32,12 +32,13 @@ export const CAREFUL = {
 
 export type Caution = { limit: number; person: number; dist: number };
 
-/** Speed limit (0..1) for the CAREFUL policy, and which person is causing it (-1 if none). */
-export function carefulLimit(pose: { x: number; y: number; yaw: number }, people: readonly { x: number; y: number }[]): Caution {
+/** Speed limit (0..1) for the CAREFUL policy, and which person is causing it (-1 if none). `floor` is the floor the robot is on (null = on the stairs or ramp). */
+export function carefulLimit(pose: { x: number; y: number; yaw: number }, people: readonly { x: number; y: number; floor?: number }[], floor: number | null = 0): Caution {
   let limit = 1;
   let who = -1;
   let dist = Infinity;
   people.forEach((p, i) => {
+    if (floor === null || (p.floor ?? 0) !== floor) return; // only people on the robot's own floor (none while it is on the stairs or ramp)
     const dx = p.x - pose.x;
     const dy = p.y - pose.y;
     const d = Math.hypot(dx, dy);
@@ -64,12 +65,17 @@ export const PILOT = {
   turnGain: 1.2, // rad/s of turn per radian of heading error
   slowAt: 0.25, // rad: below this error, full cruise speed
   minWalk: 0.2, // m/s: never walk slower than this while still travelling (it cannot turn standing still)
+  climbSpeed: 0.55, // m/s on the stairs or ramp. Measured: at 0.3 m/s the policy stalls on 8 cm stairs and 15 degree slopes
+  climbLead: 0.6, // m before the foot where the steady climbing speed starts
   brakeDist: 1.2, // m from the goal where it starts to slow down
   arriveDist: 0.5, // m: inside this circle the goal is reached
 } as const;
 
 export type Pose = { x: number; y: number; yaw: number };
-export type Command = { speed: number; turn: number; reached: boolean; error: number; offPath: number };
+export type Command = { speed: number; turn: number; reached: boolean; error: number; offPath: number; climbing?: boolean };
+
+/** Where along the path the stairs or ramp are (from the layout). */
+export type ClimbZone = { sFoot: number; sLand: number };
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -77,11 +83,13 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export class PathPilot {
   private readonly path: Path;
   private readonly goal: Pt;
+  private readonly climb: ClimbZone | null;
   private s = 0;
 
-  constructor(path: Path, goal: Pt) {
+  constructor(path: Path, goal: Pt, climb: ClimbZone | null = null) {
     this.path = path;
     this.goal = goal;
+    this.climb = climb;
   }
 
   reset() {
@@ -106,6 +114,11 @@ export class PathPilot {
     const aim = path.at(this.s + PILOT.lookahead);
     const error = wrap(Math.atan2(aim.y - pose.y, aim.x - pose.x) - pose.yaw);
     const turn = clamp(PILOT.turnGain * error, -TURN_MAX, TURN_MAX);
+
+    // On the stairs or ramp: a steady climbing speed, whatever else is going on. Slowing there makes the robot stall,
+    // and nobody can be on the link (people never use it), so a speed limit for people does not apply either.
+    const z = this.climb;
+    if (z && this.s >= z.sFoot - PILOT.climbLead && this.s <= z.sLand) return { speed: PILOT.climbSpeed, turn, reached: false, error, offPath: proj.off, climbing: true };
 
     const turning = clamp(1 - (Math.abs(error) - PILOT.slowAt) / 0.9, 0, 1); // 1 = straight ahead, 0 = a sharp turn
     let speed = Math.max(PILOT.minWalk, PILOT.cruise * turning);

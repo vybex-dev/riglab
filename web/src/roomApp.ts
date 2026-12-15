@@ -9,7 +9,8 @@ import * as ort from "onnxruntime-web/wasm";
 import type { PolicySpec } from "./policyRunner.ts";
 import { EXAMPLE_SENTENCE, describeSpec, parseRoomSentence, plural, type FurnitureKind, type RoomSpec } from "./roomSpec.ts";
 import { readRoom, type RoomRead } from "./roomAi.ts";
-import { POLICIES, REPORT_LIMITS, coverageNotes, describeRun, plainReading, reportRows, reportText, runBatch, summarize, worstRun, type RunResult } from "./roomBatch.ts";
+import { POLICIES, coverageNotes, describeRun, plainReading, reportLimits, reportRows, reportText, runBatch, summarize, worstRun, type RunResult } from "./roomBatch.ts";
+import { PLACE_LABEL, describeFloor, placeOf } from "./roomFloors.ts";
 import { buildLayout } from "./roomLayout.ts";
 import type { PolicyName } from "./roomPilot.ts";
 import { POLICY_DT, RoomSim, type Recording } from "./roomSim.ts";
@@ -136,10 +137,12 @@ export async function startRoomApp(): Promise<RoomApp> {
   const stText = h("span", {}, "Loading...");
   const whyEl = h("div", { class: "room-why" });
   const kv: Record<string, HTMLElement> = {};
+  const kvLabel: Record<string, HTMLElement> = {};
   const kvBox = h("div", { class: "room-kv" });
   for (const [key, label] of [
     ["time", "Time"],
     ["goal", "To the goal"],
+    ["where", "Where"],
     ["speed", "Speed command"],
     ["turn", "Turn command"],
     ["caution", "Pilot"],
@@ -148,7 +151,8 @@ export async function startRoomApp(): Promise<RoomApp> {
     ["gap", "Closest person"],
   ] as const) {
     kv[key] = h("b", {}, "-");
-    kvBox.append(h("span", {}, label), kv[key]);
+    kvLabel[key] = h("span", {}, label);
+    kvBox.append(kvLabel[key], kv[key]);
   }
   hud.append(h("div", { class: "st" }, h("span", { class: "dot" }), stText), kvBox, whyEl);
 
@@ -192,6 +196,7 @@ export async function startRoomApp(): Promise<RoomApp> {
     info.append(h("p", {}, `Placed: ${placed || "no furniture"}; ${sim.crowd.people.length} ${sim.crowd.people.length === 1 ? "person" : "people"} walking. Free path ${sim.path.length.toFixed(1)} m. Time limit ${sim.timeLimit.toFixed(0)} s.`));
     for (const n of l.notes) info.append(h("p", { class: "note warn" }, n));
     if (sim.crowd.people.length < l.spec.people) info.append(h("p", { class: "note warn" }, `Only ${sim.crowd.people.length} of ${l.spec.people} people fit in this room.`));
+    if (l.floors) info.append(h("p", {}, `${describeFloor(l.floors).replace(/^./, (c) => c.toUpperCase())}. The goal is at the far end of the second floor. People stay on their own floor.`));
     info.append(h("p", {}, livePolicy === "naive" ? "Watching NAIVE: it follows the free path and ignores people." : "Watching CAREFUL: it follows the free path and slows or stops for people in front of it."));
   }
 
@@ -322,6 +327,12 @@ export async function startRoomApp(): Promise<RoomApp> {
     }
   }
 
+  /** The "Where" row only means something when there is a second floor. */
+  function showWhere(on: boolean) {
+    kv.where.hidden = !on;
+    kvLabel.where.hidden = !on;
+  }
+
   function paintReplay() {
     if (!sim || !replay) return;
     const r = replay.run;
@@ -331,6 +342,8 @@ export async function startRoomApp(): Promise<RoomApp> {
     const q = (i: number) => rec.data[k * rec.stride + 1 + i];
     kv.time.textContent = `${t.toFixed(1)} s`;
     kv.goal.textContent = `${Math.hypot(sim.layout.goal.x - q(0), sim.layout.goal.y - q(1)).toFixed(1)} m`;
+    showWhere(!!sim.layout.floors);
+    kv.where.textContent = PLACE_LABEL[placeOf(sim.layout.floors, { x: q(0), y: q(1) })];
     kv.speed.textContent = "-";
     kv.turn.textContent = "-";
     kv.caution.textContent = r.policy.toUpperCase();
@@ -353,6 +366,8 @@ export async function startRoomApp(): Promise<RoomApp> {
     kv.caution.textContent = s.policy === "naive" ? "NAIVE" : s.caution.person >= 0 && s.caution.limit < 1 ? `CAREFUL: ${s.caution.limit === 0 ? "stopped" : "slowing"} for person ${s.caution.person + 1} (${s.caution.dist.toFixed(1)} m)` : "CAREFUL";
     kv.time.textContent = `${s.time.toFixed(1)} s`;
     kv.goal.textContent = `${s.distanceToGoal.toFixed(1)} m`;
+    showWhere(!!s.layout.floors);
+    kv.where.textContent = PLACE_LABEL[s.place];
     kv.speed.textContent = `${s.last.speed.toFixed(2)} m/s`;
     kv.turn.textContent = `${s.last.turn.toFixed(2)} rad/s`;
     const col = s.monitor.collisions;
@@ -365,7 +380,7 @@ export async function startRoomApp(): Promise<RoomApp> {
       setTone(running ? "run" : "idle", running ? "Walking to the goal" : s.time > 0 ? "Paused" : "Ready");
       whyEl.textContent = "";
     } else if (s.outcome === "arrived") {
-      setTone("done", "Reached the goal");
+      setTone("done", s.layout.floors ? "Reached the goal on the second floor" : "Reached the goal");
       whyEl.textContent = `In ${s.endedAt!.toFixed(1)} s.`;
     } else if (s.outcome === "fell") {
       setTone("fell", "Fell");
@@ -431,7 +446,7 @@ export async function startRoomApp(): Promise<RoomApp> {
       const m = 3 * s.rb.mocap[i];
       data.mocap_pos[m] = rec.data[o + 1 + rec.nq + 2 * i];
       data.mocap_pos[m + 1] = rec.data[o + 2 + rec.nq + 2 * i];
-      data.mocap_pos[m + 2] = 0.82;
+      data.mocap_pos[m + 2] = (s.crowd.people[i]?.floor === 1 ? s.rb.floorHeight : 0) + 0.82;
     }
     mujoco.mj_forward(model, data);
     s.rb.body.redraw();
@@ -593,7 +608,7 @@ export async function startRoomApp(): Promise<RoomApp> {
 
     const limits = h("details", {}, h("summary", {}, "What these numbers do not tell you"));
     const ul = h("ul", { class: "room-list" });
-    for (const l of REPORT_LIMITS) ul.append(h("li", {}, l));
+    for (const l of reportLimits(reportRoom.spec)) ul.append(h("li", {}, l));
     limits.append(ul);
     report.append(limits);
   }

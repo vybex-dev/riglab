@@ -32,7 +32,7 @@ Other site (should print 403 "This site is not allowed"):
 
 The Room safety tab uses a second route on the same Worker: `POST /room`. It has its own fixed instruction
 (`src/room.js`): the model may only return the room size, how many tables, chairs, sofas, shelves, plants and boxes,
-and how many people. It never returns positions; the website's code places everything. Any other field the model
+how many people, and whether there is a second floor (how high, reached by stairs or a ramp). It never returns positions; the website's code places everything. Any other field the model
 sends is dropped. The origin check, rate limit (shared with the challenge route) and size limits are the same.
 
 Until this version is deployed, the old Worker answers `/room` with a challenge and no room. The page notices, says
@@ -48,6 +48,9 @@ Test it (use your real site after `Origin:`; for local development use `http://l
     curl -s -X POST https://riglab-gemini.<your-account>.workers.dev/room \
       -H "Origin: http://localhost:5173" -H "content-type: application/json" \
       -d '{"text":"a 5 by 5 m room with 2 people, 2 chairs and 1 table"}'
+
+To test the second-floor fields, use a sentence like `a 6 by 8 m room with a second floor 60 cm up reached by a ramp`:
+the answer should contain `"second_floor":true,"floor_height_m":0.6,"link":"ramp"`.
 
 It should print JSON that starts `{"room":{"room_width_m":5,"room_depth_m":5,...` with `"table":1`, `"chair":2`,
 `"people":2` and nulls for what the sentence did not mention. Then press **Build room** in the page: the note under the

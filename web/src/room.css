@@ -254,7 +254,7 @@
     margin-top: 7px;
   }
   /* speed and turn command rows are the least useful on a small view */
-  .room-hud .room-kv > :nth-child(n + 5):nth-child(-n + 8) {
+  .room-hud .room-kv > :nth-child(n + 7):nth-child(-n + 10) {
     display: none;
   }
   .room-bottom {

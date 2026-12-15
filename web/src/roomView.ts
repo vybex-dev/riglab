@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FOG_COLOR, createScanOverlay, skyTexture } from "./compareStage.ts";
+import { railBoxes, surfaceHeight } from "./roomFloors.ts";
 import { KIND_COLOR, WALL_HEIGHT } from "./roomWorld.ts";
 import type { RoomSim } from "./roomSim.ts";
 
@@ -107,11 +108,14 @@ export class RoomView {
     floor.receiveShadow = true;
     this.extras.add(floor);
 
+    const plan = layout.floors;
+    const H = plan ? plan.height : 0;
+    const wallH = WALL_HEIGHT + H; // as tall as roomWorld.ts makes them
     const wallMat = own(new THREE.MeshStandardMaterial({ color: 0xf2f3f6, transparent: true, opacity: 0.55, roughness: 0.8 }));
     const t = 0.1;
     const wall = (cx: number, cy: number, sx: number, sy: number) => {
-      const m = new THREE.Mesh(own(new THREE.BoxGeometry(sx, sy, WALL_HEIGHT)), wallMat);
-      m.position.set(cx, cy, WALL_HEIGHT / 2);
+      const m = new THREE.Mesh(own(new THREE.BoxGeometry(sx, sy, wallH)), wallMat);
+      m.position.set(cx, cy, wallH / 2);
       this.extras.add(m);
     };
     wall(L / 2, -W / 2 - t / 2, L + 2 * t, t);
@@ -124,25 +128,36 @@ export class RoomView {
       const [r, g, b] = KIND_COLOR[it.kind].split(" ").map(Number);
       const geo = own(new THREE.BoxGeometry(2 * it.hx, 2 * it.hy, it.h));
       const m = new THREE.Mesh(geo, own(new THREE.MeshStandardMaterial({ color: new THREE.Color(r, g, b), roughness: 0.75 })));
-      m.position.set(it.x, it.y, it.h / 2);
+      m.position.set(it.x, it.y, it.z0 + it.h / 2);
       m.castShadow = true;
       m.receiveShadow = true;
       m.add(new THREE.LineSegments(own(new THREE.EdgesGeometry(geo)), edge));
       this.extras.add(m);
     }
 
-    const disc = (p: { x: number; y: number }, color: number, radius: number) => {
+    const disc = (p: { x: number; y: number }, color: number, radius: number, z0 = 0) => {
       const m = new THREE.Mesh(own(new THREE.CircleGeometry(radius, 40)), own(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5 })));
-      m.position.set(p.x, p.y, 0.008);
+      m.position.set(p.x, p.y, z0 + 0.008);
       this.extras.add(m);
     };
     disc(layout.start, 0x2f6fe4, 0.32);
-    disc(layout.goal, 0x14804a, 0.5);
+    disc(layout.goal, 0x14804a, 0.5, H); // the goal is on the second floor when there is one
     const pole = new THREE.Mesh(own(new THREE.CylinderGeometry(0.02, 0.02, 1.4, 8).rotateX(Math.PI / 2)), own(new THREE.MeshBasicMaterial({ color: 0x14804a })));
-    pole.position.set(layout.goal.x, layout.goal.y, 0.7);
+    pole.position.set(layout.goal.x, layout.goal.y, H + 0.7);
     this.extras.add(pole);
 
-    const pts = layout.path.map((p) => new THREE.Vector3(p.x, p.y, 0.02));
+    // railings and the stairs' or ramp's side walls (MuJoCo's copies are see-through)
+    if (plan) {
+      const railMat = own(new THREE.MeshStandardMaterial({ color: 0xd8dde3, transparent: true, opacity: 0.8, roughness: 0.6 }));
+      for (const b of railBoxes(plan, W)) {
+        const m = new THREE.Mesh(own(new THREE.BoxGeometry(2 * b.hx, 2 * b.hy, 2 * b.hz)), railMat);
+        m.position.set(b.x, b.y, b.z);
+        m.castShadow = true;
+        this.extras.add(m);
+      }
+    }
+
+    const pts = layout.path.map((p) => new THREE.Vector3(p.x, p.y, (plan ? surfaceHeight(plan, p.x) : 0) + 0.02));
     this.pathLine = new THREE.Line(own(new THREE.BufferGeometry().setFromPoints(pts)), own(new THREE.LineBasicMaterial({ color: 0x2f6fe4, transparent: true, opacity: 0.75 })));
     this.pathLine.visible = this.showPath;
     this.extras.add(this.pathLine);

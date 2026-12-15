@@ -9,12 +9,21 @@ export const FURNITURE = ["table", "chair", "sofa", "shelf", "plant", "box"] as 
 export type FurnitureKind = (typeof FURNITURE)[number];
 export type Counts = Record<FurnitureKind, number>;
 
+/** An optional raised second floor, reached by stairs or a ramp (never both). */
+export type FloorSpec = {
+  /** How far above the ground floor it is (m). */
+  height_m: number;
+  link: "stairs" | "ramp";
+};
+
 export type RoomSpec = {
   /** The two room sides in metres. roomLayout.ts puts the longer one along the walking direction. */
   size_a_m: number;
   size_b_m: number;
   counts: Counts;
   people: number;
+  /** null = a single floor. */
+  floor: FloorSpec | null;
   note: string;
 };
 
@@ -27,6 +36,9 @@ export const ROOM_LIMITS = {
   defaultA: 6,
   defaultB: 8,
 } as const;
+
+/** The robot was trained on stairs up to 12 x 8 cm and slopes up to 15 degrees, so a second floor is at most 0.96 m up. */
+export const FLOOR_LIMITS = { heightMin: 0.2, heightMax: 0.96, defaultHeight: 0.6 } as const;
 
 export const EXAMPLE_SENTENCE = "a 6 by 8 m room with 2 tables, 5 chairs and 4 people";
 
@@ -41,6 +53,10 @@ export type RoomAnswer = {
   plant: number | null;
   box: number | null;
   people: number | null;
+  /** true/false when the sentence says there is (or is not) a second floor, null when it does not say. */
+  second_floor: boolean | null;
+  floor_height_m: number | null;
+  link: "stairs" | "ramp" | null;
   note: string | null;
 };
 
@@ -56,6 +72,9 @@ export function cleanRoomSpec(raw: {
   b?: unknown;
   counts?: Partial<Record<FurnitureKind, unknown>>;
   people?: unknown;
+  second_floor?: unknown;
+  floor_height_m?: unknown;
+  link?: unknown;
   note?: unknown;
 }): SpecResult {
   const L = ROOM_LIMITS;
@@ -100,8 +119,23 @@ export function cleanRoomSpec(raw: {
     if (people !== Math.round(p)) changes.push(`${Math.round(p)} people is more than ${L.people}: using ${people}`);
   }
 
+  // A second floor is on when the sentence says so, or gives a height or a way up.
+  let floor: FloorSpec | null = null;
+  const link = raw.link === "stairs" || raw.link === "ramp" ? raw.link : null;
+  const h = num(raw.floor_height_m);
+  if (raw.second_floor === true || (raw.second_floor !== false && (link !== null || (h !== null && h > 0)))) {
+    let height: number = FLOOR_LIMITS.defaultHeight;
+    if (h === null || h <= 0) changes.push(`Second floor height not given: using ${height} m`);
+    else {
+      height = Math.min(FLOOR_LIMITS.heightMax, Math.max(FLOOR_LIMITS.heightMin, Math.round(h * 100) / 100));
+      if (height !== Math.round(h * 100) / 100) changes.push(`Second floor ${h} m up is outside ${FLOOR_LIMITS.heightMin} to ${FLOOR_LIMITS.heightMax} m (what the robot was trained to climb): using ${height} m`);
+    }
+    if (link === null) changes.push("No stairs or ramp given: using stairs");
+    floor = { height_m: height, link: link ?? "stairs" };
+  }
+
   const note = typeof raw.note === "string" ? raw.note.replace(/[\u0000-\u001f<>]/g, " ").slice(0, 120) : "";
-  return { spec: { size_a_m, size_b_m, counts, people, note }, changes };
+  return { spec: { size_a_m, size_b_m, counts, people, floor, note }, changes };
 }
 
 /** The Worker's answer -> a spec. Same clamping as the rule-based reader. */
@@ -112,6 +146,9 @@ export function specFromAnswer(answer: Partial<RoomAnswer> | null | undefined): 
     b: a.room_depth_m,
     counts: { table: a.table, chair: a.chair, sofa: a.sofa, shelf: a.shelf, plant: a.plant, box: a.box },
     people: a.people,
+    second_floor: a.second_floor,
+    floor_height_m: a.floor_height_m,
+    link: a.link,
     note: a.note,
   });
 }
@@ -192,15 +229,28 @@ export function parseRoomSentence(text: string): SpecResult {
     if (hit) found[kind] = total;
   }
 
+  // --- a second floor: "a second floor 0.6 m up reached by stairs", "with a mezzanine and a ramp"
+  const hasFloor = /\b(?:second|2nd|upper|top|upstairs)[- ](?:floor|level|storey|story)\b|\bmezzanine\b|\b(?:two|2)[- ](?:floors?|storey|story|levels?)\b|\bupstairs\b|\bloft\b/.test(t);
+  const noFloor = /\b(?:no|without)\s+(?:a\s+)?(?:second|2nd|upper)\s+floor\b/.test(t);
+  let floorHeight: number | null = null;
+  const up = t.match(/(\d+(?:\.\d+)?)\s*(m|meters?|metres?|cm|centimet(?:er|re)s?)\s*(?:up|high|above|tall|higher)\b/) ?? t.match(/(?:raised|elevated)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(m|meters?|metres?|cm|centimet(?:er|re)s?)\b/);
+  if (up && hasFloor) floorHeight = /^c/.test(up[2]) ? Number(up[1]) / 100 : Number(up[1]);
+  const implied = /\b(?:ramp|stairs?|staircase)\b/.test(t); // a staircase or ramp means there is something to climb to
+  const wayUp = t.match(/\b(ramp|slope|incline|inclined|stairs?|staircase|steps)\b/);
+  const link = wayUp ? (/^(ramp|slope|incline|inclined)$/.test(wayUp[1]) ? "ramp" : "stairs") : null;
+
   const { spec, changes: clamped } = cleanRoomSpec({
     a,
     b,
     counts: found,
     people: found.people,
+    second_floor: noFloor ? false : hasFloor || implied ? true : null,
+    floor_height_m: floorHeight,
+    link: hasFloor || implied ? link : null,
     note: "",
   });
   const all = [...changes, ...clamped];
-  const anything = FURNITURE.some((k) => spec.counts[k] > 0) || spec.people > 0;
+  const anything = FURNITURE.some((k) => spec.counts[k] > 0) || spec.people > 0 || spec.floor !== null;
   if (!anything) all.push("I could not find any furniture or people in that sentence, so the room is empty.");
   return { spec, changes: all };
 }
@@ -212,5 +262,6 @@ export function describeSpec(s: RoomSpec): string {
   if (s.people > 0) parts.push(`${s.people} ${s.people > 1 ? "people" : "person"}`);
   const long = Math.max(s.size_a_m, s.size_b_m);
   const short = Math.min(s.size_a_m, s.size_b_m);
+  if (s.floor) parts.unshift(`a second floor ${s.floor.height_m} m up (${s.floor.link})`);
   return `${short} by ${long} m room` + (parts.length ? " with " + parts.join(", ") : ", empty");
 }

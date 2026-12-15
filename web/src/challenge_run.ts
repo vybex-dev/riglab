@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as ort from "onnxruntime-web/wasm";
 import { PhysicsBody, stageTheme } from "./physicsBody.ts";
-import { finishBoot, loadBinary } from "./boot.ts";
 import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
 import {
   DEFAULT_CHALLENGE,
@@ -67,10 +66,6 @@ import {
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
 ort.env.wasm.numThreads = 1; // GitHub Pages cannot send the headers that more threads need
-ort.env.wasm.wasmBinary = await loadBinary(
-  "ort",
-  base + "ort/ort-wasm-simd-threaded.wasm",
-);
 
 const POLICY_DT = 0.02;
 const SHOVE_DECISIONS = 5; // a shove lasts 5 decisions = 0.1 s
@@ -190,10 +185,10 @@ const infer = async (obs: Float32Array) => {
   return result[session.outputNames[0]].data as Float32Array;
 };
 async function loadPolicy(v: PolicyVersion) {
-  const bytes = await loadBinary("policy", base + "models/policies/" + v.file);
-  session = await ort.InferenceSession.create(bytes, {
-    executionProviders: ["wasm"],
-  });
+  session = await ort.InferenceSession.create(
+    base + "models/policies/" + v.file,
+    { executionProviders: ["wasm"] },
+  );
   currentPolicy = v;
   $("card").textContent = v.card ?? "";
 }
@@ -1913,5 +1908,5 @@ renderer.setAnimationLoop((now) => {
   sun.position.copy(target).add(new THREE.Vector3(2.4, 5, 3));
   renderer.render(scene, camera);
 });
-finishBoot();
+
 document.documentElement.dataset.ready = "1"; // tests wait for this

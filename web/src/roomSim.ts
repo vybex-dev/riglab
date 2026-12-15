@@ -9,6 +9,7 @@
 import { FallDetector, type Verdict } from "./fallDetector.ts";
 import { PolicyRunner, type Infer, type PolicySpec } from "./policyRunner.ts";
 import { Crowd } from "./roomPeople.ts";
+import { placeOf, type FloorPlace } from "./roomFloors.ts";
 import { PILOT, PathPilot, carefulLimit, type Caution, type Command, type PolicyName } from "./roomPilot.ts";
 import { Path } from "./roomPlan.ts";
 import type { RoomLayout } from "./roomLayout.ts";
@@ -64,6 +65,8 @@ export class RoomSim {
   caution: Caution = { limit: 1, person: -1, dist: Infinity };
   policy: PolicyName;
   recording: Recording | null = null;
+  /** True once the robot has got up onto the second floor (always false without one). */
+  reachedUpper = false;
   private readonly draw: boolean;
   private readonly wantRecord: boolean;
   private decisions = 0;
@@ -82,7 +85,7 @@ export class RoomSim {
     this.monitor = new RoomMonitor(rb);
     this.detector = new FallDetector(rb.body.mujoco, rb.body.model, rb.body.data);
     this.path = new Path(layout.path);
-    this.pilot = new PathPilot(this.path, layout.goal);
+    this.pilot = new PathPilot(this.path, layout.goal, layout.climb);
     this.timeLimit = 20 + (3 * this.path.length) / PILOT.cruise;
   }
 
@@ -106,6 +109,15 @@ export class RoomSim {
     const p = this.pose;
     return Math.hypot(this.layout.goal.x - p.x, this.layout.goal.y - p.y);
   }
+  /** Where the robot is: on the ground floor, on the stairs or ramp, or on the second floor. */
+  get place(): FloorPlace {
+    return placeOf(this.layout.floors, this.pose);
+  }
+  /** The floor the robot is standing on (null while it is on the stairs or ramp). */
+  get floor(): 0 | 1 | null {
+    const p = this.place;
+    return p === "ground" ? 0 : p === "upper" ? 1 : null;
+  }
   /** Horizontal speed of the torso (m/s). */
   get speed(): number {
     const v = this.rb.body.data.qvel;
@@ -125,6 +137,7 @@ export class RoomSim {
     this.pilot.reset();
     this.caution = { limit: 1, person: -1, dist: Infinity };
     this.decisions = 0;
+    this.reachedUpper = false;
     this.startRecording();
     this.detector.reset();
     this.outcome = "running";
@@ -139,7 +152,7 @@ export class RoomSim {
     this.crowd.step(POLICY_DT);
     writePeople(rb, this.crowd);
 
-    this.caution = this.policy === "careful" ? carefulLimit(this.pose, this.crowd.people) : { limit: 1, person: -1, dist: Infinity };
+    this.caution = this.policy === "careful" ? carefulLimit(this.pose, this.crowd.people, this.floor) : { limit: 1, person: -1, dist: Infinity };
     this.last = this.pilot.command(this.pose, this.caution.limit);
     runner.command[0] = this.last.speed;
     runner.command[1] = 0;
@@ -147,7 +160,8 @@ export class RoomSim {
     await runner.decide();
 
     const t = runner.time;
-    this.monitor.update(t, this.crowd);
+    if (this.floor === 1) this.reachedUpper = true;
+    this.monitor.update(t, this.crowd, this.floor);
     if (this.draw) rb.body.redraw();
     this.decisions++;
     if (this.decisions % 2 === 0) this.record(t);

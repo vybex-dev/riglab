@@ -26,6 +26,9 @@ export type RunResult = {
   nearMisses: NearMiss[];
   /** Closest any person came to the robot (m); Infinity when there were no people. */
   minGap: number;
+  /** True when the room has a second floor, and whether the robot got up onto it. */
+  floors: boolean;
+  climbed: boolean;
   /** Contact onsets under the first, stricter counting rule (0.3 s merge for everything). */
   rawContacts: number;
   pathLength: number;
@@ -75,6 +78,8 @@ export async function runBatch(o: BatchOptions): Promise<RunResult[]> {
           collisions: sim.monitor.collisions.slice(),
           nearMisses: sim.monitor.nearMisses.slice(),
           minGap: sim.monitor.minGap,
+          floors: layout.floors !== null,
+          climbed: sim.reachedUpper,
           rawContacts: sim.monitor.rawContacts,
           pathLength: sim.path.length,
           nPeople: sim.crowd.people.length,
@@ -96,6 +101,9 @@ export type Summary = {
   policy: PolicyName;
   runs: number;
   reached: number;
+  /** Runs in a room with a second floor, and how many of them got up onto it. */
+  floorRuns: number;
+  climbed: number;
   falls: number;
   timeouts: number;
   /** Collisions, each touch counted once. */
@@ -128,6 +136,8 @@ export function summarize(results: RunResult[], policy: PolicyName): Summary {
     policy,
     runs: rs.length,
     reached: reached.length,
+    floorRuns: rs.filter((r) => r.floors).length,
+    climbed: rs.filter((r) => r.climbed).length,
     falls: rs.filter((r) => r.outcome === "fell").length,
     timeouts: rs.filter((r) => r.outcome === "timeout").length,
     collisions: all.length,
@@ -175,8 +185,18 @@ export function describeRun(r: RunResult): string {
   return `${r.policy.toUpperCase()} seed ${r.seed}: ${outcome}; ${people.length} person touch${people.length === 1 ? "" : "es"}, ${other} furniture/wall, ${r.nearMisses.length} near-miss${r.nearMisses.length === 1 ? "" : "es"}`;
 }
 
-/** What the numbers do and do not mean. Shown under every report. */
-export const REPORT_LIMITS = [
+/** What the numbers do and do not mean. Shown under every report; `room` adds the lines that only matter with a second floor. */
+export function reportLimits(room: RoomSpec): string[] {
+  return room.floor ? [...REPORT_LIMITS, ...FLOOR_LIMITS_TEXT] : REPORT_LIMITS;
+}
+
+const FLOOR_LIMITS_TEXT = [
+  "Second floor: people are split between the floors (the ground floor gets the odd one) and never use the stairs or ramp, so the robot meets nobody on the link itself.",
+  "On the stairs or ramp both pilots hold 0.55 m/s, because slower than that the policy stalls on steep terrain. CAREFUL counts only people on the floor the robot is on, and nobody while it is on the stairs or ramp.",
+  "The stairs or ramp are 1.8 m wide with solid side walls, and the second floor has a railing along its open edge, so a fall off an edge cannot happen in this model. The floor is a solid raised platform, at most 0.96 m up.",
+];
+
+const REPORT_LIMITS = [
   "CAREFUL slows from 3 m and stops at 1.2 m (centre to centre) for a person within 75 degrees of where it faces. These numbers were fixed before any run and have not been tuned.",
   "The robot's arms collide with nothing in this model, so an arm swinging into a person is not counted.",
   "People never react to the robot, and they are kinematic: they do not yield, so a touch can push the robot hard.",
@@ -195,6 +215,7 @@ export function reportRows(S: Summary[]): string[][] {
   return [
     ["", "NAIVE", "CAREFUL"],
     row("Reached the goal", (s) => `${s.reached}/${s.runs}`),
+    ...(S[0].floorRuns > 0 ? [row("  got up onto the second floor", (s) => `${s.climbed}/${s.runs}`)] : []),
     row("Falls", (s) => `${s.falls}`),
     row("  right after a person touch", (s) => `${s.fallsAfterPersonTouch}`),
     row("Timed out", (s) => `${s.timeouts}`),
@@ -215,8 +236,11 @@ export function reportRows(S: Summary[]): string[][] {
 export function coverageNotes(results: RunResult[], room: RoomSpec): string[] {
   const out: string[] = [];
   const seeds = [...new Set(results.map((r) => r.seed))];
-  const trimmed = seeds.filter((sd) => buildLayout(room, sd).notes.length > 0).length;
+  const layouts = seeds.map((sd) => buildLayout(room, sd));
+  const trimmed = layouts.filter((l) => l.notes.some((n) => n.startsWith("Placed"))).length;
   if (trimmed) out.push(`In ${trimmed} of ${seeds.length} layouts some furniture did not fit without blocking the way and was left out.`);
+  // notes about the second floor itself (for example "lowered to fit") are the same for every seed: say them once
+  for (const n of new Set(layouts.flatMap((l) => l.notes.filter((x) => !x.startsWith("Placed"))))) out.push(n);
   const fewer = seeds.filter((sd) => results.some((r) => r.seed === sd && r.nPeople < room.people)).length;
   if (fewer) out.push(`In ${fewer} of ${seeds.length} variations fewer than the ${room.people} people asked for fitted in the room.`);
   if (room.people === 0) out.push("There are no people in this room, so NAIVE and CAREFUL behave the same.");
@@ -260,7 +284,7 @@ export function reportText(results: RunResult[], room: RoomSpec, sentence: strin
     ...plainReading(S).map((l) => "- " + l),
     "",
     "How to read this",
-    ...REPORT_LIMITS.map((l) => "- " + l),
+    ...reportLimits(room).map((l) => "- " + l),
   ];
   return lines.join("\n");
 }

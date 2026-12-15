@@ -5,10 +5,12 @@
 //     but with a smaller body radius),
 //   - a push away from other people and from furniture and walls, growing sharply when close,
 //   - a hard rule that they are never inside furniture or a wall, and never inside each other.
+// With a second floor, some people walk on each floor (the ground floor gets the odd one). Each stays on
+// its own floor: the stairs or ramp are a solid wall to them, and they never use it.
 // People do NOT react to the robot at all. That is on purpose: it is what the robot is tested against.
 // Same layout, count and seed always give the same walk. Pure code, no DOM, no physics.
-import { gridFor, makeRng, type Rng, type RoomLayout } from "./roomLayout.ts";
-import { Path, distToRect, planCells, smoothPath, type Pt } from "./roomPlan.ts";
+import { gridFor, makeRng, obstacles, type Rng, type RoomLayout } from "./roomLayout.ts";
+import { Path, distToRect, planCells, smoothPath, type Pt, type Rect } from "./roomPlan.ts";
 
 export const PERSON_RADIUS = 0.22;
 export const PERSON_HEIGHT = 1.64;
@@ -23,6 +25,8 @@ const PLAN_PERSON = { hard: 0.32, soft: 0.6, softWeight: 1.5 };
 
 export type Person = {
   id: number;
+  /** 0 = ground floor, 1 = second floor. */
+  floor: 0 | 1;
   x: number;
   y: number;
   vx: number;
@@ -40,39 +44,49 @@ export class Crowd {
   readonly people: Person[] = [];
   private readonly layout: RoomLayout;
   private readonly rng: Rng;
+  /** What blocks walking on each floor (furniture, platform, stairs). */
+  private readonly obs: [Rect[], Rect[]];
 
   constructor(layout: RoomLayout, count: number, seed: number) {
     this.layout = layout;
     this.rng = makeRng(seed * 104729 + 7);
-    const grid = gridFor(layout);
+    this.obs = [obstacles(layout, 0), obstacles(layout, 1)];
+    const plan = layout.floors;
     for (let i = 0; i < count; i++) {
+      const floor: 0 | 1 = plan && i % 2 === 1 ? 1 : 0;
+      const grid = gridFor(layout, floor);
+      // keep people off the places the robot starts, arrives and leaves a floor (only the first two exist without a second floor)
+      const ends: [Pt, number][] = plan ? (floor === 0 ? [[layout.start, 1.5], [plan.approach, 1.2]] : [[plan.landing, 1.2], [layout.goal, 1.2]]) : [[layout.start, 1.5], [layout.goal, 1.2]];
       let p: Pt | null = null;
       for (let tries = 0; tries < 400 && !p; tries++) {
-        const c = this.freePoint(0.5);
-        const farFromEnds = Math.hypot(c.x - layout.start.x, c.y - layout.start.y) > 1.5 && Math.hypot(c.x - layout.goal.x, c.y - layout.goal.y) > 1.2;
-        const farFromOthers = this.people.every((o) => Math.hypot(o.x - c.x, o.y - c.y) > 0.8);
+        const c = this.freePoint(0.5, floor);
+        const farFromEnds = ends.every(([e, r]) => Math.hypot(c.x - e.x, c.y - e.y) > r);
+        const farFromOthers = this.people.every((o) => o.floor !== floor || Math.hypot(o.x - c.x, o.y - c.y) > 0.8);
         if (farFromEnds && farFromOthers && grid.clearanceAt(c) >= 0.5) p = c;
       }
-      if (!p) break; // no space left for more people
-      this.people.push({ id: i, x: p.x, y: p.y, vx: 0, vy: 0, pref: Math.min(1.4, Math.max(0.8, 1.1 + 0.15 * (this.rng() + this.rng() + this.rng() - 1.5) * 2)), route: null, s: 0, target: p, pause: 0 });
+      if (!p) {
+        if (plan) continue; // no space on this floor: the other floor may still have room
+        break; // (single floor: stop here, as in stage 3, so its walks stay reproducible)
+      }
+      this.people.push({ id: i, floor, x: p.x, y: p.y, vx: 0, vy: 0, pref: Math.min(1.4, Math.max(0.8, 1.1 + 0.15 * (this.rng() + this.rng() + this.rng() - 1.5) * 2)), route: null, s: 0, target: p, pause: 0 });
     }
     for (const person of this.people) this.newTarget(person);
   }
 
-  private freePoint(clear: number): Pt {
+  private freePoint(clear: number, floor: 0 | 1): Pt {
     const { length, width } = this.layout;
-    const grid = gridFor(this.layout);
+    const grid = gridFor(this.layout, floor);
     for (let tries = 0; tries < 200; tries++) {
       const p = { x: this.rng.range(clear, length - clear), y: this.rng.range(-width / 2 + clear, width / 2 - clear) };
       if (grid.clearanceAt(p) >= clear) return p;
     }
-    return { x: length / 2, y: 0 };
+    return { x: floor === 1 && this.layout.floors ? (this.layout.floors.x2 + length) / 2 : length / 2, y: 0 };
   }
 
   private newTarget(p: Person) {
-    const grid = gridFor(this.layout);
+    const grid = gridFor(this.layout, p.floor);
     for (let tries = 0; tries < 12; tries++) {
-      const t = this.freePoint(0.5);
+      const t = this.freePoint(0.5, p.floor);
       if (Math.hypot(t.x - p.x, t.y - p.y) < 2) continue;
       const cells = planCells(grid, { x: p.x, y: p.y }, t, PLAN_PERSON);
       if (!cells) continue;
@@ -121,6 +135,7 @@ export class Crowd {
       for (let j = 0; j < people.length; j++) {
         if (j === i) continue;
         const o = people[j];
+        if (o.floor !== p.floor) continue; // people on the other floor are not there for them
         const dx = p.x - o.x;
         const dy = p.y - o.y;
         const d = Math.hypot(dx, dy) || 1e-6;
@@ -128,7 +143,7 @@ export class Crowd {
         ax[i] += (f * dx) / d;
         ay[i] += (f * dy) / d;
       }
-      for (const r of L.items) {
+      for (const r of this.obs[p.floor]) {
         const nx = Math.min(r.x + r.hx, Math.max(r.x - r.hx, p.x));
         const ny = Math.min(r.y + r.hy, Math.max(r.y - r.hy, p.y));
         const dx = p.x - nx;
@@ -173,7 +188,7 @@ export class Crowd {
     for (const p of people) {
       p.x = Math.min(L.length - R, Math.max(R, p.x));
       p.y = Math.min(L.width / 2 - R, Math.max(-L.width / 2 + R, p.y));
-      for (const r of L.items) {
+      for (const r of this.obs[p.floor]) {
         if (distToRect(p.x, p.y, r) >= R) continue;
         const nx = Math.min(r.x + r.hx, Math.max(r.x - r.hx, p.x));
         const ny = Math.min(r.y + r.hy, Math.max(r.y - r.hy, p.y));
@@ -211,6 +226,7 @@ export class Crowd {
       for (let j = i + 1; j < people.length; j++) {
         const a = people[i];
         const b = people[j];
+        if (a.floor !== b.floor) continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const d = Math.hypot(dx, dy);
