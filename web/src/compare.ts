@@ -13,19 +13,41 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as ort from "onnxruntime-web/wasm";
 import { PhysicsBody, stageTheme } from "./physicsBody.ts";
 import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
-import { EXTREME_LIMITS, LIMITS, PRESETS, challengeFromQuery, challengeToQuery, cleanChallenge, type Challenge, type Ground } from "./challenge.ts";
+import {
+  EXTREME_LIMITS,
+  LIMITS,
+  PRESETS,
+  challengeFromQuery,
+  challengeToQuery,
+  cleanChallenge,
+  type Challenge,
+  type Ground,
+} from "./challenge.ts";
 import { buildWorld } from "./terrain.ts";
+import { finishBoot, loadBinary } from "./boot.ts";
 import { FallDetector, type Verdict } from "./fallDetector.ts";
 import { REASON_TEXT, describeChallenge, downloadText } from "./crashLog.ts";
 import { AiError, askAi, warmAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import { Telemetry } from "./compareCharts.ts";
 import { feedPendingModel } from "./cloudModel.ts";
-import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, createScanOverlay, skyTexture, type ViewName } from "./compareStage.ts";
+import {
+  FOG_COLOR,
+  VIEWS,
+  VIEW_NAMES,
+  addCourseMarkers,
+  createScanOverlay,
+  skyTexture,
+  type ViewName,
+} from "./compareStage.ts";
 
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
 ort.env.wasm.numThreads = 1;
+ort.env.wasm.wasmBinary = await loadBinary(
+  "ort",
+  base + "ort/ort-wasm-simd-threaded.wasm",
+);
 const DT = 0.02,
   SHOVE_STEPS = 5, // a shove lasts 5 decisions = 0.1 s
   COOLDOWN_S = 1,
@@ -33,13 +55,18 @@ const DT = 0.02,
   SUITE_RATE = 8, // the benchmark runs this much faster than real time
   SUITE_CAP_S = 45, // longest a benchmark scenario may take (simulated seconds)
   SUITE_OPEN_CAP_S = 12; // scenarios with no finish line just have to stay up this long
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = <T extends HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 type Version = { id: string; label: string; file: string; card?: string };
 const baseXml = await (await fetch(base + "models/riglab.xml")).text();
-const spec = (await (await fetch(base + "models/policy_spec.json")).json()) as PolicySpec;
-const manifest = (await (await fetch(base + "models/policies.json")).json()) as { default: string; versions: Version[] };
+const spec = (await (
+  await fetch(base + "models/policy_spec.json")
+).json()) as PolicySpec;
+const manifest = (await (
+  await fetch(base + "models/policies.json")
+).json()) as { default: string; versions: Version[] };
 stageTheme.floor = 0xd5dbe1;
 stageTheme.gridMajor = 0xb4bdc6;
 stageTheme.gridMinor = 0xc9d0d7;
@@ -91,7 +118,8 @@ class Lane {
   shoveLeft = 0;
   lastShove = -9;
   scanOverlay?: ReturnType<typeof createScanOverlay>;
-  tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null = null;
+  tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null =
+    null;
   private readonly el = new Map<string, HTMLElement>();
 
   constructor(view: HTMLElement, key: string, idx: number) {
@@ -132,7 +160,18 @@ class Lane {
     });
     new ResizeObserver(() => this.fit()).observe(view);
     this.fit();
-    for (const id of ["state", "why", "time", "dist", "speed", "up", "h", "prog", "push"]) this.el.set(id, $(`${key}-${id}`));
+    for (const id of [
+      "state",
+      "why",
+      "time",
+      "dist",
+      "speed",
+      "up",
+      "h",
+      "prog",
+      "push",
+    ])
+      this.el.set(id, $(`${key}-${id}`));
   }
   fit() {
     const w = this.view.clientWidth,
@@ -146,7 +185,9 @@ class Lane {
   }
   infer = async (obs: Float32Array) => {
     const s = this.session!;
-    const out = await s.run({ [s.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]) });
+    const out = await s.run({
+      [s.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]),
+    });
     return out[s.outputNames[0]].data as Float32Array;
   };
   get done() {
@@ -158,7 +199,9 @@ class Lane {
     this.body?.dispose();
     this.body = next;
     // Tidy the scene: no debug axes, shadows on, a start line and a finish gantry.
-    next.root.children.filter((o) => o instanceof THREE.AxesHelper).forEach((o) => o.removeFromParent());
+    next.root.children
+      .filter((o) => o instanceof THREE.AxesHelper)
+      .forEach((o) => o.removeFromParent());
     addCourseMarkers(next.root, c, world.goalX, world.spawnLift);
     next.root.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -168,7 +211,13 @@ class Lane {
     });
     this.scanOverlay = createScanOverlay(next.root);
     this.scene.add(next.root);
-    this.runner = new PolicyRunner(next.mujoco, next.model, next.data, spec, this.infer);
+    this.runner = new PolicyRunner(
+      next.mujoco,
+      next.model,
+      next.data,
+      spec,
+      this.infer,
+    );
     this.runner.lift = world.spawnLift;
     this.goalX = world.goalX;
     this.detector = new FallDetector(next.mujoco, next.model, next.data);
@@ -176,7 +225,12 @@ class Lane {
     this.reset(spd);
   }
   syncScan() {
-    if (this.scanOverlay && this.runner) this.scanOverlay.sync(this.runner.scanStarts, this.runner.scanHits, showScan);
+    if (this.scanOverlay && this.runner)
+      this.scanOverlay.sync(
+        this.runner.scanStarts,
+        this.runner.scanHits,
+        showScan,
+      );
   }
   reset(spd: number) {
     if (!this.body || !this.runner) return;
@@ -194,13 +248,20 @@ class Lane {
   /** One 20 ms decision. Returns the status after it, or null if this robot is already done. */
   async decide(spd: number) {
     if (!this.runner || !this.body || this.done) return null;
-    this.body.data.xfrc_applied[6 * this.torso] = this.shoveLeft > 0 ? shoveN : 0;
+    this.body.data.xfrc_applied[6 * this.torso] =
+      this.shoveLeft > 0 ? shoveN : 0;
     if (this.shoveLeft > 0) this.shoveLeft--;
     await this.runner.decide();
     this.syncScan();
     const s = this.runner.status();
-    this.verdict = this.detector!.check(this.runner.time, s.upright, s.height, spd);
-    if (this.goalX !== null && this.body.data.qpos[0] >= this.goalX) this.finishedAt = this.runner.time;
+    this.verdict = this.detector!.check(
+      this.runner.time,
+      s.upright,
+      s.height,
+      spd,
+    );
+    if (this.goalX !== null && this.body.data.qpos[0] >= this.goalX)
+      this.finishedAt = this.runner.time;
     if (this.done) this.body.data.xfrc_applied.fill(0);
     return s;
   }
@@ -208,7 +269,13 @@ class Lane {
     return this.body?.data.qpos[0] ?? 0;
   }
   get tone(): "idle" | "run" | "fell" | "done" {
-    return this.verdict ? "fell" : this.finishedAt !== null ? "done" : running && simTime > 0 ? "run" : "idle";
+    return this.verdict
+      ? "fell"
+      : this.finishedAt !== null
+        ? "done"
+        : running && simTime > 0
+          ? "run"
+          : "idle";
   }
   offset() {
     return this.camera.position.clone().sub(this.controls.target);
@@ -217,10 +284,16 @@ class Lane {
     const to = new THREE.Spherical().setFromVector3(VIEWS[name]);
     if (reduceMotion) {
       this.tween = null;
-      this.camera.position.copy(this.controls.target).add(new THREE.Vector3().setFromSpherical(to));
+      this.camera.position
+        .copy(this.controls.target)
+        .add(new THREE.Vector3().setFromSpherical(to));
       return;
     }
-    this.tween = { from: new THREE.Spherical().setFromVector3(this.offset()), to, t0: performance.now() };
+    this.tween = {
+      from: new THREE.Spherical().setFromVector3(this.offset()),
+      to,
+      t0: performance.now(),
+    };
   }
   private text(id: string, v: string) {
     const e = this.el.get(id)!;
@@ -237,7 +310,8 @@ class Lane {
     if (this.hud.dataset.tone !== tone) this.hud.dataset.tone = tone;
     let label = "Ready";
     if (this.verdict) label = `Fell at ${this.verdict.time.toFixed(1)} s`;
-    else if (this.finishedAt !== null) label = `Finished in ${this.finishedAt.toFixed(1)} s`;
+    else if (this.finishedAt !== null)
+      label = `Finished in ${this.finishedAt.toFixed(1)} s`;
     else if (tone === "run") label = "Walking";
     else if (simTime > 0) label = "Paused";
     this.text("state", label);
@@ -252,10 +326,16 @@ class Lane {
     this.text("speed", Math.max(0, this.body.data.qvel[0]).toFixed(2));
     this.text("up", s.upright.toFixed(2));
     this.text("h", Math.max(0, s.height).toFixed(2));
-    this.el.get("prog")!.style.width = this.goalX ? `${Math.max(0, Math.min(1, q[0] / this.goalX)) * 100}%` : "0%";
+    this.el.get("prog")!.style.width = this.goalX
+      ? `${Math.max(0, Math.min(1, q[0] / this.goalX)) * 100}%`
+      : "0%";
     const pushEl = this.el.get("push")!;
-    const showPush = (!this.done && simTime - this.lastShove < 0.5) || performance.now() < pushBannerUntil;
-    if (showPush) pushEl.textContent = performance.now() < pushBannerUntil ? pushBannerText : "Shoved";
+    const showPush =
+      (!this.done && simTime - this.lastShove < 0.5) ||
+      performance.now() < pushBannerUntil;
+    if (showPush)
+      pushEl.textContent =
+        performance.now() < pushBannerUntil ? pushBannerText : "Shoved";
     pushEl.classList.toggle("on", showPush);
 
     // camera follows the robot
@@ -269,7 +349,11 @@ class Lane {
       let dTheta = to.theta - from.theta;
       dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta)); // shortest way round
       off = new THREE.Vector3().setFromSpherical(
-        new THREE.Spherical(from.radius + (to.radius - from.radius) * e, from.phi + (to.phi - from.phi) * e, from.theta + dTheta * e),
+        new THREE.Spherical(
+          from.radius + (to.radius - from.radius) * e,
+          from.phi + (to.phi - from.phi) * e,
+          from.theta + dTheta * e,
+        ),
       );
       if (k >= 1) this.tween = null;
     } else off = this.offset();
@@ -294,19 +378,31 @@ const idle = async () => {
 let locks = 0;
 let suite: { cancel: boolean } | null = null;
 const lockables = () =>
-  document.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+  document.querySelectorAll<
+    | HTMLButtonElement
+    | HTMLInputElement
+    | HTMLSelectElement
+    | HTMLTextAreaElement
+  >(
     ".rail button, .rail select, .rail input, .rail textarea, .dock button, .lh select, .lh input, .swap, .tele button",
   );
 function applyLock() {
   const off = locks > 0 || !!suite;
-  lockables().forEach((e) => (e.disabled = off && !e.hasAttribute("data-keep")));
+  lockables().forEach(
+    (e) => (e.disabled = off && !e.hasAttribute("data-keep")),
+  );
 }
 const lock = (on: boolean) => {
   locks += on ? 1 : -1;
   applyLock();
 };
 
-const runLabel = () => (lanes.every((l) => l.done) ? "Run again" : simTime > 0 ? "Resume" : "Run both");
+const runLabel = () =>
+  lanes.every((l) => l.done)
+    ? "Run again"
+    : simTime > 0
+      ? "Resume"
+      : "Run both";
 function setRunning(on: boolean) {
   running = on;
   const b = $("run");
@@ -317,23 +413,36 @@ function setRunning(on: boolean) {
 // ------------------------------------------------------------------ models
 const uploaded: (ort.InferenceSession | undefined)[] = [undefined, undefined];
 const uploadName = ["", ""];
-const versions = new Map<string, Version>(manifest.versions.map((v) => [v.id, v]));
+const versions = new Map<string, Version>(
+  manifest.versions.map((v) => [v.id, v]),
+);
 const sel = [$<HTMLSelectElement>("selA"), $<HTMLSelectElement>("selB")];
-for (const s of sel) manifest.versions.forEach((v) => s.add(new Option(v.label, v.id)));
+for (const s of sel)
+  manifest.versions.forEach((v) => s.add(new Option(v.label, v.id)));
 sel[0].value = manifest.default;
-sel[1].value = (manifest.versions.find((v) => v.id !== manifest.default) ?? manifest.versions[0]).id;
-const modelLabel = (i: number) => (sel[i].value === "upload" ? `Your model: ${uploadName[i]}` : sel[i].selectedOptions[0].text);
+sel[1].value = (
+  manifest.versions.find((v) => v.id !== manifest.default) ??
+  manifest.versions[0]
+).id;
+const modelLabel = (i: number) =>
+  sel[i].value === "upload"
+    ? `Your model: ${uploadName[i]}`
+    : sel[i].selectedOptions[0].text;
 const shortName = (i: number) => modelLabel(i).replace(/\s*\(.*\)\s*$/, "");
 const SLOT = ["A", "B"];
 
 async function assignModel(i: number) {
   if (sel[i].value === "upload") {
     lanes[i].session = uploaded[i];
-    $(`card${SLOT[i]}`).textContent = "Runs on your device only. Nothing is uploaded.";
+    $(`card${SLOT[i]}`).textContent =
+      "Runs on your device only. Nothing is uploaded.";
     return;
   }
   const v = versions.get(sel[i].value)!;
-  lanes[i].session = await ort.InferenceSession.create(base + "models/policies/" + v.file, { executionProviders: ["wasm"] });
+  const bytes = await loadBinary("policy", base + "models/policies/" + v.file);
+  lanes[i].session = await ort.InferenceSession.create(bytes, {
+    executionProviders: ["wasm"],
+  });
   $(`card${SLOT[i]}`).textContent = v.card ?? "";
 }
 
@@ -376,9 +485,17 @@ for (const i of [0, 1]) {
     note.className = "note";
     note.textContent = "Checking the model...";
     try {
-      const s = await ort.InferenceSession.create(new Uint8Array(await f.arrayBuffer()), { executionProviders: ["wasm"] });
+      const s = await ort.InferenceSession.create(
+        new Uint8Array(await f.arrayBuffer()),
+        { executionProviders: ["wasm"] },
+      );
       const n = spec.observation.total;
-      const out = await s.run({ [s.inputNames[0]]: new ort.Tensor("float32", new Float32Array(n), [1, n]) });
+      const out = await s.run({
+        [s.inputNames[0]]: new ort.Tensor("float32", new Float32Array(n), [
+          1,
+          n,
+        ]),
+      });
       if (out[s.outputNames[0]].data.length !== 12) throw new Error("output");
       uploaded[i] = s;
       uploadName[i] = f.name;
@@ -413,27 +530,84 @@ $("swap").onclick = async () => {
 };
 
 // ------------------------------------------------------------------ the scenario controls (same fields as the Simulator)
-type Slider = { key: keyof Challenge; label: string; grounds: Ground[]; step: number; digits: number; unit: string };
+type Slider = {
+  key: keyof Challenge;
+  label: string;
+  grounds: Ground[];
+  step: number;
+  digits: number;
+  unit: string;
+};
 const ALL: Ground[] = ["flat", "stairs", "slope", "mountain", "rough"];
 const SLIDERS: Slider[] = [
-  { key: "steps", label: "Number of stairs", grounds: ["stairs"], step: 1, digits: 0, unit: "" },
-  { key: "rise_cm", label: "Stair height", grounds: ["stairs"], step: 0.5, digits: 1, unit: " cm" },
-  { key: "tread_cm", label: "Stair depth", grounds: ["stairs"], step: 1, digits: 0, unit: " cm" },
-  { key: "slope_deg", label: "Steepness", grounds: ["slope", "mountain"], step: 0.5, digits: 1, unit: "\u00b0" },
-  { key: "rough_cm", label: "Bump size", grounds: ["rough", "mountain"], step: 0.5, digits: 1, unit: " cm" },
-  { key: "grip", label: "Grip (1 = normal)", grounds: ALL, step: 0.05, digits: 2, unit: "" },
+  {
+    key: "steps",
+    label: "Number of stairs",
+    grounds: ["stairs"],
+    step: 1,
+    digits: 0,
+    unit: "",
+  },
+  {
+    key: "rise_cm",
+    label: "Stair height",
+    grounds: ["stairs"],
+    step: 0.5,
+    digits: 1,
+    unit: " cm",
+  },
+  {
+    key: "tread_cm",
+    label: "Stair depth",
+    grounds: ["stairs"],
+    step: 1,
+    digits: 0,
+    unit: " cm",
+  },
+  {
+    key: "slope_deg",
+    label: "Steepness",
+    grounds: ["slope", "mountain"],
+    step: 0.5,
+    digits: 1,
+    unit: "\u00b0",
+  },
+  {
+    key: "rough_cm",
+    label: "Bump size",
+    grounds: ["rough", "mountain"],
+    step: 0.5,
+    digits: 1,
+    unit: " cm",
+  },
+  {
+    key: "grip",
+    label: "Grip (1 = normal)",
+    grounds: ALL,
+    step: 0.05,
+    digits: 2,
+    unit: "",
+  },
 ];
 const rangeOf = (key: keyof Challenge): readonly [number, number] => {
   const src = unclamped ? EXTREME_LIMITS : LIMITS;
-  return key === "slope_deg" && challenge.ground === "mountain" ? src.mountain_slope_deg : (src as Record<string, readonly [number, number]>)[key];
+  return key === "slope_deg" && challenge.ground === "mountain"
+    ? src.mountain_slope_deg
+    : (src as Record<string, readonly [number, number]>)[key];
 };
 const paint = (input: HTMLInputElement) => {
   const lo = Number(input.min),
     hi = Number(input.max);
-  input.style.setProperty("--p", `${hi > lo ? ((Number(input.value) - lo) / (hi - lo)) * 100 : 0}%`);
+  input.style.setProperty(
+    "--p",
+    `${hi > lo ? ((Number(input.value) - lo) / (hi - lo)) * 100 : 0}%`,
+  );
 };
 
-const fieldEls = new Map<keyof Challenge, { row: HTMLElement; input: HTMLInputElement; out: HTMLElement; def: Slider }>();
+const fieldEls = new Map<
+  keyof Challenge,
+  { row: HTMLElement; input: HTMLInputElement; out: HTMLElement; def: Slider }
+>();
 for (const def of SLIDERS) {
   const row = document.createElement("div");
   row.className = "f";
@@ -458,13 +632,27 @@ const presetSel = $<HTMLSelectElement>("preset");
 Object.keys(PRESETS).forEach((n) => presetSel.add(new Option(n, n)));
 presetSel.add(new Option("Custom", "__custom"));
 const sameGround = (a: Challenge, b: Challenge) =>
-  (Object.keys(a) as (keyof Challenge)[]).every((k) => k === "speed_mps" || k === "note" || a[k] === b[k]);
+  (Object.keys(a) as (keyof Challenge)[]).every(
+    (k) => k === "speed_mps" || k === "note" || a[k] === b[k],
+  );
 
 /** Make the controls show the current challenge (and hide the ones that do not apply). */
 function showChallenge(changes: string[] = []) {
-  document.querySelectorAll<HTMLButtonElement>("#groundChips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.g === challenge.ground)));
-  $("dirChips").hidden = challenge.ground !== "stairs" && challenge.ground !== "slope";
-  document.querySelectorAll<HTMLButtonElement>("#dirChips button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.d === challenge.direction)));
+  document
+    .querySelectorAll<HTMLButtonElement>("#groundChips button")
+    .forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.g === challenge.ground)),
+    );
+  $("dirChips").hidden =
+    challenge.ground !== "stairs" && challenge.ground !== "slope";
+  document
+    .querySelectorAll<HTMLButtonElement>("#dirChips button")
+    .forEach((b) =>
+      b.setAttribute(
+        "aria-pressed",
+        String(b.dataset.d === challenge.direction),
+      ),
+    );
   for (const { row, input, out, def } of fieldEls.values()) {
     const [lo, hi] = rangeOf(def.key);
     input.min = String(lo);
@@ -479,9 +667,12 @@ function showChallenge(changes: string[] = []) {
   syncSpeed();
   $<HTMLInputElement>("unclamped").checked = unclamped;
   $<HTMLInputElement>("seed").value = String(challenge.seed);
-  $("seedRow").hidden = challenge.ground !== "rough" && challenge.ground !== "mountain";
+  $("seedRow").hidden =
+    challenge.ground !== "rough" && challenge.ground !== "mountain";
   $<HTMLTextAreaElement>("json").value = JSON.stringify(challenge);
-  const match = Object.keys(PRESETS).find((n) => sameGround(PRESETS[n], challenge));
+  const match = Object.keys(PRESETS).find((n) =>
+    sameGround(PRESETS[n], challenge),
+  );
   presetSel.value = match ?? "__custom";
   const note = $("changes");
   note.className = changes.length ? "note warn" : "note";
@@ -503,35 +694,53 @@ async function setChallenge(input: unknown, extra: string[] = []) {
 async function applyFields() {
   lastAiAnswer = null;
   const next: Record<string, unknown> = { ...challenge, speed_mps: speed };
-  for (const { input, def } of fieldEls.values()) next[def.key] = Number(input.value);
+  for (const { input, def } of fieldEls.values())
+    next[def.key] = Number(input.value);
   next.seed = Number($<HTMLInputElement>("seed").value);
   next.note = "";
   await setChallenge(next);
 }
 presetSel.onchange = () => {
   lastAiAnswer = null;
-  if (presetSel.value !== "__custom") void setChallenge(PRESETS[presetSel.value]);
+  if (presetSel.value !== "__custom")
+    void setChallenge(PRESETS[presetSel.value]);
 };
-document.querySelectorAll<HTMLButtonElement>("#groundChips button").forEach((b) => {
-  b.onclick = () => {
-    lastAiAnswer = null;
-    if (b.dataset.g === challenge.ground) return;
-    void setChallenge({ ...challenge, ground: b.dataset.g, speed_mps: speed, note: "" });
-  };
-});
-document.querySelectorAll<HTMLButtonElement>("#dirChips button").forEach((b) => {
-  b.onclick = () => {
-    lastAiAnswer = null;
-    void setChallenge({ ...challenge, direction: b.dataset.d, speed_mps: speed, note: "" });
-  };
-});
+document
+  .querySelectorAll<HTMLButtonElement>("#groundChips button")
+  .forEach((b) => {
+    b.onclick = () => {
+      lastAiAnswer = null;
+      if (b.dataset.g === challenge.ground) return;
+      void setChallenge({
+        ...challenge,
+        ground: b.dataset.g,
+        speed_mps: speed,
+        note: "",
+      });
+    };
+  });
+document
+  .querySelectorAll<HTMLButtonElement>("#dirChips button")
+  .forEach((b) => {
+    b.onclick = () => {
+      lastAiAnswer = null;
+      void setChallenge({
+        ...challenge,
+        direction: b.dataset.d,
+        speed_mps: speed,
+        note: "",
+      });
+    };
+  });
 $<HTMLInputElement>("unclamped").onchange = () => {
   unclamped = $<HTMLInputElement>("unclamped").checked;
   if (lastAiAnswer) {
     const res = challengeFromAnswer(lastAiAnswer, { unclamped });
     if (res.ok) {
       $("aiClamp").className = res.changes.length ? "note warn" : "note";
-      $("aiClamp").textContent = res.changes.length ? res.changes.join(" \u00b7 ") : "";
+      $("aiClamp").textContent = res.changes.length
+        ? res.changes.join(" \u00b7 ")
+        : "";
       void setChallenge(res.challenge, res.changes);
       return;
     }
@@ -540,7 +749,9 @@ $<HTMLInputElement>("unclamped").onchange = () => {
 };
 $<HTMLInputElement>("seed").onchange = () => void applyFields();
 $("newSeed").onclick = () => {
-  $<HTMLInputElement>("seed").value = String(Math.floor(Math.random() * 100000));
+  $<HTMLInputElement>("seed").value = String(
+    Math.floor(Math.random() * 100000),
+  );
   void applyFields();
 };
 
@@ -570,13 +781,18 @@ forceEl.oninput = () => {
   $("forceV").textContent = shoveN + " N";
   paint(forceEl);
 };
-document.querySelectorAll<HTMLButtonElement>("#autoChips button").forEach((b) => {
-  b.onclick = () => {
-    autoEvery = Number(b.dataset.s);
-    nextAuto = autoEvery > 0 ? Math.ceil((simTime + 0.01) / autoEvery) * autoEvery : 0;
-    document.querySelectorAll("#autoChips button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-  };
-});
+document
+  .querySelectorAll<HTMLButtonElement>("#autoChips button")
+  .forEach((b) => {
+    b.onclick = () => {
+      autoEvery = Number(b.dataset.s);
+      nextAuto =
+        autoEvery > 0 ? Math.ceil((simTime + 0.01) / autoEvery) * autoEvery : 0;
+      document
+        .querySelectorAll("#autoChips button")
+        .forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    };
+  });
 
 // words and photo: the AI fills the challenge; the person looks at it and presses Run
 const aiPhoto = $<HTMLInputElement>("aiPhoto");
@@ -607,7 +823,10 @@ $("aiAsk").onclick = async () => {
   status.className = "note";
   status.innerHTML = `<span class="ai-spin" aria-hidden="true"></span>Reading prompt \u2192 Scaling \u2192 Building`;
   try {
-    const answer = await askAi($<HTMLTextAreaElement>("aiText").value, aiPhoto.files?.[0] ?? null);
+    const answer = await askAi(
+      $<HTMLTextAreaElement>("aiText").value,
+      aiPhoto.files?.[0] ?? null,
+    );
     status.innerHTML = `<span class="ai-spin" aria-hidden="true"></span>Scaling to robot \u2192 Building`;
     const result = challengeFromAnswer(answer, { unclamped });
     if (!result.ok) throw new AiError(result.reason);
@@ -616,10 +835,14 @@ $("aiAsk").onclick = async () => {
     await setChallenge(result.challenge, result.changes);
     status.textContent = "Scenario built. Check it, then press Run both.";
     aiClamp.className = result.changes.length ? "note warn" : "note";
-    aiClamp.textContent = result.changes.length ? result.changes.join(" \u00b7 ") : "";
+    aiClamp.textContent = result.changes.length
+      ? result.changes.join(" \u00b7 ")
+      : "";
   } catch (e) {
     status.className = "note err";
-    status.textContent = (e instanceof AiError ? e.message : "Something went wrong.") + " You can pick a ready-made scenario instead.";
+    status.textContent =
+      (e instanceof AiError ? e.message : "Something went wrong.") +
+      " You can pick a ready-made scenario instead.";
     presetSel.focus();
   } finally {
     button.disabled = false;
@@ -634,7 +857,8 @@ $("loadJson").onclick = () => {
     $("changes").textContent = "That is not valid JSON.";
   }
 };
-$("copyJson").onclick = () => void navigator.clipboard?.writeText($<HTMLTextAreaElement>("json").value);
+$("copyJson").onclick = () =>
+  void navigator.clipboard?.writeText($<HTMLTextAreaElement>("json").value);
 $("shareLink").onclick = async () => {
   const url = `${location.origin}${location.pathname}${challengeToQuery(challenge, unclamped)}`;
   try {
@@ -677,16 +901,34 @@ const shove = () => {
 $("shove").onclick = shove;
 function setRate(r: number) {
   rate = r;
-  document.querySelectorAll("#rateGrp button").forEach((x) => x.setAttribute("aria-pressed", String(Number((x as HTMLElement).dataset.r) === r)));
+  document
+    .querySelectorAll("#rateGrp button")
+    .forEach((x) =>
+      x.setAttribute(
+        "aria-pressed",
+        String(Number((x as HTMLElement).dataset.r) === r),
+      ),
+    );
 }
-document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.onclick = () => setRate(Number(b.dataset.r))));
+document
+  .querySelectorAll<HTMLButtonElement>("#rateGrp button")
+  .forEach((b) => (b.onclick = () => setRate(Number(b.dataset.r))));
 
 // ------------------------------------------------------------------ camera
 function setView(v: ViewName) {
-  document.querySelectorAll("#viewGrp button").forEach((x) => x.setAttribute("aria-pressed", String((x as HTMLElement).dataset.v === v)));
+  document
+    .querySelectorAll("#viewGrp button")
+    .forEach((x) =>
+      x.setAttribute(
+        "aria-pressed",
+        String((x as HTMLElement).dataset.v === v),
+      ),
+    );
   lanes.forEach((l) => l.setView(v));
 }
-document.querySelectorAll<HTMLButtonElement>("#viewGrp button").forEach((b) => (b.onclick = () => setView(b.dataset.v as ViewName)));
+document
+  .querySelectorAll<HTMLButtonElement>("#viewGrp button")
+  .forEach((b) => (b.onclick = () => setView(b.dataset.v as ViewName)));
 const setLink = (on: boolean) => {
   linked = on;
   $("link").setAttribute("aria-pressed", String(on));
@@ -697,7 +939,15 @@ $<HTMLInputElement>("showScan").onchange = () => {
   lanes.forEach((l) => l.syncScan());
 };
 const zoom = (d: number) =>
-  lanes.forEach((l) => l.renderer.domElement.dispatchEvent(new WheelEvent("wheel", { deltaY: d * 240, bubbles: true, cancelable: true })));
+  lanes.forEach((l) =>
+    l.renderer.domElement.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: d * 240,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
 for (const [id, d] of [
   ["zoomIn", -1],
   ["zoomOut", 1],
@@ -709,14 +959,21 @@ for (const [id, d] of [
     zoom(d);
     t = window.setInterval(() => zoom(d), 70);
   };
-  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => clearInterval(t)));
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
+    b.addEventListener(ev, () => clearInterval(t)),
+  );
 }
 addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || $("results").hasAttribute("open")) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || $("results").hasAttribute("open"))
+    return;
   const tag = document.activeElement?.tagName ?? "";
   const k = e.key.toLowerCase();
   if (tag === "TEXTAREA" || tag === "SELECT") return;
-  if (tag === "INPUT" && (document.activeElement as HTMLInputElement).type !== "range") return;
+  if (
+    tag === "INPUT" &&
+    (document.activeElement as HTMLInputElement).type !== "range"
+  )
+    return;
   if (tag === "BUTTON" && (k === " " || k === "enter")) return; // let the focused button take it
   if (k === " ") {
     e.preventDefault();
@@ -742,17 +999,31 @@ const resOf = (l: Lane): Res => ({
 function better(a: Res, b: Res): 0 | 1 | null {
   const rank = { finished: 2, survived: 1, fell: 0 } as const;
   if (a.kind !== b.kind) return rank[a.kind] > rank[b.kind] ? 0 : 1;
-  if (a.kind === "finished") return Math.abs(a.time - b.time) < 0.05 ? null : a.time < b.time ? 0 : 1;
+  if (a.kind === "finished")
+    return Math.abs(a.time - b.time) < 0.05 ? null : a.time < b.time ? 0 : 1;
   if (Math.abs(a.dist - b.dist) > 0.05) return a.dist > b.dist ? 0 : 1;
-  if (a.kind === "fell" && Math.abs(a.time - b.time) > 0.2) return a.time > b.time ? 0 : 1;
+  if (a.kind === "fell" && Math.abs(a.time - b.time) > 0.2)
+    return a.time > b.time ? 0 : 1;
   return null;
 }
 
-type Outcome = { tone: "idle" | "live" | "win" | "loss" | "level"; head: string; sub: string; lead: 0 | 1 | null; final: boolean };
+type Outcome = {
+  tone: "idle" | "live" | "win" | "loss" | "level";
+  head: string;
+  sub: string;
+  lead: 0 | 1 | null;
+  final: boolean;
+};
 function outcome(): Outcome {
   const [a, b] = lanes;
   if (!simTime)
-    return { tone: "idle", head: "Same ground, same shoves", sub: "Press Run both to start the test. Both robots get every command at the same moment.", lead: null, final: false };
+    return {
+      tone: "idle",
+      head: "Same ground, same shoves",
+      sub: "Press Run both to start the test. Both robots get every command at the same moment.",
+      lead: null,
+      final: false,
+    };
   const ra = resOf(a),
     rb = resOf(b),
     w = better(ra, rb),
@@ -761,25 +1032,57 @@ function outcome(): Outcome {
   const N = (i: number) => `${SLOT[i]} (${shortName(i)})`;
   if (!final) {
     const parts = [a, b].flatMap((l, i) =>
-      l.verdict ? [`${N(i)} fell at ${l.verdict.time.toFixed(1)} s`] : l.finishedAt !== null ? [`${N(i)} finished in ${l.finishedAt.toFixed(1)} s`] : [],
+      l.verdict
+        ? [`${N(i)} fell at ${l.verdict.time.toFixed(1)} s`]
+        : l.finishedAt !== null
+          ? [`${N(i)} finished in ${l.finishedAt.toFixed(1)} s`]
+          : [],
     );
-    const head = w === null ? "Level so far" : `${SLOT[w]} leads${ra.kind === rb.kind && gap > 0.05 ? ` by ${gap.toFixed(2)} m` : ""}`;
-    return { tone: "live", head, sub: parts.join(". ") || (running ? "Both still walking." : "Paused."), lead: w, final: false };
+    const head =
+      w === null
+        ? "Level so far"
+        : `${SLOT[w]} leads${ra.kind === rb.kind && gap > 0.05 ? ` by ${gap.toFixed(2)} m` : ""}`;
+    return {
+      tone: "live",
+      head,
+      sub: parts.join(". ") || (running ? "Both still walking." : "Paused."),
+      lead: w,
+      final: false,
+    };
   }
   if (ra.kind === "finished" && rb.kind === "finished")
     return w === null
-      ? { tone: "level", head: "Dead heat", sub: `Both finished in about ${ra.time.toFixed(1)} s.`, lead: null, final: true }
-      : { tone: "win", head: `${SLOT[w]} wins by ${Math.abs(ra.time - rb.time).toFixed(1)} s`, sub: `${N(0)} ${ra.time.toFixed(1)} s, ${N(1)} ${rb.time.toFixed(1)} s.`, lead: w, final: true };
+      ? {
+          tone: "level",
+          head: "Dead heat",
+          sub: `Both finished in about ${ra.time.toFixed(1)} s.`,
+          lead: null,
+          final: true,
+        }
+      : {
+          tone: "win",
+          head: `${SLOT[w]} wins by ${Math.abs(ra.time - rb.time).toFixed(1)} s`,
+          sub: `${N(0)} ${ra.time.toFixed(1)} s, ${N(1)} ${rb.time.toFixed(1)} s.`,
+          lead: w,
+          final: true,
+        };
   if (ra.kind === "fell" && rb.kind === "fell")
     return {
       tone: w === null ? "level" : "loss",
-      head: w === null ? "Both fell together" : `Both fell. ${SLOT[w]} got further`,
+      head:
+        w === null ? "Both fell together" : `Both fell. ${SLOT[w]} got further`,
       sub: `${N(0)} fell at ${ra.time.toFixed(1)} s (${ra.dist.toFixed(2)} m). ${N(1)} fell at ${rb.time.toFixed(1)} s (${rb.dist.toFixed(2)} m).`,
       lead: w,
       final: true,
     };
   if (ra.kind === "survived" && rb.kind === "survived")
-    return { tone: w === null ? "level" : "win", head: w === null ? "Both stayed up" : `${SLOT[w]} got further`, sub: `${N(0)} ${ra.dist.toFixed(2)} m, ${N(1)} ${rb.dist.toFixed(2)} m.`, lead: w, final: true };
+    return {
+      tone: w === null ? "level" : "win",
+      head: w === null ? "Both stayed up" : `${SLOT[w]} got further`,
+      sub: `${N(0)} ${ra.dist.toFixed(2)} m, ${N(1)} ${rb.dist.toFixed(2)} m.`,
+      lead: w,
+      final: true,
+    };
   const f = ra.kind === "fell" ? 0 : 1;
   const [rw, rl] = f === 0 ? [rb, ra] : [ra, rb];
   return {
@@ -799,7 +1102,8 @@ const put = (id: string, v: string) => {
     $(id).textContent = v;
   }
 };
-const scenarioLine = () => `${cap1(describeChallenge(challenge))}, grip ${challenge.grip.toFixed(2)}, asked ${speed.toFixed(1)} m/s`;
+const scenarioLine = () =>
+  `${cap1(describeChallenge(challenge))}, grip ${challenge.grip.toFixed(2)}, asked ${speed.toFixed(1)} m/s`;
 function paintScenario() {
   const g = lanes[0].goalX;
   $("flag").hidden = g === null;
@@ -809,7 +1113,8 @@ function paintStrip() {
   const o = outcome();
   put("headline", o.head);
   put("subline", o.sub);
-  $("headline").dataset.tone = o.tone === "live" || o.tone === "level" ? "idle" : o.tone;
+  $("headline").dataset.tone =
+    o.tone === "live" || o.tone === "level" ? "idle" : o.tone;
   put("scenarioLine", scenarioLine());
   // pills in the lane headers
   lanes.forEach((_, i) => {
@@ -875,7 +1180,11 @@ function runReport() {
     })),
   };
 }
-$("export").onclick = () => downloadText(`riglab-compare-${Date.now().toString(36)}.json`, JSON.stringify(runReport(), null, 1));
+$("export").onclick = () =>
+  downloadText(
+    `riglab-compare-${Date.now().toString(36)}.json`,
+    JSON.stringify(runReport(), null, 1),
+  );
 
 // ------------------------------------------------------------------ the loop: both robots take the same 20 ms decision together
 async function catchUp() {
@@ -893,10 +1202,12 @@ async function catchUp() {
       status.forEach((s, i) => {
         if (!s) return;
         const l = lanes[i];
-        if (steps % SAMPLE_EVERY === 0 || l.done) tele.push(i, l.runner!.time, l.x, s.upright);
+        if (steps % SAMPLE_EVERY === 0 || l.done)
+          tele.push(i, l.runner!.time, l.x, s.upright);
         if (l.done) tele.end(i, l.runner!.time, l.verdict ? "fell" : "done");
       });
-      if (lanes.every((l) => l.done) || (maxSim !== null && simTime >= maxSim)) setRunning(false);
+      if (lanes.every((l) => l.done) || (maxSim !== null && simTime >= maxSim))
+        setRunning(false);
     }
     lanes.forEach((l) => l.body?.redraw());
   } catch (err) {
@@ -909,8 +1220,19 @@ async function catchUp() {
 }
 
 // ------------------------------------------------------------------ benchmark: every ready-made scenario, both models
-type Row = { name: string; challenge: Challenge; a: Res; b: Res; winner: 0 | 1 | null };
-type Suite = { created: string; models: string[]; disturbance: { shove_n: number; auto_s: number | null }; rows: Row[] };
+type Row = {
+  name: string;
+  challenge: Challenge;
+  a: Res;
+  b: Res;
+  winner: 0 | 1 | null;
+};
+type Suite = {
+  created: string;
+  models: string[];
+  disturbance: { shove_n: number; auto_s: number | null };
+  rows: Row[];
+};
 let lastSuite: Suite | null = null;
 
 async function runSuite() {
@@ -929,12 +1251,19 @@ async function runSuite() {
       await setChallenge(PRESETS[names[i]]);
       maxSim = lanes[0].goalX === null ? SUITE_OPEN_CAP_S : SUITE_CAP_S;
       setRunning(true);
-      while (running && !run.cancel) await new Promise((r) => setTimeout(r, 40));
+      while (running && !run.cancel)
+        await new Promise((r) => setTimeout(r, 40));
       setRunning(false);
       await idle();
       if (run.cancel) break;
       const [a, b] = lanes.map(resOf);
-      rows.push({ name: names[i], challenge: { ...challenge }, a, b, winner: better(a, b) });
+      rows.push({
+        name: names[i],
+        challenge: { ...challenge },
+        a,
+        b,
+        winner: better(a, b),
+      });
     }
   } finally {
     maxSim = null;
@@ -945,7 +1274,12 @@ async function runSuite() {
     applyLock();
   }
   if (!run.cancel && rows.length) {
-    lastSuite = { created: new Date().toISOString(), models: [modelLabel(0), modelLabel(1)], disturbance: { shove_n: shoveN, auto_s: autoEvery || null }, rows };
+    lastSuite = {
+      created: new Date().toISOString(),
+      models: [modelLabel(0), modelLabel(1)],
+      disturbance: { shove_n: shoveN, auto_s: autoEvery || null },
+      rows,
+    };
     $("suiteLast").hidden = false;
     showResults();
   }
@@ -983,7 +1317,8 @@ function outcomeCell(r: Res, win: boolean) {
 function showResults() {
   const s = lastSuite;
   if (!s) return;
-  $("resSub").textContent = `${s.rows.length} scenarios. Shoves: ${s.disturbance.auto_s ? `${s.disturbance.shove_n} N every ${s.disturbance.auto_s} s` : "none"}.`;
+  $("resSub").textContent =
+    `${s.rows.length} scenarios. Shoves: ${s.disturbance.auto_s ? `${s.disturbance.shove_n} N every ${s.disturbance.auto_s} s` : "none"}.`;
   $("resA").textContent = s.models[0];
   $("resB").textContent = s.models[1];
   const body = $("resRows");
@@ -995,7 +1330,11 @@ function showResults() {
     const name = document.createElement("td");
     name.className = "sn";
     name.textContent = r.name;
-    tr.append(name, outcomeCell(r.a, r.winner === 0), outcomeCell(r.b, r.winner === 1));
+    tr.append(
+      name,
+      outcomeCell(r.a, r.winner === 0),
+      outcomeCell(r.b, r.winner === 1),
+    );
     body.append(tr);
     if (r.winner !== null) score[r.winner]++;
     if (r.a.kind !== "fell") ok[0]++;
@@ -1015,23 +1354,33 @@ function showResults() {
   const dlg = $<HTMLDialogElement>("results");
   if (!dlg.open) dlg.showModal();
 }
-const suiteJson = () => JSON.stringify({ schema: 1, app: "riglab-compare-benchmark", ...lastSuite }, null, 1);
+const suiteJson = () =>
+  JSON.stringify(
+    { schema: 1, app: "riglab-compare-benchmark", ...lastSuite },
+    null,
+    1,
+  );
 $("resClose").onclick = () => $<HTMLDialogElement>("results").close();
 $("resCopy").onclick = () => void navigator.clipboard?.writeText(suiteJson());
-$("resDownload").onclick = () => downloadText(`riglab-benchmark-${Date.now().toString(36)}.json`, suiteJson());
+$("resDownload").onclick = () =>
+  downloadText(`riglab-benchmark-${Date.now().toString(36)}.json`, suiteJson());
 
 // ------------------------------------------------------------------ go
 let last = performance.now();
 function loop(now: number) {
   const k = suite ? SUITE_RATE : rate;
-  owed = running && !busy ? Math.min(owed + ((now - last) / 1000) * k, 0.1 * k) : owed;
+  owed =
+    running && !busy
+      ? Math.min(owed + ((now - last) / 1000) * k, 0.1 * k)
+      : owed;
   last = now;
   if (running && !busy) void catchUp();
   const lead = lanes[leader].frame(now, null);
   lanes.forEach((l, i) => i !== leader && l.frame(now, linked ? lead : null));
   paintStrip();
   tele.draw();
-  if (!running && $("run").textContent !== runLabel()) $("run").textContent = runLabel(); // a run that ends by itself
+  if (!running && $("run").textContent !== runLabel())
+    $("run").textContent = runLabel(); // a run that ends by itself
   requestAnimationFrame(loop);
 }
 warmAi();
@@ -1048,6 +1397,7 @@ if (shared) {
 setView("angle");
 await rebuild();
 setLink(true);
+finishBoot();
 document.documentElement.dataset.ready = "1";
 requestAnimationFrame(loop);
 // A model trained from the Auto agent page waits in the browser: load it as robot B through the "Load .onnx" input.

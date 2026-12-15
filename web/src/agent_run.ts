@@ -10,26 +10,66 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import * as ort from "onnxruntime-web/wasm";
+import { finishBoot, loadBinary } from "./boot.ts";
 import { PhysicsBody, resetMujocoModule, stageTheme } from "./physicsBody.ts";
 import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
-import { DEFAULT_CHALLENGE, LIMITS, cleanChallenge, type Challenge } from "./challenge.ts";
+import {
+  DEFAULT_CHALLENGE,
+  LIMITS,
+  cleanChallenge,
+  type Challenge,
+} from "./challenge.ts";
 import { buildWorld } from "./terrain.ts";
 import { FallDetector, type Verdict } from "./fallDetector.ts";
-import { REASON_TEXT, downloadText, type CrashRecord, type Frame } from "./crashLog.ts";
+import {
+  REASON_TEXT,
+  downloadText,
+  type CrashRecord,
+  type Frame,
+} from "./crashLog.ts";
 import { mountCloudTrain } from "./cloudTrain.ts";
 import {
-  BISECT_STEPS, BOUNDARIES, CATEGORIES, VALIDATION_INPUTS, boundaryChallenge, buildPlan, labelOf,
-  type Boundary, type Category, type Level, type TestCase,
+  BISECT_STEPS,
+  BOUNDARIES,
+  CATEGORIES,
+  VALIDATION_INPUTS,
+  boundaryChallenge,
+  buildPlan,
+  labelOf,
+  type Boundary,
+  type Category,
+  type Level,
+  type TestCase,
 } from "./agentPlan.ts";
 import {
-  buildReport, familyOf, findings, reportText, summarize,
-  type BoundaryFinding, type Check, type ErrorLog, type ModelInfo, type RunMeta, type RunResult,
+  buildReport,
+  familyOf,
+  findings,
+  reportText,
+  summarize,
+  type BoundaryFinding,
+  type Check,
+  type ErrorLog,
+  type ModelInfo,
+  type RunMeta,
+  type RunResult,
 } from "./agentReport.ts";
-import { FOG_COLOR, VIEWS, VIEW_NAMES, addCourseMarkers, skyTexture, type ViewName } from "./compareStage.ts";
+import {
+  FOG_COLOR,
+  VIEWS,
+  VIEW_NAMES,
+  addCourseMarkers,
+  skyTexture,
+  type ViewName,
+} from "./compareStage.ts";
 
 const base = import.meta.env.BASE_URL;
 ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
 ort.env.wasm.numThreads = 1; // GitHub Pages cannot send the headers that more threads need
+ort.env.wasm.wasmBinary = await loadBinary(
+  "ort",
+  base + "ort/ort-wasm-simd-threaded.wasm",
+);
 
 // Same numbers as challenge_run.ts, so a shove here is the shove you get there.
 const SHOVE_DECISIONS = 5;
@@ -40,7 +80,8 @@ const CHECKPOINT_KEY = "riglab.agent.checkpoint.v1";
 
 type PolicyVersion = { id: string; label: string; file: string; card?: string };
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = <T extends HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Give the page a turn. MessageChannel is not slowed down when the tab is in the background. */
@@ -51,7 +92,8 @@ const yieldUi = () =>
     c.port2.postMessage(0);
   });
 const round = (n: number, d = 4) => Number(n.toFixed(d));
-const stamp = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const stamp = () =>
+  Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
 /** An error that remembers where in the pipeline it happened. */
 class AgentError extends Error {
@@ -105,10 +147,20 @@ sun.shadow.normalBias = 0.02;
 sun.position.set(2.4, 5.4, 3);
 scene.add(sun, sun.target);
 const idleGrid = new THREE.Group(); // shown while no run is on screen, so the stage is not blank
-const idleFloor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: stageTheme.floor }));
+const idleFloor = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: stageTheme.floor }),
+);
 idleFloor.receiveShadow = true;
 idleGrid.add(idleFloor);
-idleGrid.add(new THREE.GridHelper(60, 120, stageTheme.gridMajor, stageTheme.gridMinor).translateY(0.001));
+idleGrid.add(
+  new THREE.GridHelper(
+    60,
+    120,
+    stageTheme.gridMajor,
+    stageTheme.gridMinor,
+  ).translateY(0.001),
+);
 scene.add(idleGrid);
 function fitStage() {
   const w = stage.clientWidth;
@@ -122,28 +174,46 @@ function fitStage() {
 new ResizeObserver(fitStage).observe(stage);
 fitStage();
 
-let tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null = null;
+let tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null =
+  null;
 controls?.addEventListener("start", () => {
   tween = null;
 });
 
 function setView(name: ViewName) {
-  document.querySelectorAll("#viewGrp button").forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.v === name)));
+  document
+    .querySelectorAll("#viewGrp button")
+    .forEach((b) =>
+      b.setAttribute(
+        "aria-pressed",
+        String((b as HTMLElement).dataset.v === name),
+      ),
+    );
   if (!controls) return;
   const to = new THREE.Spherical().setFromVector3(VIEWS[name]);
   if (reduceMotion) {
     tween = null;
-    camera.position.copy(controls.target).add(new THREE.Vector3().setFromSpherical(to));
+    camera.position
+      .copy(controls.target)
+      .add(new THREE.Vector3().setFromSpherical(to));
     return;
   }
   const offset = camera.position.clone().sub(controls.target);
-  tween = { from: new THREE.Spherical().setFromVector3(offset), to, t0: performance.now() };
+  tween = {
+    from: new THREE.Spherical().setFromVector3(offset),
+    to,
+    t0: performance.now(),
+  };
 }
 
 // ------------------------------------------------------------------ files the agent needs
 const baseXml = await (await fetch(base + "models/riglab.xml")).text();
-const spec = (await (await fetch(base + "models/policy_spec.json")).json()) as PolicySpec;
-const manifest = (await (await fetch(base + "models/policies.json")).json()) as { default: string; versions: PolicyVersion[] };
+const spec = (await (
+  await fetch(base + "models/policy_spec.json")
+).json()) as PolicySpec;
+const manifest = (await (
+  await fetch(base + "models/policies.json")
+).json()) as { default: string; versions: PolicyVersion[] };
 
 // ------------------------------------------------------------------ the model under test
 let session: ort.InferenceSession | null = null;
@@ -153,7 +223,9 @@ let policyId = "";
 const infer = async (obs: Float32Array): Promise<Float32Array> => {
   if (!session) throw new AgentError("inference", "no model is loaded");
   try {
-    const out = await session.run({ [session.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]) });
+    const out = await session.run({
+      [session.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]),
+    });
     return out[session.outputNames[0]].data as Float32Array;
   } catch (e) {
     throw new AgentError("inference", String((e as Error)?.message ?? e));
@@ -163,7 +235,9 @@ const infer = async (obs: Float32Array): Promise<Float32Array> => {
 async function sha256(bytes: Uint8Array): Promise<string> {
   try {
     const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
-    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    return [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
   } catch {
     return "unavailable";
   }
@@ -177,18 +251,33 @@ async function loadModel(bytes: Uint8Array, name: string): Promise<void> {
   setState("loading");
   setStatus(`Loading ${name} ...`);
   try {
-    const next = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
+    const next = await ort.InferenceSession.create(bytes, {
+      executionProviders: ["wasm"],
+    });
     const input = spec.observation.total;
     const wanted = spec.action.size;
     const zero = new Float32Array(input);
     const t0 = performance.now();
     let last: Float32Array = new Float32Array(0);
     for (let i = 0; i < 30; i++) {
-      const obs = i === 0 ? zero : Float32Array.from(zero, () => (Math.random() * 2 - 1) * 2);
-      const out = await next.run({ [next.inputNames[0]]: new ort.Tensor("float32", obs, [1, input]) });
+      const obs =
+        i === 0
+          ? zero
+          : Float32Array.from(zero, () => (Math.random() * 2 - 1) * 2);
+      const out = await next.run({
+        [next.inputNames[0]]: new ort.Tensor("float32", obs, [1, input]),
+      });
       last = out[next.outputNames[0]].data as Float32Array;
-      if (last.length !== wanted) throw new AgentError("model_contract", `The model gives ${last.length} outputs, the robot needs ${wanted}.`);
-      if (!last.every(Number.isFinite)) throw new AgentError("model_contract", "The model returned NaN or Infinity for a normal input.");
+      if (last.length !== wanted)
+        throw new AgentError(
+          "model_contract",
+          `The model gives ${last.length} outputs, the robot needs ${wanted}.`,
+        );
+      if (!last.every(Number.isFinite))
+        throw new AgentError(
+          "model_contract",
+          "The model returned NaN or Infinity for a normal input.",
+        );
     }
     const hash = await sha256(bytes);
     session = next;
@@ -203,11 +292,18 @@ async function loadModel(bytes: Uint8Array, name: string): Promise<void> {
       output_size: last.length,
       inference_ms: round((performance.now() - t0) / 30, 3),
     };
-    checks.push({ id: "model-contract", name: "Model fits the robot", ok: true, detail: `${input} inputs -> ${last.length} outputs, all finite on 30 test inputs, ${modelInfo.inference_ms} ms per call.` });
-    $("modelInfo").textContent = `${name}\n${input} inputs -> ${last.length} outputs | ${(bytes.length / 1024).toFixed(0)} KB | sha ${hash.slice(0, 10)} | ${modelInfo.inference_ms} ms per decision`;
+    checks.push({
+      id: "model-contract",
+      name: "Model fits the robot",
+      ok: true,
+      detail: `${input} inputs -> ${last.length} outputs, all finite on 30 test inputs, ${modelInfo.inference_ms} ms per call.`,
+    });
+    $("modelInfo").textContent =
+      `${name}\n${input} inputs -> ${last.length} outputs | ${(bytes.length / 1024).toFixed(0)} KB | sha ${hash.slice(0, 10)} | ${modelInfo.inference_ms} ms per decision`;
     $("modelInfo").classList.remove("bad");
     $("stageModel").textContent = name;
-    $("stageSub").textContent = `${input} inputs -> ${last.length} outputs · ${(bytes.length / 1024).toFixed(0)} KB · ${modelInfo.inference_ms} ms/decision`;
+    $("stageSub").textContent =
+      `${input} inputs -> ${last.length} outputs · ${(bytes.length / 1024).toFixed(0)} KB · ${modelInfo.inference_ms} ms/decision`;
     setState("ready");
     setStatus("Model is OK. Ready.");
     refreshPlanInfo();
@@ -215,14 +311,28 @@ async function loadModel(bytes: Uint8Array, name: string): Promise<void> {
   } catch (e) {
     const stageName = e instanceof AgentError ? e.stage : "model_load";
     const message = String((e as Error)?.message ?? e);
-    logError({ stage: stageName, message, stack: (e as Error)?.stack ?? "", test_id: null, challenge: null, sim_time: null });
-    checks.push({ id: "model-contract", name: "Model fits the robot", ok: false, detail: message });
+    logError({
+      stage: stageName,
+      message,
+      stack: (e as Error)?.stack ?? "",
+      test_id: null,
+      challenge: null,
+      sim_time: null,
+    });
+    checks.push({
+      id: "model-contract",
+      name: "Model fits the robot",
+      ok: false,
+      detail: message,
+    });
     $("modelInfo").textContent = `${name}\nCannot use this model: ${message}`;
     $("modelInfo").classList.add("bad");
     $("stageModel").textContent = name;
     $("stageSub").textContent = message;
     setState("idle");
-    setStatus("This model cannot be tested. See the error log on the right; you can still export it.");
+    setStatus(
+      "This model cannot be tested. See the error log on the right; you can still export it.",
+    );
     $<HTMLButtonElement>("export").disabled = false;
     renderSummary();
   }
@@ -251,7 +361,11 @@ function clearRunData() {
 }
 
 function logError(e: Omit<ErrorLog, "id" | "created">): ErrorLog {
-  const log: ErrorLog = { id: "err-" + stamp(), created: new Date().toISOString(), ...e };
+  const log: ErrorLog = {
+    id: "err-" + stamp(),
+    created: new Date().toISOString(),
+    ...e,
+  };
   errors.push(log);
   const row = document.createElement("div");
   row.className = "r error";
@@ -262,15 +376,36 @@ function logError(e: Omit<ErrorLog, "id" | "created">): ErrorLog {
 
 // Anything the page itself fails to catch is logged too, so a crash is never silent.
 addEventListener("error", (ev) => {
-  logError({ stage: "page", message: ev.message || "script error", stack: ev.error?.stack ?? "", test_id: currentTestId, challenge: null, sim_time: null });
+  logError({
+    stage: "page",
+    message: ev.message || "script error",
+    stack: ev.error?.stack ?? "",
+    test_id: currentTestId,
+    challenge: null,
+    sim_time: null,
+  });
 });
 addEventListener("unhandledrejection", (ev) => {
   const r = ev.reason as Error | undefined;
-  logError({ stage: "page", message: String(r?.message ?? ev.reason), stack: r?.stack ?? "", test_id: currentTestId, challenge: null, sim_time: null });
+  logError({
+    stage: "page",
+    message: String(r?.message ?? ev.reason),
+    stack: r?.stack ?? "",
+    test_id: currentTestId,
+    challenge: null,
+    sim_time: null,
+  });
 });
 
 // ------------------------------------------------------------------ state of the agent
-type State = "idle" | "loading" | "ready" | "running" | "paused" | "done" | "stopped";
+type State =
+  | "idle"
+  | "loading"
+  | "ready"
+  | "running"
+  | "paused"
+  | "done"
+  | "stopped";
 let state: State = "idle";
 let stopRequested = false;
 let paused = false;
@@ -288,13 +423,24 @@ function setState(s: State) {
   startBtn.disabled = !(s === "ready" || s === "done" || s === "stopped");
   startBtn.dataset.on = String(s === "running");
   $<HTMLButtonElement>("pause").disabled = !running;
-  $<HTMLButtonElement>("pause").textContent = s === "paused" ? "Resume" : "Pause";
+  $<HTMLButtonElement>("pause").textContent =
+    s === "paused" ? "Resume" : "Pause";
   $<HTMLButtonElement>("stop").disabled = !running;
-  for (const id of ["modelFile", "bundled", "loadBundled", "level"]) $<HTMLInputElement>(id).disabled = running || s === "loading";
-  document.querySelectorAll<HTMLInputElement>("#cats input").forEach((i) => (i.disabled = running));
+  for (const id of ["modelFile", "bundled", "loadBundled", "level"])
+    $<HTMLInputElement>(id).disabled = running || s === "loading";
+  document
+    .querySelectorAll<HTMLInputElement>("#cats input")
+    .forEach((i) => (i.disabled = running));
   $<HTMLInputElement>("boundary").disabled = running;
   $<HTMLInputElement>("frames").disabled = running;
-  $("hud").dataset.tone = s === "running" ? "run" : s === "done" ? "done" : s === "stopped" ? "fell" : "idle";
+  $("hud").dataset.tone =
+    s === "running"
+      ? "run"
+      : s === "done"
+        ? "done"
+        : s === "stopped"
+          ? "fell"
+          : "idle";
   const pill = $("pillState");
   const pillMap: Record<State, [string, string]> = {
     idle: ["Idle", ""],
@@ -314,9 +460,14 @@ function setStatus(text: string, cls = "") {
 }
 
 // ------------------------------------------------------------------ one run
-type Simulated = { result: RunResult; crash: CrashRecord | null; error: ErrorLog | null };
+type Simulated = {
+  result: RunResult;
+  crash: CrashRecord | null;
+  error: ErrorLog | null;
+};
 
-const autoSeconds = (goalX: number, speed: number) => Math.min(70, 6 + (2 * goalX) / Math.max(speed, 0.2));
+const autoSeconds = (goalX: number, speed: number) =>
+  Math.min(70, 6 + (2 * goalX) / Math.max(speed, 0.2));
 
 // MuJoCo lives in WebAssembly memory that never shrinks, and for a few razor-edge cases (a robot that
 // hesitates at a step edge) the heap layout decides between "steps off" and "stuck". So every run gets
@@ -325,12 +476,20 @@ const autoSeconds = (goalX: number, speed: number) => Math.min(70, 6 + (2 * goal
 // If a build still fails for lack of memory it starts a fresh one and tries once more.
 const RECYCLE_EVERY = 1;
 let bodiesBuilt = 0;
-async function buildBody(xml: string, prepare: Parameters<typeof PhysicsBody.fromXml>[1]): Promise<PhysicsBody> {
+async function buildBody(
+  xml: string,
+  prepare: Parameters<typeof PhysicsBody.fromXml>[1],
+): Promise<PhysicsBody> {
   if (++bodiesBuilt % RECYCLE_EVERY === 0) resetMujocoModule();
   try {
     return await PhysicsBody.fromXml(xml, prepare);
   } catch (e) {
-    if (!/allocate|memory|abort|out of bounds/i.test(String((e as Error)?.message ?? e))) throw e;
+    if (
+      !/allocate|memory|abort|out of bounds/i.test(
+        String((e as Error)?.message ?? e),
+      )
+    )
+      throw e;
     resetMujocoModule();
     return await PhysicsBody.fromXml(xml, prepare);
   }
@@ -346,10 +505,31 @@ async function simulate(tc: TestCase): Promise<Simulated> {
   currentTestId = tc.id;
 
   const result: RunResult = {
-    id: tc.id, category: tc.category, label: tc.label, family: familyOf(challenge), challenge,
-    shoves: [], speed_changes: [], expect: tc.expect, outcome: "pass", reason: null, detail: "",
-    sim_time: 0, max_distance: 0, goal_x: null, progress: null, finished_at: null, end: { x: 0, y: 0, z: 0 },
-    min_upright: 1, min_height: 99, action_rms: 0, mean_forward_speed: 0, decisions: 0, wall_ms: 0, crash_id: null, error_id: null,
+    id: tc.id,
+    category: tc.category,
+    label: tc.label,
+    family: familyOf(challenge),
+    challenge,
+    shoves: [],
+    speed_changes: [],
+    expect: tc.expect,
+    outcome: "pass",
+    reason: null,
+    detail: "",
+    sim_time: 0,
+    max_distance: 0,
+    goal_x: null,
+    progress: null,
+    finished_at: null,
+    end: { x: 0, y: 0, z: 0 },
+    min_upright: 1,
+    min_height: 99,
+    action_rms: 0,
+    mean_forward_speed: 0,
+    decisions: 0,
+    wall_ms: 0,
+    crash_id: null,
+    error_id: null,
   };
   let crash: CrashRecord | null = null;
   let error: ErrorLog | null = null;
@@ -360,7 +540,13 @@ async function simulate(tc: TestCase): Promise<Simulated> {
     where = "compile_model";
     body = await buildBody(world.xml, world.finish);
     where = "init_policy";
-    const runner = new PolicyRunner(body.mujoco, body.model, body.data, spec, infer);
+    const runner = new PolicyRunner(
+      body.mujoco,
+      body.model,
+      body.data,
+      spec,
+      infer,
+    );
     runnerRef = runner;
     runner.lift = world.spawnLift;
     const detector = new FallDetector(body.mujoco, body.model, body.data);
@@ -370,7 +556,9 @@ async function simulate(tc: TestCase): Promise<Simulated> {
     runner.command[0] = command;
     result.goal_x = world.goalX;
     if (renderer && previewOn) {
-      body.root.children.filter((o) => o instanceof THREE.AxesHelper).forEach((o) => o.removeFromParent());
+      body.root.children
+        .filter((o) => o instanceof THREE.AxesHelper)
+        .forEach((o) => o.removeFromParent());
       addCourseMarkers(body.root, challenge, world.goalX, world.spawnLift);
       body.root.traverse((o) => {
         const m = o as THREE.Mesh;
@@ -385,7 +573,12 @@ async function simulate(tc: TestCase): Promise<Simulated> {
     live = { body, runner };
 
     where = "simulate";
-    const maxT = tc.maxSeconds > 0 ? tc.maxSeconds : world.goalX !== null ? autoSeconds(world.goalX, challenge.speed_mps) : 12;
+    const maxT =
+      tc.maxSeconds > 0
+        ? tc.maxSeconds
+        : world.goalX !== null
+          ? autoSeconds(world.goalX, challenge.speed_mps)
+          : 12;
     let shoveIdx = 0;
     let speedIdx = 0;
     let shoveLeft = 0;
@@ -401,7 +594,10 @@ async function simulate(tc: TestCase): Promise<Simulated> {
       if (stopRequested) throw new AgentError("aborted", "stopped by the user");
       // Scripted events, the same rule the Challenge page uses when it re-runs a crash.
       const t = runner.time + 1e-6;
-      while (speedIdx < tc.speedChanges.length && tc.speedChanges[speedIdx].t <= t) {
+      while (
+        speedIdx < tc.speedChanges.length &&
+        tc.speedChanges[speedIdx].t <= t
+      ) {
         const c = tc.speedChanges[speedIdx++];
         command = c.speed_mps;
         runner.command[0] = command;
@@ -419,19 +615,38 @@ async function simulate(tc: TestCase): Promise<Simulated> {
 
       // Software checks that a fall detector would never notice.
       const q = body.data.qpos;
-      if (!Number.isFinite(q[0]) || !Number.isFinite(q[1]) || !Number.isFinite(q[2]) || !Number.isFinite(q[3]))
-        throw new AgentError("numeric_instability", `the physics produced NaN at ${runner.time.toFixed(2)} s`);
+      if (
+        !Number.isFinite(q[0]) ||
+        !Number.isFinite(q[1]) ||
+        !Number.isFinite(q[2]) ||
+        !Number.isFinite(q[3])
+      )
+        throw new AgentError(
+          "numeric_instability",
+          `the physics produced NaN at ${runner.time.toFixed(2)} s`,
+        );
       if (runner.time < prevTime - 1e-9)
-        throw new AgentError("physics_reset", `MuJoCo reset itself at ${prevTime.toFixed(2)} s (unstable physics)`);
+        throw new AgentError(
+          "physics_reset",
+          `MuJoCo reset itself at ${prevTime.toFixed(2)} s (unstable physics)`,
+        );
       prevTime = runner.time;
       const act = runner.lastAction;
       let sq = 0;
       for (let i = 0; i < act.length; i++) sq += act[i] * act[i];
-      if (!Number.isFinite(sq)) throw new AgentError("inference", `a non-finite action at ${runner.time.toFixed(2)} s (the model returned NaN, or the physics feeding it went NaN)`);
+      if (!Number.isFinite(sq))
+        throw new AgentError(
+          "inference",
+          `a non-finite action at ${runner.time.toFixed(2)} s (the model returned NaN, or the physics feeding it went NaN)`,
+        );
       actionSq += sq / act.length;
 
       trace.push({ t: runner.time, q: Array.from(q.slice(0, body.model.nq)) });
-      while (trace.length > 1 && trace[0].t < runner.time - TRACE_SECONDS - 1e-6) trace.shift();
+      while (
+        trace.length > 1 &&
+        trace[0].t < runner.time - TRACE_SECONDS - 1e-6
+      )
+        trace.shift();
 
       const s = runner.status();
       result.min_upright = Math.min(result.min_upright, s.upright);
@@ -446,13 +661,18 @@ async function simulate(tc: TestCase): Promise<Simulated> {
       if (runner.time >= maxT) break;
 
       const now = performance.now();
-      if (now - wall0 > WALL_LIMIT_MS) throw new AgentError("wall_timeout", `one run took over ${WALL_LIMIT_MS / 1000} s of real time`);
+      if (now - wall0 > WALL_LIMIT_MS)
+        throw new AgentError(
+          "wall_timeout",
+          `one run took over ${WALL_LIMIT_MS / 1000} s of real time`,
+        );
       if (now - lastUi > 30) {
         lastUi = now;
         $("t_time").textContent = runner.time.toFixed(2);
         // 3D preview: pace the simulation to the selected playback speed.
         if (renderer && previewOn) {
-          const ahead = (runner.time - paceSim) / previewRate - (now - paceWall) / 1000;
+          const ahead =
+            (runner.time - paceSim) / previewRate - (now - paceWall) / 1000;
           if (ahead > 0.01) await sleep(Math.min(ahead * 1000, 100));
         }
         if (paused) {
@@ -466,10 +686,20 @@ async function simulate(tc: TestCase): Promise<Simulated> {
 
     // ---- verdict
     result.sim_time = Number(runner.time.toFixed(2));
-    result.end = { x: round(body.data.qpos[0]), y: round(body.data.qpos[1]), z: round(body.data.qpos[2]) };
-    result.progress = world.goalX ? round(Math.min(1, Math.max(0, result.max_distance / world.goalX))) : null;
-    result.mean_forward_speed = round(result.sim_time > 0 ? body.data.qpos[0] / result.sim_time : 0);
-    result.action_rms = round(Math.sqrt(actionSq / Math.max(1, result.decisions)));
+    result.end = {
+      x: round(body.data.qpos[0]),
+      y: round(body.data.qpos[1]),
+      z: round(body.data.qpos[2]),
+    };
+    result.progress = world.goalX
+      ? round(Math.min(1, Math.max(0, result.max_distance / world.goalX)))
+      : null;
+    result.mean_forward_speed = round(
+      result.sim_time > 0 ? body.data.qpos[0] / result.sim_time : 0,
+    );
+    result.action_rms = round(
+      Math.sqrt(actionSq / Math.max(1, result.decisions)),
+    );
     result.min_height = round(result.min_height);
     result.max_distance = round(result.max_distance);
     result.min_upright = round(result.min_upright);
@@ -481,15 +711,23 @@ async function simulate(tc: TestCase): Promise<Simulated> {
         schema: 1,
         id: "crash-" + stamp(),
         created: new Date().toISOString(),
-        policy: { id: policyId, label: modelInfo?.name ?? policyId, file: modelInfo?.name ?? policyId },
+        policy: {
+          id: policyId,
+          label: modelInfo?.name ?? policyId,
+          file: modelInfo?.name ?? policyId,
+        },
         challenge: { ...challenge, speed_mps: initialSpeed },
         speed_changes: result.speed_changes.filter((c) => c.t <= verdict!.time),
-        shoves: result.shoves.filter((t0) => t0 <= verdict!.time).map((t0) => ({ t: t0, force_n: SHOVE_FORCE_N })),
+        shoves: result.shoves
+          .filter((t0) => t0 <= verdict!.time)
+          .map((t0) => ({ t: t0, force_n: SHOVE_FORCE_N })),
         reason: verdict.reason,
         detail: verdict.detail,
         time: verdict.time,
         position: { x: verdict.x, y: verdict.y, z: verdict.z },
-        last2s: $<HTMLInputElement>("frames").checked ? trace.map((f) => ({ t: round(f.t), q: f.q.map((n) => round(n)) })) : [],
+        last2s: $<HTMLInputElement>("frames").checked
+          ? trace.map((f) => ({ t: round(f.t), q: f.q.map((n) => round(n)) }))
+          : [],
       };
       result.crash_id = crash.id;
     } else if (result.finished_at !== null) {
@@ -513,10 +751,23 @@ async function simulate(tc: TestCase): Promise<Simulated> {
       result.outcome = "error";
       result.detail = `${stageName}: ${err?.message ?? e}`;
       result.sim_time = Number((runnerRef?.time ?? 0).toFixed(2));
-      error = logError({ stage: stageName, message: String(err?.message ?? e), stack: err?.stack ?? "", test_id: tc.id, challenge, sim_time: result.sim_time });
+      error = logError({
+        stage: stageName,
+        message: String(err?.message ?? e),
+        stack: err?.stack ?? "",
+        test_id: tc.id,
+        challenge,
+        sim_time: result.sim_time,
+      });
       result.error_id = error.id;
       // A wasm crash can leave the shared MuJoCo unusable. A fresh copy is cheap insurance.
-      if (/abort|unreachable|out of bounds|memory|RuntimeError/i.test(String(err?.message ?? e)) || stageName === "physics_reset") resetMujocoModule();
+      if (
+        /abort|unreachable|out of bounds|memory|RuntimeError/i.test(
+          String(err?.message ?? e),
+        ) ||
+        stageName === "physics_reset"
+      )
+        resetMujocoModule();
     }
   } finally {
     live = null;
@@ -524,7 +775,14 @@ async function simulate(tc: TestCase): Promise<Simulated> {
     try {
       body?.dispose();
     } catch (e) {
-      logError({ stage: "dispose", message: String((e as Error)?.message ?? e), stack: "", test_id: tc.id, challenge, sim_time: null });
+      logError({
+        stage: "dispose",
+        message: String((e as Error)?.message ?? e),
+        stack: "",
+        test_id: tc.id,
+        challenge,
+        sim_time: null,
+      });
       resetMujocoModule();
     }
     result.wall_ms = Math.round(performance.now() - wall0);
@@ -544,16 +802,29 @@ function record(sim: Simulated): void {
   results.push(result);
   if (crash) crashes.push(crash);
   counts[result.outcome]++;
-  lastSpeedup = result.wall_ms > 0 ? result.sim_time / (result.wall_ms / 1000) : 0;
+  lastSpeedup =
+    result.wall_ms > 0 ? result.sim_time / (result.wall_ms / 1000) : 0;
 
   const row = document.createElement("div");
   row.className = `r ${result.outcome}`;
   const tag = document.createElement("b");
-  tag.textContent = result.outcome === "fall" ? "FALL" : result.outcome === "timeout" ? "SLOW" : result.outcome === "error" ? "ERROR" : "PASS";
+  tag.textContent =
+    result.outcome === "fall"
+      ? "FALL"
+      : result.outcome === "timeout"
+        ? "SLOW"
+        : result.outcome === "error"
+          ? "ERROR"
+          : "PASS";
   const text = document.createElement("span");
   text.textContent = ` ${result.label}`;
   const why = document.createElement("small");
-  why.textContent = result.outcome === "pass" ? result.detail : result.reason ? `${REASON_TEXT[result.reason]} at ${result.sim_time} s, x = ${result.end.x} m` : result.detail;
+  why.textContent =
+    result.outcome === "pass"
+      ? result.detail
+      : result.reason
+        ? `${REASON_TEXT[result.reason]} at ${result.sim_time} s, x = ${result.end.x} m`
+        : result.detail;
   row.append(tag, text, why);
   const list = $("results");
   list.prepend(row);
@@ -574,11 +845,21 @@ function updateTelemetry() {
   $("t_speedup").textContent = lastSpeedup ? `${lastSpeedup.toFixed(0)}x` : "-";
   setProgress(done, plannedTotal);
   const elapsed = (performance.now() - startedAt) / 1000;
-  const eta = done > 3 && plannedTotal > done ? (elapsed / done) * (plannedTotal - done) : null;
-  $("t_eta").textContent = eta === null ? "-" : eta > 90 ? `${Math.round(eta / 60)} min` : `${Math.round(eta)} s`;
+  const eta =
+    done > 3 && plannedTotal > done
+      ? (elapsed / done) * (plannedTotal - done)
+      : null;
+  $("t_eta").textContent =
+    eta === null
+      ? "-"
+      : eta > 90
+        ? `${Math.round(eta / 60)} min`
+        : `${Math.round(eta)} s`;
 }
 function setProgress(done: number, total: number) {
-  $("barFill").style.width = total ? `${Math.min(100, (100 * done) / total).toFixed(1)}%` : "0%";
+  $("barFill").style.width = total
+    ? `${Math.min(100, (100 * done) / total).toFixed(1)}%`
+    : "0%";
 }
 
 /** Run one test through the whole pipeline: simulate, store, show. Returns false if the user stopped. */
@@ -595,13 +876,32 @@ async function execute(tc: TestCase, phase: string): Promise<Simulated | null> {
 /** Strange inputs through cleanChallenge, then the ground through MuJoCo. */
 async function runValidation() {
   const inRange = (c: Challenge): string | null => {
-    const within = (name: string, v: number, [lo, hi]: readonly [number, number]) => (Number.isFinite(v) && v >= lo && v <= hi ? null : `${name}=${v} outside ${lo}..${hi}`);
+    const within = (
+      name: string,
+      v: number,
+      [lo, hi]: readonly [number, number],
+    ) =>
+      Number.isFinite(v) && v >= lo && v <= hi
+        ? null
+        : `${name}=${v} outside ${lo}..${hi}`;
     return (
-      within("rise_cm", c.rise_cm, LIMITS.rise_cm) ?? within("tread_cm", c.tread_cm, LIMITS.tread_cm) ?? within("steps", c.steps, LIMITS.steps) ??
-      within("slope_deg", c.slope_deg, c.ground === "mountain" ? LIMITS.mountain_slope_deg : LIMITS.slope_deg) ??
-      within("rough_cm", c.rough_cm, LIMITS.rough_cm) ?? within("grip", c.grip, LIMITS.grip) ?? within("speed_mps", c.speed_mps, LIMITS.speed_mps) ??
-      (Number.isInteger(c.steps) ? null : `steps=${c.steps} is not a whole number`) ??
-      (Number.isInteger(c.seed) && c.seed >= 0 ? null : `seed=${c.seed} is not a whole number >= 0`) ??
+      within("rise_cm", c.rise_cm, LIMITS.rise_cm) ??
+      within("tread_cm", c.tread_cm, LIMITS.tread_cm) ??
+      within("steps", c.steps, LIMITS.steps) ??
+      within(
+        "slope_deg",
+        c.slope_deg,
+        c.ground === "mountain" ? LIMITS.mountain_slope_deg : LIMITS.slope_deg,
+      ) ??
+      within("rough_cm", c.rough_cm, LIMITS.rough_cm) ??
+      within("grip", c.grip, LIMITS.grip) ??
+      within("speed_mps", c.speed_mps, LIMITS.speed_mps) ??
+      (Number.isInteger(c.steps)
+        ? null
+        : `steps=${c.steps} is not a whole number`) ??
+      (Number.isInteger(c.seed) && c.seed >= 0
+        ? null
+        : `seed=${c.seed} is not a whole number >= 0`) ??
       (c.note.length <= 200 ? null : "note is longer than 200 characters")
     );
   };
@@ -625,11 +925,31 @@ async function runValidation() {
     } catch (e) {
       ok = false;
       detail = String((e as Error)?.message ?? e);
-      logError({ stage: "validation", message: `${v.name}: ${detail}`, stack: (e as Error)?.stack ?? "", test_id: null, challenge: null, sim_time: null });
+      logError({
+        stage: "validation",
+        message: `${v.name}: ${detail}`,
+        stack: (e as Error)?.stack ?? "",
+        test_id: null,
+        challenge: null,
+        sim_time: null,
+      });
       resetMujocoModule();
     }
-    checks.push({ id: "input-" + v.name.replace(/\W+/g, "-"), name: `Odd input: ${v.name}`, ok, detail });
-    if (!ok) logError({ stage: "validation", message: `${v.name}: ${detail}`, stack: "", test_id: null, challenge: null, sim_time: null });
+    checks.push({
+      id: "input-" + v.name.replace(/\W+/g, "-"),
+      name: `Odd input: ${v.name}`,
+      ok,
+      detail,
+    });
+    if (!ok)
+      logError({
+        stage: "validation",
+        message: `${v.name}: ${detail}`,
+        stack: "",
+        test_id: null,
+        challenge: null,
+        sim_time: null,
+      });
     await yieldUi();
   }
 }
@@ -637,40 +957,102 @@ async function runValidation() {
 /** The same challenge twice must give the same walk. A model with hidden state or a random sampler fails this. */
 async function runDeterminism() {
   const tc: TestCase = {
-    id: "determinism", category: "flat", label: "determinism", shoves: [], speedChanges: [], maxSeconds: 3, expect: "survive",
-    challenge: { ...DEFAULT_CHALLENGE, ground: "flat", speed_mps: 0.5, note: "agent determinism" },
+    id: "determinism",
+    category: "flat",
+    label: "determinism",
+    shoves: [],
+    speedChanges: [],
+    maxSeconds: 3,
+    expect: "survive",
+    challenge: {
+      ...DEFAULT_CHALLENGE,
+      ground: "flat",
+      speed_mps: 0.5,
+      note: "agent determinism",
+    },
   };
   setStatus("Software check: same input, same walk");
   const a = await simulate(tc);
   const b = await simulate(tc);
-  const ok = a.result.outcome !== "error" && b.result.outcome !== "error" && Math.abs(a.result.end.x - b.result.end.x) < 1e-6 && Math.abs(a.result.end.z - b.result.end.z) < 1e-6;
+  const ok =
+    a.result.outcome !== "error" &&
+    b.result.outcome !== "error" &&
+    Math.abs(a.result.end.x - b.result.end.x) < 1e-6 &&
+    Math.abs(a.result.end.z - b.result.end.z) < 1e-6;
   checks.push({
-    id: "determinism", name: "Same input gives the same walk", ok,
-    detail: ok ? `both runs ended at x = ${a.result.end.x} m` : `run 1 ended at x = ${a.result.end.x}, run 2 at x = ${b.result.end.x}. The model is not deterministic.`,
+    id: "determinism",
+    name: "Same input gives the same walk",
+    ok,
+    detail: ok
+      ? `both runs ended at x = ${a.result.end.x} m`
+      : `run 1 ended at x = ${a.result.end.x}, run 2 at x = ${b.result.end.x}. The model is not deterministic.`,
   });
 }
 
 /** Turn one slider up until the model fails, and report where. */
-async function boundarySearch(b: Boundary, steps: number): Promise<BoundaryFinding> {
-  const f: BoundaryFinding = { id: b.id, family: b.family, param: b.param, unit: b.unit, harder: b.harder, status: "limit_found", passes_up_to: null, fails_from: null, runs: 0, note: "" };
+async function boundarySearch(
+  b: Boundary,
+  steps: number,
+): Promise<BoundaryFinding> {
+  const f: BoundaryFinding = {
+    id: b.id,
+    family: b.family,
+    param: b.param,
+    unit: b.unit,
+    harder: b.harder,
+    status: "limit_found",
+    passes_up_to: null,
+    fails_from: null,
+    runs: 0,
+    note: "",
+  };
   const integer = b.param === "steps";
   const test = async (value: number): Promise<boolean | null> => {
     const c = boundaryChallenge(b, value);
     const sim = await execute(
-      { id: `boundary-${b.id}-${value}`, category: "flat", label: `${b.id} = ${value} ${b.unit}`, challenge: c, shoves: [], speedChanges: [], maxSeconds: c.ground === "flat" || c.speed_mps < 0.2 ? 12 : 0, expect: c.ground === "flat" || c.speed_mps < 0.2 ? "survive" : "finish" },
+      {
+        id: `boundary-${b.id}-${value}`,
+        category: "flat",
+        label: `${b.id} = ${value} ${b.unit}`,
+        challenge: c,
+        shoves: [],
+        speedChanges: [],
+        maxSeconds: c.ground === "flat" || c.speed_mps < 0.2 ? 12 : 0,
+        expect: c.ground === "flat" || c.speed_mps < 0.2 ? "survive" : "finish",
+      },
       `Boundary ${b.id}`,
     );
     if (!sim) return null;
     sim.result.category = "boundary";
     f.runs++;
-    return sim.result.outcome === "pass" ? true : sim.result.outcome === "error" ? null : false;
+    return sim.result.outcome === "pass"
+      ? true
+      : sim.result.outcome === "error"
+        ? null
+        : false;
   };
   const hardOk = await test(b.hard);
-  if (hardOk === null) return { ...f, status: "error", note: "a run errored or was stopped" };
-  if (hardOk) return { ...f, status: "passes_whole_range", passes_up_to: b.hard, fails_from: null, note: `passes the hardest value in the trained range (${b.hard} ${b.unit})` };
+  if (hardOk === null)
+    return { ...f, status: "error", note: "a run errored or was stopped" };
+  if (hardOk)
+    return {
+      ...f,
+      status: "passes_whole_range",
+      passes_up_to: b.hard,
+      fails_from: null,
+      note: `passes the hardest value in the trained range (${b.hard} ${b.unit})`,
+    };
   const easyOk = await test(b.easy);
-  if (easyOk === null) return { ...f, status: "error", note: "a run errored or was stopped" };
-  if (!easyOk) return { ...f, status: "fails_everywhere", passes_up_to: null, fails_from: b.easy, note: `fails even at the easiest value (${b.easy} ${b.unit})` };
+  if (easyOk === null)
+    return { ...f, status: "error", note: "a run errored or was stopped" };
+  if (!easyOk)
+    return {
+      ...f,
+      status: "fails_everywhere",
+      passes_up_to: null,
+      fails_from: b.easy,
+      note: `fails even at the easiest value (${b.easy} ${b.unit})`,
+    };
   let good = b.easy;
   let bad = b.hard;
   for (let i = 0; i < steps; i++) {
@@ -678,11 +1060,23 @@ async function boundarySearch(b: Boundary, steps: number): Promise<BoundaryFindi
     mid = integer ? Math.round(mid) : Number(mid.toFixed(2));
     if (mid === good || mid === bad) break;
     const ok = await test(mid);
-    if (ok === null) return { ...f, status: "error", passes_up_to: good, fails_from: bad, note: "a run errored or was stopped" };
+    if (ok === null)
+      return {
+        ...f,
+        status: "error",
+        passes_up_to: good,
+        fails_from: bad,
+        note: "a run errored or was stopped",
+      };
     if (ok) good = mid;
     else bad = mid;
   }
-  return { ...f, passes_up_to: good, fails_from: bad, note: "assumes the model gets steadily worse as the slider gets harder" };
+  return {
+    ...f,
+    passes_up_to: good,
+    fails_from: bad,
+    note: "assumes the model gets steadily worse as the slider gets harder",
+  };
 }
 
 async function startAgent() {
@@ -697,7 +1091,9 @@ async function startAgent() {
   crashes = [];
   limits = [];
   checks = keepChecks;
-  errors = errors.filter((e) => e.stage === "model_load" || e.stage === "model_contract");
+  errors = errors.filter(
+    (e) => e.stage === "model_load" || e.stage === "model_contract",
+  );
   counts.pass = counts.fall = counts.timeout = counts.error = 0;
   $("results").replaceChildren();
   $("errors").replaceChildren();
@@ -706,8 +1102,15 @@ async function startAgent() {
   paused = false;
   startedAt = performance.now();
   meta = {
-    level, categories: cats, boundary_search: doBoundary, include_frames: $<HTMLInputElement>("frames").checked,
-    started: new Date().toISOString(), finished: null, wall_seconds: 0, tests_planned: plan.length, stopped_early: false,
+    level,
+    categories: cats,
+    boundary_search: doBoundary,
+    include_frames: $<HTMLInputElement>("frames").checked,
+    started: new Date().toISOString(),
+    finished: null,
+    wall_seconds: 0,
+    tests_planned: plan.length,
+    stopped_early: false,
   };
   previewOn = $<HTMLInputElement>("preview").checked && renderer !== null;
   setState("running");
@@ -720,7 +1123,8 @@ async function startAgent() {
     await runValidation();
     if (!stopRequested) await runDeterminism();
     for (const tc of plan) {
-      if (!(await execute(tc, `Test ${results.length + 1}/${plan.length}`))) break;
+      if (!(await execute(tc, `Test ${results.length + 1}/${plan.length}`)))
+        break;
     }
     if (doBoundary && !stopRequested) {
       const steps = BISECT_STEPS[level];
@@ -735,7 +1139,14 @@ async function startAgent() {
     }
   } catch (e) {
     // Last line of defence: the agent itself must never die silently.
-    logError({ stage: "agent", message: String((e as Error)?.message ?? e), stack: (e as Error)?.stack ?? "", test_id: currentTestId, challenge: null, sim_time: null });
+    logError({
+      stage: "agent",
+      message: String((e as Error)?.message ?? e),
+      stack: (e as Error)?.stack ?? "",
+      test_id: currentTestId,
+      challenge: null,
+      sim_time: null,
+    });
   }
 
   const stopped = stopRequested;
@@ -745,7 +1156,12 @@ async function startAgent() {
   plannedTotal = Math.max(plannedTotal, results.length);
   updateTelemetry();
   setState(stopped ? "stopped" : "done");
-  setStatus(stopped ? `Stopped. ${results.length} runs saved. You can export what was done.` : `Finished ${results.length} runs in ${meta.wall_seconds} s. Press Export.`, stopped ? "" : "done");
+  setStatus(
+    stopped
+      ? `Stopped. ${results.length} runs saved. You can export what was done.`
+      : `Finished ${results.length} runs in ${meta.wall_seconds} s. Press Export.`,
+    stopped ? "" : "done",
+  );
   $<HTMLButtonElement>("export").disabled = false;
   renderSummary();
   saveCheckpoint(true);
@@ -762,13 +1178,24 @@ function renderSummary() {
     d.textContent = text;
     box.append(d);
   };
-  if (!results.length && !checks.length) return add("hint", "Nothing yet. Upload a model.");
+  if (!results.length && !checks.length)
+    return add("hint", "Nothing yet. Upload a model.");
   const bad = checks.filter((c) => !c.ok);
-  if (checks.length) add(bad.length ? "line bad" : "line", bad.length ? `${bad.length} of ${checks.length} software checks failed: ${bad.map((c) => c.name).join("; ")}` : `${checks.length} software checks passed`);
+  if (checks.length)
+    add(
+      bad.length ? "line bad" : "line",
+      bad.length
+        ? `${bad.length} of ${checks.length} software checks failed: ${bad.map((c) => c.name).join("; ")}`
+        : `${checks.length} software checks passed`,
+    );
   if (results.length) {
     const s = summarize(results, errors);
     add("big", `${Math.round((s.pass_rate ?? 0) * 100)}% passed`);
-    for (const [fam, t] of Object.entries(s.families)) add("line", `${fam.padEnd(12, " ")} ${t.pass}/${t.n - t.error}${t.fall ? `  ${t.fall} fell` : ""}${t.timeout ? `  ${t.timeout} slow` : ""}`);
+    for (const [fam, t] of Object.entries(s.families))
+      add(
+        "line",
+        `${fam.padEnd(12, " ")} ${t.pass}/${t.n - t.error}${t.fall ? `  ${t.fall} fell` : ""}${t.timeout ? `  ${t.timeout} slow` : ""}`,
+      );
     // Robustness map: live pass/fall grid per ground family
     const map = document.createElement("div");
     map.className = "rmap";
@@ -799,22 +1226,76 @@ function renderSummary() {
     box.append(map);
   }
   for (const l of limits) {
-    const text = l.status === "limit_found" ? `${l.id}: ok up to ${l.passes_up_to}, fails from ${l.fails_from} ${l.unit}` : l.status === "passes_whole_range" ? `${l.id}: ok to ${l.passes_up_to} ${l.unit}` : l.status === "fails_everywhere" ? `${l.id}: fails even at ${l.fails_from} ${l.unit}` : `${l.id}: could not finish`;
-    add(l.status === "limit_found" || l.status === "fails_everywhere" ? "line warn" : "line", text);
+    const text =
+      l.status === "limit_found"
+        ? `${l.id}: ok up to ${l.passes_up_to}, fails from ${l.fails_from} ${l.unit}`
+        : l.status === "passes_whole_range"
+          ? `${l.id}: ok to ${l.passes_up_to} ${l.unit}`
+          : l.status === "fails_everywhere"
+            ? `${l.id}: fails even at ${l.fails_from} ${l.unit}`
+            : `${l.id}: could not finish`;
+    add(
+      l.status === "limit_found" || l.status === "fails_everywhere"
+        ? "line warn"
+        : "line",
+      text,
+    );
   }
 }
 
 // ------------------------------------------------------------------ export
 $("export").onclick = () => {
   if (!modelInfo && !errors.length) return;
-  const info: ModelInfo = modelInfo ?? { name: "(model did not load)", size_bytes: 0, sha256: "", input_name: "", input_size: 0, output_name: "", output_size: 0, inference_ms: 0 };
-  const m: RunMeta = meta ?? { level: "-", categories: [], boundary_search: false, include_frames: false, started: new Date().toISOString(), finished: null, wall_seconds: 0, tests_planned: 0, stopped_early: true };
+  const info: ModelInfo = modelInfo ?? {
+    name: "(model did not load)",
+    size_bytes: 0,
+    sha256: "",
+    input_name: "",
+    input_size: 0,
+    output_name: "",
+    output_size: 0,
+    inference_ms: 0,
+  };
+  const m: RunMeta = meta ?? {
+    level: "-",
+    categories: [],
+    boundary_search: false,
+    include_frames: false,
+    started: new Date().toISOString(),
+    finished: null,
+    wall_seconds: 0,
+    tests_planned: 0,
+    stopped_early: true,
+  };
   const report = buildReport({
-    model: info, meta: m, results, crashes, errors, checks, limits,
-    env: { user_agent: navigator.userAgent, mujoco: spec ? (spec as unknown as { mujoco_version?: string }).mujoco_version ?? "" : "", ort: String((ort.env as unknown as { versions?: { common?: string } }).versions?.common ?? "") },
+    model: info,
+    meta: m,
+    results,
+    crashes,
+    errors,
+    checks,
+    limits,
+    env: {
+      user_agent: navigator.userAgent,
+      mujoco: spec
+        ? ((spec as unknown as { mujoco_version?: string }).mujoco_version ??
+          "")
+        : "",
+      ort: String(
+        (ort.env as unknown as { versions?: { common?: string } }).versions
+          ?.common ?? "",
+      ),
+    },
   });
-  const safe = info.name.replace(/\.onnx$/i, "").replace(/[^\p{L}\p{N}._-]+/gu, "_").slice(0, 40) || "model";
-  downloadText(`riglab_agent_${safe}_${new Date().toISOString().slice(0, 10)}.json`, reportText(report));
+  const safe =
+    info.name
+      .replace(/\.onnx$/i, "")
+      .replace(/[^\p{L}\p{N}._-]+/gu, "_")
+      .slice(0, 40) || "model";
+  downloadText(
+    `riglab_agent_${safe}_${new Date().toISOString().slice(0, 10)}.json`,
+    reportText(report),
+  );
 };
 
 // ------------------------------------------------------------------ a crash of the whole tab leaves a trace
@@ -822,7 +1303,17 @@ function saveCheckpoint(finished: boolean) {
   try {
     localStorage.setItem(
       CHECKPOINT_KEY,
-      JSON.stringify({ saved: new Date().toISOString(), finished, model: modelInfo, meta, results, errors, checks, limits, crash_count: crashes.length }),
+      JSON.stringify({
+        saved: new Date().toISOString(),
+        finished,
+        model: modelInfo,
+        meta,
+        results,
+        errors,
+        checks,
+        limits,
+        crash_count: crashes.length,
+      }),
     );
   } catch {
     // storage full or blocked: the agent keeps working, only the safety copy is lost
@@ -832,19 +1323,58 @@ function offerRecovery() {
   try {
     const raw = localStorage.getItem(CHECKPOINT_KEY);
     if (!raw) return;
-    const cp = JSON.parse(raw) as { saved: string; finished: boolean; model: ModelInfo | null; meta: RunMeta | null; results: RunResult[]; errors: ErrorLog[]; checks: Check[]; limits: BoundaryFinding[] };
+    const cp = JSON.parse(raw) as {
+      saved: string;
+      finished: boolean;
+      model: ModelInfo | null;
+      meta: RunMeta | null;
+      results: RunResult[];
+      errors: ErrorLog[];
+      checks: Check[];
+      limits: BoundaryFinding[];
+    };
     if (cp.finished || !cp.results?.length) return;
     const bar = $("recover");
     bar.classList.remove("hidden");
-    $("recoverText").textContent = `The last agent run (${new Date(cp.saved).toLocaleString()}) did not finish: ${cp.results.length} runs were saved before the page stopped. This can happen if the tab crashed or was closed.`;
+    $("recoverText").textContent =
+      `The last agent run (${new Date(cp.saved).toLocaleString()}) did not finish: ${cp.results.length} runs were saved before the page stopped. This can happen if the tab crashed or was closed.`;
     $("recoverDownload").onclick = () => {
       const report = buildReport({
-        model: cp.model ?? { name: "(unknown)", size_bytes: 0, sha256: "", input_name: "", input_size: 0, output_name: "", output_size: 0, inference_ms: 0 },
-        meta: { ...(cp.meta as RunMeta), stopped_early: true }, results: cp.results, crashes: [],
-        errors: [...cp.errors, { id: "err-recovered", created: cp.saved, stage: "page", message: "the previous run stopped without finishing (tab closed or crashed)", stack: "", test_id: null, challenge: null, sim_time: null }],
-        checks: cp.checks, limits: cp.limits, env: { user_agent: navigator.userAgent, mujoco: "", ort: "" },
+        model: cp.model ?? {
+          name: "(unknown)",
+          size_bytes: 0,
+          sha256: "",
+          input_name: "",
+          input_size: 0,
+          output_name: "",
+          output_size: 0,
+          inference_ms: 0,
+        },
+        meta: { ...(cp.meta as RunMeta), stopped_early: true },
+        results: cp.results,
+        crashes: [],
+        errors: [
+          ...cp.errors,
+          {
+            id: "err-recovered",
+            created: cp.saved,
+            stage: "page",
+            message:
+              "the previous run stopped without finishing (tab closed or crashed)",
+            stack: "",
+            test_id: null,
+            challenge: null,
+            sim_time: null,
+          },
+        ],
+        checks: cp.checks,
+        limits: cp.limits,
+        env: { user_agent: navigator.userAgent, mujoco: "", ort: "" },
       });
-      downloadText(`riglab_agent_partial_${cp.saved.slice(0, 10)}.json`, reportText(report));
+      downloadText(
+        `riglab_agent_partial_${cp.saved.slice(0, 10)}.json`,
+        reportText(report),
+      );
     };
     $("recoverDismiss").onclick = () => {
       bar.classList.add("hidden");
@@ -861,13 +1391,18 @@ function offerRecovery() {
 
 // ------------------------------------------------------------------ the controls on the page
 function selectedCategories(): Category[] {
-  return [...document.querySelectorAll<HTMLInputElement>("#cats input")].filter((i) => i.checked).map((i) => i.value as Category);
+  return [...document.querySelectorAll<HTMLInputElement>("#cats input")]
+    .filter((i) => i.checked)
+    .map((i) => i.value as Category);
 }
 function refreshPlanInfo() {
   const level = $<HTMLSelectElement>("level").value as Level;
   const n = buildPlan(level, selectedCategories()).length;
-  const extra = $<HTMLInputElement>("boundary").checked ? ` + up to ${BOUNDARIES.length * (BISECT_STEPS[level] + 2)} boundary-search runs` : "";
-  $("planInfo").textContent = `${n} runs${extra}, plus ${VALIDATION_INPUTS.length + 2} software checks.`;
+  const extra = $<HTMLInputElement>("boundary").checked
+    ? ` + up to ${BOUNDARIES.length * (BISECT_STEPS[level] + 2)} boundary-search runs`
+    : "";
+  $("planInfo").textContent =
+    `${n} runs${extra}, plus ${VALIDATION_INPUTS.length + 2} software checks.`;
 }
 
 const catBox = $("cats");
@@ -890,27 +1425,50 @@ $<HTMLSelectElement>("level").onchange = refreshPlanInfo;
 $<HTMLInputElement>("boundary").onchange = refreshPlanInfo;
 $<HTMLInputElement>("preview").onchange = (e) => {
   previewOn = (e.target as HTMLInputElement).checked && renderer !== null;
-  document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.disabled = !previewOn));
+  document
+    .querySelectorAll<HTMLButtonElement>("#rateGrp button")
+    .forEach((b) => (b.disabled = !previewOn));
 };
 if (!renderer) {
   $<HTMLInputElement>("preview").checked = false;
   $<HTMLInputElement>("preview").disabled = true;
   $("previewNote").textContent = "(no WebGL on this device)";
   previewOn = false;
-  document.querySelectorAll<HTMLButtonElement>("#viewGrp button, #rateGrp button, #zoomIn, #zoomOut").forEach((b) => (b.disabled = true));
+  document
+    .querySelectorAll<HTMLButtonElement>(
+      "#viewGrp button, #rateGrp button, #zoomIn, #zoomOut",
+    )
+    .forEach((b) => (b.disabled = true));
 }
 
 function setRate(r: number) {
   previewRate = r;
   paceSim = live?.runner.time ?? 0;
   paceWall = performance.now();
-  document.querySelectorAll("#rateGrp button").forEach((b) => b.setAttribute("aria-pressed", String(Number((b as HTMLElement).dataset.r) === r)));
+  document
+    .querySelectorAll("#rateGrp button")
+    .forEach((b) =>
+      b.setAttribute(
+        "aria-pressed",
+        String(Number((b as HTMLElement).dataset.r) === r),
+      ),
+    );
 }
-document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.onclick = () => setRate(Number(b.dataset.r))));
+document
+  .querySelectorAll<HTMLButtonElement>("#rateGrp button")
+  .forEach((b) => (b.onclick = () => setRate(Number(b.dataset.r))));
 
-document.querySelectorAll<HTMLButtonElement>("#viewGrp button").forEach((b) => (b.onclick = () => setView(b.dataset.v as ViewName)));
+document
+  .querySelectorAll<HTMLButtonElement>("#viewGrp button")
+  .forEach((b) => (b.onclick = () => setView(b.dataset.v as ViewName)));
 const zoom = (d: number) =>
-  renderer?.domElement.dispatchEvent(new WheelEvent("wheel", { deltaY: d * 240, bubbles: true, cancelable: true }));
+  renderer?.domElement.dispatchEvent(
+    new WheelEvent("wheel", {
+      deltaY: d * 240,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
 for (const [id, d] of [
   ["zoomIn", -1],
   ["zoomOut", 1],
@@ -922,14 +1480,20 @@ for (const [id, d] of [
     zoom(d);
     t = window.setInterval(() => zoom(d), 70);
   };
-  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => clearInterval(t)));
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) =>
+    b.addEventListener(ev, () => clearInterval(t)),
+  );
 }
 addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const tag = document.activeElement?.tagName ?? "";
   const k = e.key.toLowerCase();
   if (tag === "TEXTAREA" || tag === "SELECT") return;
-  if (tag === "INPUT" && (document.activeElement as HTMLInputElement).type !== "range") return;
+  if (
+    tag === "INPUT" &&
+    (document.activeElement as HTMLInputElement).type !== "range"
+  )
+    return;
   if (tag === "BUTTON" && (k === " " || k === "enter")) return;
   if (k === " ") {
     e.preventDefault();
@@ -946,7 +1510,7 @@ manifest.versions.forEach((v) => bundled.add(new Option(v.label, v.id)));
 $("loadBundled").onclick = async () => {
   const v = manifest.versions.find((x) => x.id === bundled.value);
   if (!v) return;
-  const bytes = new Uint8Array(await (await fetch(base + "models/policies/" + v.file)).arrayBuffer());
+  const bytes = await loadBinary("policy", base + "models/policies/" + v.file);
   await loadModel(bytes, v.file);
 };
 $<HTMLInputElement>("modelFile").onchange = async (e) => {
@@ -959,7 +1523,8 @@ stage.addEventListener("dragover", (e) => e.preventDefault());
 stage.addEventListener("drop", async (e) => {
   e.preventDefault();
   const file = e.dataTransfer?.files?.[0];
-  if (file && state !== "running") await loadModel(new Uint8Array(await file.arrayBuffer()), file.name);
+  if (file && state !== "running")
+    await loadModel(new Uint8Array(await file.arrayBuffer()), file.name);
 });
 
 $("start").onclick = () => void startAgent();
@@ -985,7 +1550,9 @@ renderer?.setAnimationLoop((now) => {
   if (now - lastRenderEnd < renderCost * 2) return;
   const t0 = performance.now();
   const q = live?.body.data.qpos;
-  const target = q ? new THREE.Vector3(q[1], Math.max(q[2], 0.2), q[0]) : controls.target.clone();
+  const target = q
+    ? new THREE.Vector3(q[1], Math.max(q[2], 0.2), q[0])
+    : controls.target.clone();
   if (live) live.body.redraw();
   if (tween) {
     const k = Math.min(1, (now - tween.t0) / 480);
@@ -994,7 +1561,11 @@ renderer?.setAnimationLoop((now) => {
     let dTheta = to.theta - from.theta;
     dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));
     const off = new THREE.Vector3().setFromSpherical(
-      new THREE.Spherical(from.radius + (to.radius - from.radius) * e, from.phi + (to.phi - from.phi) * e, from.theta + dTheta * e),
+      new THREE.Spherical(
+        from.radius + (to.radius - from.radius) * e,
+        from.phi + (to.phi - from.phi) * e,
+        from.theta + dTheta * e,
+      ),
     );
     camera.position.copy(target).add(off);
     if (k >= 1) tween = null;
@@ -1017,14 +1588,54 @@ refreshPlanInfo();
 offerRecovery();
 // "Train from these crashes": the card stays hidden until a run has finished (see cloudTrain.ts).
 const cloudTrain = mountCloudTrain({
-  report: () => buildReport({ model: modelInfo!, meta: meta!, results, crashes, errors, checks, limits, env: { user_agent: navigator.userAgent, mujoco: "", ort: "" } }),
+  report: () =>
+    buildReport({
+      model: modelInfo!,
+      meta: meta!,
+      results,
+      crashes,
+      errors,
+      checks,
+      limits,
+      env: { user_agent: navigator.userAgent, mujoco: "", ort: "" },
+    }),
 });
 setStatus("Upload your .onnx model. The agent does the rest.");
 (window as unknown as { __agent: unknown }).__agent = {
-  loadModel, startAgent, findings: () => findings(results, limits, errors),
-  get results() { return results; }, get crashes() { return crashes; }, get errors() { return errors; }, get checks() { return checks; },
-  get limits() { return limits; }, get state() { return state; },
-  report: () => buildReport({ model: modelInfo!, meta: meta!, results, crashes, errors, checks, limits, env: { user_agent: navigator.userAgent, mujoco: "", ort: "" } }),
+  loadModel,
+  startAgent,
+  findings: () => findings(results, limits, errors),
+  get results() {
+    return results;
+  },
+  get crashes() {
+    return crashes;
+  },
+  get errors() {
+    return errors;
+  },
+  get checks() {
+    return checks;
+  },
+  get limits() {
+    return limits;
+  },
+  get state() {
+    return state;
+  },
+  report: () =>
+    buildReport({
+      model: modelInfo!,
+      meta: meta!,
+      results,
+      crashes,
+      errors,
+      checks,
+      limits,
+      env: { user_agent: navigator.userAgent, mujoco: "", ort: "" },
+    }),
   labelOf,
 };
+
+finishBoot();
 document.documentElement.dataset.ready = "1";
