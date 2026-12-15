@@ -187,13 +187,13 @@ export function describeRun(r: RunResult): string {
 
 /** What the numbers do and do not mean. Shown under every report; `room` adds the lines that only matter with a second floor. */
 export function reportLimits(room: RoomSpec): string[] {
-  return room.floor ? [...REPORT_LIMITS, ...FLOOR_LIMITS_TEXT] : REPORT_LIMITS;
+  return room.floors.length > 0 ? [...REPORT_LIMITS, ...FLOOR_LIMITS_TEXT] : REPORT_LIMITS;
 }
 
 const FLOOR_LIMITS_TEXT = [
-  "Second floor: people are split between the floors (the ground floor gets the odd one) and never use the stairs or ramp, so the robot meets nobody on the link itself.",
-  "On the stairs or ramp both pilots hold 0.55 m/s, because slower than that the policy stalls on steep terrain. CAREFUL counts only people on the floor the robot is on, and nobody while it is on the stairs or ramp.",
-  "The stairs or ramp are 1.8 m wide with solid side walls, and the second floor has a railing along its open edge, so a fall off an edge cannot happen in this model. The floor is a solid raised platform, at most 0.96 m up.",
+  "Multi-floor rooms: elevated floors are raised slabs on 4 structural pillars with open walkable space underneath when headroom is at least 1.68 m.",
+  "People stay on their own floor and never use the stairs or ramp (max 8 people per floor, not combined). On stairs or ramps both pilots hold 0.55 m/s so the policy does not stall; CAREFUL slows for people on the same floor.",
+  "Stair flights use 5 to 7.8 cm risers with 1.7-1.8 m wide lanes, side walls, and edge railings, automatically split into connected flights and landings to reach up to 6 m per floor.",
 ];
 
 const REPORT_LIMITS = [
@@ -215,7 +215,7 @@ export function reportRows(S: Summary[]): string[][] {
   return [
     ["", "NAIVE", "CAREFUL"],
     row("Reached the goal", (s) => `${s.reached}/${s.runs}`),
-    ...(S[0].floorRuns > 0 ? [row("  got up onto the second floor", (s) => `${s.climbed}/${s.runs}`)] : []),
+    ...(S[0].floorRuns > 0 ? [row("  reached the top floor", (s) => `${s.climbed}/${s.runs}`)] : []),
     row("Falls", (s) => `${s.falls}`),
     row("  right after a person touch", (s) => `${s.fallsAfterPersonTouch}`),
     row("Timed out", (s) => `${s.timeouts}`),

@@ -10,7 +10,7 @@ import type { PolicySpec } from "./policyRunner.ts";
 import { EXAMPLE_SENTENCE, describeSpec, parseRoomSentence, plural, type FurnitureKind, type RoomSpec } from "./roomSpec.ts";
 import { readRoom, type RoomRead } from "./roomAi.ts";
 import { POLICIES, coverageNotes, describeRun, plainReading, reportLimits, reportRows, reportText, runBatch, summarize, worstRun, type RunResult } from "./roomBatch.ts";
-import { PLACE_LABEL, describeFloor, placeOf } from "./roomFloors.ts";
+import { PLACE_LABEL, describeFloors, placeOf, slabZ } from "./roomFloors.ts";
 import { buildLayout } from "./roomLayout.ts";
 import type { PolicyName } from "./roomPilot.ts";
 import { POLICY_DT, RoomSim, type Recording } from "./roomSim.ts";
@@ -196,7 +196,10 @@ export async function startRoomApp(): Promise<RoomApp> {
     info.append(h("p", {}, `Placed: ${placed || "no furniture"}; ${sim.crowd.people.length} ${sim.crowd.people.length === 1 ? "person" : "people"} walking. Free path ${sim.path.length.toFixed(1)} m. Time limit ${sim.timeLimit.toFixed(0)} s.`));
     for (const n of l.notes) info.append(h("p", { class: "note warn" }, n));
     if (sim.crowd.people.length < l.spec.people) info.append(h("p", { class: "note warn" }, `Only ${sim.crowd.people.length} of ${l.spec.people} people fit in this room.`));
-    if (l.floors) info.append(h("p", {}, `${describeFloor(l.floors).replace(/^./, (c) => c.toUpperCase())}. The goal is at the far end of the second floor. People stay on their own floor.`));
+    if (l.floors) {
+      const gf = l.goalFloor === 0 ? "ground" : l.goalFloor === 1 ? "second" : "third";
+      info.append(h("p", {}, `${describeFloors(l.floors).replace(/^./, (c) => c.toUpperCase())}. The goal is on the ${gf} floor. People stay on their own floor.`));
+    }
     info.append(h("p", {}, livePolicy === "naive" ? "Watching NAIVE: it follows the free path and ignores people." : "Watching CAREFUL: it follows the free path and slows or stops for people in front of it."));
   }
 
@@ -341,9 +344,10 @@ export async function startRoomApp(): Promise<RoomApp> {
     const t = rec.data[k * rec.stride];
     const q = (i: number) => rec.data[k * rec.stride + 1 + i];
     kv.time.textContent = `${t.toFixed(1)} s`;
-    kv.goal.textContent = `${Math.hypot(sim.layout.goal.x - q(0), sim.layout.goal.y - q(1)).toFixed(1)} m`;
+    const gz = slabZ(sim.layout.floors, sim.layout.goalFloor) + 0.355;
+    kv.goal.textContent = `${Math.hypot(sim.layout.goal.x - q(0), sim.layout.goal.y - q(1), gz - q(2)).toFixed(1)} m`;
     showWhere(!!sim.layout.floors);
-    kv.where.textContent = PLACE_LABEL[placeOf(sim.layout.floors, { x: q(0), y: q(1) })];
+    kv.where.textContent = PLACE_LABEL[placeOf(sim.layout.floors, { x: q(0), y: q(1) }, q(2) - 0.355)];
     kv.speed.textContent = "-";
     kv.turn.textContent = "-";
     kv.caution.textContent = r.policy.toUpperCase();
@@ -380,7 +384,8 @@ export async function startRoomApp(): Promise<RoomApp> {
       setTone(running ? "run" : "idle", running ? "Walking to the goal" : s.time > 0 ? "Paused" : "Ready");
       whyEl.textContent = "";
     } else if (s.outcome === "arrived") {
-      setTone("done", s.layout.floors ? "Reached the goal on the second floor" : "Reached the goal");
+      const gf = s.layout.goalFloor === 0 ? "ground" : s.layout.goalFloor === 1 ? "second" : "third";
+      setTone("done", s.layout.floors ? `Reached the goal on the ${gf} floor` : "Reached the goal");
       whyEl.textContent = `In ${s.endedAt!.toFixed(1)} s.`;
     } else if (s.outcome === "fell") {
       setTone("fell", "Fell");
@@ -446,7 +451,7 @@ export async function startRoomApp(): Promise<RoomApp> {
       const m = 3 * s.rb.mocap[i];
       data.mocap_pos[m] = rec.data[o + 1 + rec.nq + 2 * i];
       data.mocap_pos[m + 1] = rec.data[o + 2 + rec.nq + 2 * i];
-      data.mocap_pos[m + 2] = (s.crowd.people[i]?.floor === 1 ? s.rb.floorHeight : 0) + 0.82;
+      data.mocap_pos[m + 2] = s.rb.floorHeights[s.crowd.people[i]?.floor ?? 0] + 0.82;
     }
     mujoco.mj_forward(model, data);
     s.rb.body.redraw();

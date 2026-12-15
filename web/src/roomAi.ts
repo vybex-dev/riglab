@@ -13,7 +13,27 @@ export type RoomRead = {
   why: string;
 };
 
-const FIELDS: (keyof RoomAnswer)[] = ["room_width_m", "room_depth_m", "table", "chair", "sofa", "shelf", "plant", "box", "people", "second_floor", "floor_height_m", "link"];
+const FIELDS: (keyof RoomAnswer)[] = [
+  "room_width_m",
+  "room_depth_m",
+  "table",
+  "chair",
+  "sofa",
+  "shelf",
+  "plant",
+  "box",
+  "people",
+  "people_floor1",
+  "people_floor2",
+  "people_floor3",
+  "second_floor",
+  "third_floor",
+  "floor_height_m",
+  "floor2_height_m",
+  "floor3_height_m",
+  "link",
+  "route",
+];
 
 /** Ask the Worker. Throws an Error with a readable message on any problem. */
 async function askWorker(text: string): Promise<Partial<RoomAnswer>> {

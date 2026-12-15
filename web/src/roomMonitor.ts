@@ -21,6 +21,7 @@
 import type { MjData, MjModel } from "@mujoco/mujoco";
 import type { Crowd } from "./roomPeople.ts";
 import { PERSON_HEIGHT, PERSON_RADIUS } from "./roomPeople.ts";
+import type { FloorIndex } from "./roomSpec.ts";
 import type { RoomBody } from "./roomWorld.ts";
 
 export const NEAR_MISS_GAP = 0.5; // m
@@ -79,7 +80,7 @@ export class RoomMonitor {
   }
 
   /** Call once per decision, after the physics has moved. */
-  update(t: number, crowd: Crowd, robotFloor: 0 | 1 | null = 0) {
+  update(t: number, crowd: Crowd, robotFloor: FloorIndex | null = 0) {
     this.gaps(t, crowd, robotFloor); // first: the person encounters below need the current gaps
     this.contacts(t);
   }
@@ -130,10 +131,10 @@ export class RoomMonitor {
     }
   }
 
-  private gaps(t: number, crowd: Crowd, robotFloor: 0 | 1 | null) {
+  private gaps(t: number, crowd: Crowd, robotFloor: FloorIndex | null) {
     crowd.people.forEach((p, i) => {
       // A person on another floor (or beside the stairs while the robot is on them) is behind a wall: not a near-miss.
-      const gap = robotFloor !== null && p.floor === robotFloor ? this.gapTo(p.x, p.y, p.floor === 1 ? this.rb.floorHeight : 0) : Infinity;
+      const gap = robotFloor !== null && p.floor === robotFloor ? this.gapTo(p.x, p.y, this.rb.floorHeights[p.floor]) : Infinity;
       this.gapNow[i] = gap;
       this.minGap = Math.min(this.minGap, gap);
       const st = this.near[i];

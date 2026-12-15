@@ -1,7 +1,8 @@
 // Room safety, step 1: what the person asked for, as plain numbers.
 //
 // A sentence ("a 6 by 8 m room with 2 tables, 5 chairs and 4 people") becomes a RoomSpec:
-// the room size, how many of each kind of furniture, and how many people. Nothing else.
+// the room size, how many of each kind of furniture, how many people (total or per floor, max 8 per floor),
+// up to 3 floors (each elevated floor up to 6 m above the one below), and the robot's visit route.
 // The AI (or the rule-based reader below) never decides WHERE anything goes; roomLayout.ts does.
 // Pure code: no DOM, no physics, so it also runs under Node for the checks in tools/room_check.mjs.
 
@@ -9,9 +10,11 @@ export const FURNITURE = ["table", "chair", "sofa", "shelf", "plant", "box"] as 
 export type FurnitureKind = (typeof FURNITURE)[number];
 export type Counts = Record<FurnitureKind, number>;
 
-/** An optional raised second floor, reached by stairs or a ramp (never both). */
+export type FloorIndex = 0 | 1 | 2;
+
+/** An elevated floor above the ground floor, reached by stairs or a ramp. */
 export type FloorSpec = {
-  /** How far above the ground floor it is (m). */
+  /** Elevation above the ground floor (m). */
   height_m: number;
   link: "stairs" | "ramp";
 };
@@ -21,24 +24,35 @@ export type RoomSpec = {
   size_a_m: number;
   size_b_m: number;
   counts: Counts;
+  /** Total people requested across all active floors. */
   people: number;
-  /** null = a single floor. */
-  floor: FloorSpec | null;
+  /** Optional per-floor people counts [ground, 2nd, 3rd]; null = not fixed (distribute variably, max 8 per floor). */
+  peopleByFloor: [number | null, number | null, number | null];
+  /** Elevated floors above ground: [] = 1 floor, [f1] = 2 floors, [f1, f2] = 3 floors. */
+  floors: FloorSpec[];
+  /** Sequence of floor indices the robot visits from start to goal (starts at 0). */
+  route: FloorIndex[];
   note: string;
 };
 
 export const ROOM_LIMITS = {
   sizeMin: 3,
-  sizeMax: 12,
+  sizeMax: 24,
   perKind: 12,
-  furnitureTotal: 24,
-  people: 8,
+  furnitureTotal: 36,
+  peoplePerFloor: 8,
   defaultA: 6,
   defaultB: 8,
+  defaultMultiA: 8,
+  defaultMultiB: 10,
 } as const;
 
-/** The robot was trained on stairs up to 12 x 8 cm and slopes up to 15 degrees, so a second floor is at most 0.96 m up. */
-export const FLOOR_LIMITS = { heightMin: 0.2, heightMax: 0.96, defaultHeight: 0.6 } as const;
+/** Each elevated floor rises 0.2 to 6.0 m above the floor below it; default 2.1 m gives headroom underneath. */
+export const FLOOR_LIMITS = {
+  heightMin: 0.2,
+  gapMax: 6.0,
+  defaultHeight: 2.1,
+} as const;
 
 export const EXAMPLE_SENTENCE = "a 6 by 8 m room with 2 tables, 5 chairs and 4 people";
 
@@ -53,18 +67,27 @@ export type RoomAnswer = {
   plant: number | null;
   box: number | null;
   people: number | null;
+  people_floor1: number | null;
+  people_floor2: number | null;
+  people_floor3: number | null;
   /** true/false when the sentence says there is (or is not) a second floor, null when it does not say. */
   second_floor: boolean | null;
+  third_floor: boolean | null;
   floor_height_m: number | null;
+  floor2_height_m: number | null;
+  floor3_height_m: number | null;
   link: "stairs" | "ramp" | null;
+  route: number[] | null;
   note: string | null;
 };
 
 export type SpecResult = { spec: RoomSpec; changes: string[] };
 
 const emptyCounts = (): Counts => ({ table: 0, chair: 0, sofa: 0, shelf: 0, plant: 0, box: 0 });
-
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export type RawFloorInput = { height_m?: unknown; link?: unknown };
 
 /** Clamp every number to what the room builder supports, and say what was changed. */
 export function cleanRoomSpec(raw: {
@@ -72,13 +95,64 @@ export function cleanRoomSpec(raw: {
   b?: unknown;
   counts?: Partial<Record<FurnitureKind, unknown>>;
   people?: unknown;
+  people_by_floor?: (number | null | undefined)[];
   second_floor?: unknown;
+  third_floor?: unknown;
   floor_height_m?: unknown;
+  floor_heights_m?: (number | null | undefined)[];
+  floors?: RawFloorInput[];
   link?: unknown;
+  route?: unknown;
   note?: unknown;
 }): SpecResult {
   const L = ROOM_LIMITS;
   const changes: string[] = [];
+
+  // Determine elevated floors first so defaults for room size & people cap know how many floors exist.
+  const linkRaw = raw.link === "stairs" || raw.link === "ramp" ? raw.link : null;
+  const hSingle = num(raw.floor_height_m);
+  const rawHeights = raw.floor_heights_m ?? [];
+  const hasThird = raw.third_floor === true || (Array.isArray(raw.floors) && raw.floors.length >= 2) || num(rawHeights[1]) !== null;
+  const hasSecond =
+    hasThird ||
+    raw.second_floor === true ||
+    (Array.isArray(raw.floors) && raw.floors.length >= 1) ||
+    (raw.second_floor !== false && (linkRaw !== null || (hSingle !== null && hSingle > 0) || num(rawHeights[0]) !== null));
+
+  const targetFloorCount = hasThird ? 2 : hasSecond ? 1 : 0; // number of elevated floors above ground
+  const floors: FloorSpec[] = [];
+  if (targetFloorCount > 0) {
+    let defaultLinkUsed = false;
+    let prevZ = 0;
+    for (let idx = 0; idx < targetFloorCount; idx++) {
+      const fIn = raw.floors?.[idx];
+      const fLink = fIn?.link === "stairs" || fIn?.link === "ramp" ? fIn.link : linkRaw;
+      if (!fLink && !defaultLinkUsed) {
+        changes.push("No stairs or ramp given: using stairs");
+        defaultLinkUsed = true;
+      }
+      const givenH = num(fIn?.height_m) ?? num(rawHeights[idx]) ?? (idx === 0 ? hSingle : null);
+      let gap: number;
+      if (givenH === null || givenH <= 0) {
+        gap = FLOOR_LIMITS.defaultHeight;
+        changes.push(`${idx === 0 ? "Second" : "Third"} floor height not given: using ${round2(prevZ + gap)} m (${gap} m above ${idx === 0 ? "ground" : "2nd floor"})`);
+      } else {
+        // Interpret givenH as elevation above ground if > prevZ + 0.1, or as floor-to-floor if idx > 0 and givenH <= prevZ
+        const desiredGap = idx > 0 && givenH > prevZ + 0.05 ? givenH - prevZ : givenH;
+        gap = Math.min(FLOOR_LIMITS.gapMax, Math.max(FLOOR_LIMITS.heightMin, round2(desiredGap)));
+        if (Math.abs(gap - round2(desiredGap)) > 1e-6) {
+          changes.push(`${idx === 0 ? "Second" : "Third"} floor step ${round2(desiredGap)} m is outside ${FLOOR_LIMITS.heightMin} to ${FLOOR_LIMITS.gapMax} m: using ${gap} m`);
+        }
+      }
+      prevZ = round2(prevZ + gap);
+      floors.push({ height_m: prevZ, link: fLink ?? "stairs" });
+    }
+  }
+
+  const totalFloors = floors.length + 1;
+  const tall = floors.some((f) => f.height_m > 1.5);
+  const defA = floors.length > 0 || tall ? L.defaultMultiA : L.defaultA;
+  const defB = floors.length > 0 || tall ? L.defaultMultiB : L.defaultB;
 
   const side = (v: unknown, fallback: number, label: string) => {
     const n = num(v);
@@ -90,8 +164,8 @@ export function cleanRoomSpec(raw: {
     if (c !== n) changes.push(`${label} ${n} m is outside ${L.sizeMin} to ${L.sizeMax} m: using ${c} m`);
     return c;
   };
-  const size_a_m = side(raw.a, L.defaultA, "Room side 1");
-  const size_b_m = side(raw.b, L.defaultB, "Room side 2");
+  const size_a_m = side(raw.a, defA, "Room side 1");
+  const size_b_m = side(raw.b, defB, "Room side 2");
 
   const counts = emptyCounts();
   for (const k of FURNITURE) {
@@ -101,41 +175,83 @@ export function cleanRoomSpec(raw: {
     if (c !== Math.round(n)) changes.push(`${Math.round(n)} ${k}s is more than ${L.perKind}: using ${c}`);
     counts[k] = c;
   }
-  let total = FURNITURE.reduce((s, k) => s + counts[k], 0);
-  if (total > L.furnitureTotal) {
-    // Remove from the kinds with the most pieces first, so the mix stays roughly the same.
-    while (total > L.furnitureTotal) {
+  let totalFurn = FURNITURE.reduce((s, k) => s + counts[k], 0);
+  if (totalFurn > L.furnitureTotal) {
+    while (totalFurn > L.furnitureTotal) {
       const biggest = FURNITURE.reduce((a, k) => (counts[k] > counts[a] ? k : a), FURNITURE[0]);
       counts[biggest]--;
-      total--;
+      totalFurn--;
     }
     changes.push(`More than ${L.furnitureTotal} pieces of furniture: reduced to ${L.furnitureTotal}`);
   }
 
-  let people = 0;
-  const p = num(raw.people);
-  if (p !== null && p > 0) {
-    people = Math.min(L.people, Math.round(p));
-    if (people !== Math.round(p)) changes.push(`${Math.round(p)} people is more than ${L.people}: using ${people}`);
+  // People: max 8 PER FLOOR, not combined!
+  const byFloor: [number | null, number | null, number | null] = [null, null, null];
+  const rawPF = raw.people_by_floor ?? [];
+  let hasExplicitPerFloor = false;
+  for (let f = 0; f < 3; f++) {
+    const v = num(rawPF[f]);
+    if (v === null) continue;
+    if (f >= totalFloors) {
+      if (v > 0) changes.push(`Floor ${f + 1} does not exist in this room: ignored its ${Math.round(v)} people`);
+      continue;
+    }
+    hasExplicitPerFloor = true;
+    const clamped = Math.min(L.peoplePerFloor, Math.max(0, Math.round(v)));
+    if (clamped !== Math.round(v)) changes.push(`${Math.round(v)} people on floor ${f + 1} is more than ${L.peoplePerFloor}: using ${clamped}`);
+    byFloor[f] = clamped;
   }
 
-  // A second floor is on when the sentence says so, or gives a height or a way up.
-  let floor: FloorSpec | null = null;
-  const link = raw.link === "stairs" || raw.link === "ramp" ? raw.link : null;
-  const h = num(raw.floor_height_m);
-  if (raw.second_floor === true || (raw.second_floor !== false && (link !== null || (h !== null && h > 0)))) {
-    let height: number = FLOOR_LIMITS.defaultHeight;
-    if (h === null || h <= 0) changes.push(`Second floor height not given: using ${height} m`);
-    else {
-      height = Math.min(FLOOR_LIMITS.heightMax, Math.max(FLOOR_LIMITS.heightMin, Math.round(h * 100) / 100));
-      if (height !== Math.round(h * 100) / 100) changes.push(`Second floor ${h} m up is outside ${FLOOR_LIMITS.heightMin} to ${FLOOR_LIMITS.heightMax} m (what the robot was trained to climb): using ${height} m`);
+  const maxCombined = totalFloors * L.peoplePerFloor;
+  let people = 0;
+  const pRaw = num(raw.people);
+  if (hasExplicitPerFloor) {
+    const fixedSum = byFloor.reduce<number>((s, v) => s + (v ?? 0), 0);
+    if (pRaw !== null && Math.round(pRaw) > fixedSum) {
+      const extraMax = maxCombined - fixedSum;
+      const extra = Math.min(extraMax, Math.round(pRaw) - fixedSum);
+      people = fixedSum + extra;
+      if (Math.round(pRaw) - fixedSum > extraMax) changes.push(`Total people capped at ${maxCombined} (${L.peoplePerFloor} max per floor): using ${people}`);
+    } else {
+      people = fixedSum;
     }
-    if (link === null) changes.push("No stairs or ramp given: using stairs");
-    floor = { height_m: height, link: link ?? "stairs" };
+  } else if (pRaw !== null && pRaw >= 0) {
+    const r = Math.round(pRaw);
+    people = Math.min(maxCombined, r);
+    if (people !== r) {
+      changes.push(
+        totalFloors > 1
+          ? `${r} people is more than ${maxCombined} (${L.peoplePerFloor} max per floor across ${totalFloors} floors): using ${people}`
+          : `${r} people is more than ${L.peoplePerFloor}: using ${people}`,
+      );
+    }
+    if (people === 0) byFloor.fill(0);
   }
+
+  // Robot visit route across floors (must start at 0 and stay within 0..totalFloors-1).
+  const maxFloor = (totalFloors - 1) as FloorIndex;
+  let route: FloorIndex[] = [];
+  if (Array.isArray(raw.route)) {
+    for (const r of raw.route) {
+      const n = num(r);
+      if (n === null) continue;
+      const fi = Math.max(0, Math.min(maxFloor, Math.round(n))) as FloorIndex;
+      if (route.length === 0 || route[route.length - 1] !== fi) route.push(fi);
+    }
+  }
+  if (route.length === 0) {
+    route = totalFloors === 1 ? [0] : totalFloors === 2 ? [0, 1] : [0, 1, 2];
+  } else if (route[0] !== 0) {
+    route.unshift(0);
+  }
+  // Ensure every requested elevated floor is reachable / valid
+  if (totalFloors === 1) route = [0];
 
   const note = typeof raw.note === "string" ? raw.note.replace(/[\u0000-\u001f<>]/g, " ").slice(0, 120) : "";
-  return { spec: { size_a_m, size_b_m, counts, people, floor, note }, changes };
+  return {
+    spec: { size_a_m, size_b_m, counts, people, peopleByFloor: byFloor, floors, route, note },
+    changes,
+  };
 }
 
 /** The Worker's answer -> a spec. Same clamping as the rule-based reader. */
@@ -146,9 +262,13 @@ export function specFromAnswer(answer: Partial<RoomAnswer> | null | undefined): 
     b: a.room_depth_m,
     counts: { table: a.table, chair: a.chair, sofa: a.sofa, shelf: a.shelf, plant: a.plant, box: a.box },
     people: a.people,
+    people_by_floor: [a.people_floor1, a.people_floor2, a.people_floor3],
     second_floor: a.second_floor,
+    third_floor: a.third_floor,
     floor_height_m: a.floor_height_m,
+    floor_heights_m: [a.floor2_height_m ?? a.floor_height_m, a.floor3_height_m],
     link: a.link,
+    route: a.route,
     note: a.note,
   });
 }
@@ -172,6 +292,29 @@ const NOUNS: Record<FurnitureKind | "people", string> = {
   people: "people|persons?|humans?|pedestrians?|walkers?|men|women|kids?|children|students|guests|visitors|adults|workers|passers-by",
 };
 
+type FloorToken = "ground" | "first" | "second" | "third";
+
+function buildFloorMap(t: string, has3: boolean): Record<FloorToken, FloorIndex> {
+  const hasGround = /\b(?:ground|downstairs|bottom)\b/.test(t);
+  const hasFirst = /\b(?:1st|first)\s*(?:floor|level|storey|story)?\b/.test(t);
+  const hasSecond = /\b(?:2nd|second)\s*(?:floor|level|storey|story)?\b/.test(t);
+  if (has3) {
+    if (hasGround && hasFirst && !hasSecond) return { ground: 0, first: 1, second: 1, third: 2 };
+    if (hasGround) return { ground: 0, first: 1, second: 1, third: 2 };
+    return { ground: 0, first: 0, second: 1, third: 2 };
+  }
+  if (hasGround && hasFirst && !hasSecond) return { ground: 0, first: 1, second: 1, third: 1 };
+  return { ground: 0, first: 0, second: 1, third: 1 };
+}
+
+function tokenToFloorToken(w: string): FloorToken | null {
+  if (/^(?:ground|downstairs|bottom)$/.test(w)) return "ground";
+  if (/^(?:1st|first)$/.test(w)) return "first";
+  if (/^(?:2nd|second)$/.test(w)) return "second";
+  if (/^(?:3rd|third)$/.test(w)) return "third";
+  return null;
+}
+
 /** Read the sentence with plain rules. Used when the Worker is unreachable or gives nothing usable. */
 export function parseRoomSentence(text: string): SpecResult {
   const t =
@@ -180,7 +323,7 @@ export function parseRoomSentence(text: string): SpecResult {
       .toLowerCase()
       .replace(/[\u00d7]/g, "x")
       .replace(/\s+/g, " ")
-      .replace(/\ba (few|couple|pair)\b(?: of)?/g, "$1") + // "a few chairs" is "few chairs", not "a chair"
+      .replace(/\ba (few|couple|pair)\b(?: of)?/g, "$1") +
     " ";
   const changes: string[] = [];
 
@@ -202,15 +345,57 @@ export function parseRoomSentence(text: string): SpecResult {
     const area = t.match(/(\d+(?:\.\d+)?)\s*(?:m2|m\u00b2|sq(?:uare)?\.?\s*(?:m|meters?|metres?))/);
     if (area) {
       const s = Number(area[1]);
-      a = Math.round(Math.sqrt((s * 3) / 4) * 10) / 10; // assume a 3:4 room
+      a = Math.round(Math.sqrt((s * 3) / 4) * 10) / 10;
       b = Math.round(Math.sqrt((s * 4) / 3) * 10) / 10;
       changes.push(`Read ${s} square metres as a 3:4 room, ${a} by ${b} m`);
     }
   }
 
-  // --- counts: "2 tables", "five wooden chairs", "a sofa", "no people"
+  // --- floors: 1, 2, or 3 floors
+  const hasThirdFloor =
+    /\b(?:third|3rd)\b(?:\s+floor|\s+level|\s+storey|\s+story)?|\b(?:three|3)[- ](?:floors?|storeys?|stories|levels?)\b/.test(t) &&
+    !/\b(?:no|without)\s+(?:a\s+)?(?:third|3rd)\s+floor\b/.test(t);
+  const hasSecondFloor =
+    hasThirdFloor ||
+    /\b(?:second|2nd|upper|top|upstairs)\b(?:\s*(?:floor|level|storey|story))?|\bmezzanine\b|\b(?:two|2)[- ](?:floors?|storeys?|stories|levels?)\b|\bloft\b/.test(t);
+  const noFloor = !hasThirdFloor && /\b(?:no|without)\s+(?:a\s+)?(?:second|2nd|upper)\s+floor\b/.test(t);
+  const implied = /\b(?:ramp|stairs?|staircase)\b/.test(t);
+  const wayUp = t.match(/\b(ramp|slope|incline|inclined|stairs?|staircase|steps)\b/);
+  const link = wayUp ? (/^(ramp|slope|incline|inclined)$/.test(wayUp[1]) ? "ramp" : "stairs") : null;
+
+  // --- floor heights: per-floor ("2nd floor 2.5 m up, 3rd floor 5 m up") or single ("3 m up", "floor height 4 m")
+  let floor2H: number | null = null;
+  let floor3H: number | null = null;
+  const fHeightRe = /\b(second|2nd|third|3rd)\s*(?:floor|level|storey|story)?\s+(?:is\s+|at\s+)?(\d+(?:\.\d+)?)\s*(m|meters?|metres?|cm|centimet(?:er|re)s?)\s*(?:up|high|above|tall|higher)?\b/g;
+  for (const m of t.matchAll(fHeightRe)) {
+    const val = /^c/.test(m[3]) ? Number(m[2]) / 100 : Number(m[2]);
+    const ft = tokenToFloorToken(m[1]);
+    if (ft === "second") floor2H = val;
+    else if (ft === "third") floor3H = val;
+  }
+  if (floor2H === null && floor3H === null && (hasSecondFloor || implied)) {
+    const up =
+      t.match(/(\d+(?:\.\d+)?)\s*(m|meters?|metres?|cm|centimet(?:er|re)s?)\s*(?:up|high|above|tall|higher)\b/) ??
+      t.match(/(?:raised|elevated|floor\s+height|height)\s+(?:by|of|is|=)?\s*(\d+(?:\.\d+)?)\s*(m|meters?|metres?|cm|centimet(?:er|re)s?)\b/);
+    if (up) {
+      const val = /^c/.test(up[2]) ? Number(up[1]) / 100 : Number(up[1]);
+      if (hasThirdFloor && /\b(?:each|every|per)\s+floor\b|\bfloor\s+height\b/.test(t)) {
+        floor2H = val;
+        floor3H = val * 2;
+      } else if (hasThirdFloor && /\b(?:3rd|third|top)\b/.test(t.slice(Math.max(0, (up.index ?? 0) - 25), up.index ?? 0))) {
+        floor3H = val;
+        floor2H = round2(val / 2);
+      } else {
+        floor2H = val;
+        if (hasThirdFloor) floor3H = val * 2;
+      }
+    }
+  }
+
+  // --- furniture counts
   const found: Partial<Record<FurnitureKind | "people", number>> = {};
   for (const [kind, nouns] of Object.entries(NOUNS) as [FurnitureKind | "people", string][]) {
+    if (kind === "people") continue;
     const none = new RegExp(`\\b(?:no|zero|without)\\s+(?:[a-z-]+\\s+){0,1}?(?:${nouns})\\b`);
     if (none.test(t)) {
       found[kind] = 0;
@@ -222,35 +407,109 @@ export function parseRoomSentence(text: string): SpecResult {
     for (const m of t.matchAll(re)) {
       const word = m[1];
       const n = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word];
-      if (VAGUE.has(word)) changes.push(`Read "${word}" as ${n} ${kind === "people" ? "people" : kind + "s"}`);
+      if (VAGUE.has(word)) changes.push(`Read "${word}" as ${n} ${kind}s`);
       total += n;
       hit = true;
     }
     if (hit) found[kind] = total;
   }
 
-  // --- a second floor: "a second floor 0.6 m up reached by stairs", "with a mezzanine and a ramp"
-  const hasFloor = /\b(?:second|2nd|upper|top|upstairs)[- ](?:floor|level|storey|story)\b|\bmezzanine\b|\b(?:two|2)[- ](?:floors?|storey|story|levels?)\b|\bupstairs\b|\bloft\b/.test(t);
-  const noFloor = /\b(?:no|without)\s+(?:a\s+)?(?:second|2nd|upper)\s+floor\b/.test(t);
-  let floorHeight: number | null = null;
-  const up = t.match(/(\d+(?:\.\d+)?)\s*(m|meters?|metres?|cm|centimet(?:er|re)s?)\s*(?:up|high|above|tall|higher)\b/) ?? t.match(/(?:raised|elevated)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(m|meters?|metres?|cm|centimet(?:er|re)s?)\b/);
-  if (up && hasFloor) floorHeight = /^c/.test(up[2]) ? Number(up[1]) / 100 : Number(up[1]);
-  const implied = /\b(?:ramp|stairs?|staircase)\b/.test(t); // a staircase or ramp means there is something to climb to
-  const wayUp = t.match(/\b(ramp|slope|incline|inclined|stairs?|staircase|steps)\b/);
-  const link = wayUp ? (/^(ramp|slope|incline|inclined)$/.test(wayUp[1]) ? "ramp" : "stairs") : null;
+  // --- people: per-floor ("on first floor put 3 people on 2nd put 8 people and on 3rd put 5 people") or total
+  const pf: [number | null, number | null, number | null] = [null, null, null];
+  const pNouns = NOUNS.people;
+  const numPat = `(\\d+|${Object.keys(NUMBER_WORDS).join("|")})`;
+  const flPat = `(ground|downstairs|bottom|1st|first|2nd|second|3rd|third)(?:\\s*(?:floor|level|storey|story))?`;
+  const sentences = t.split(/[.;!?\n]+/);
+
+  const hasAnyPeopleWord = new RegExp(`\\b(?:${pNouns})\\b`).test(t);
+  const reFloorFirst = new RegExp(`\\bon\\s+(?:the\\s+)?${flPat}\\s+(?:put|place|add|have|has|with|are|there\\s+are)?\\s*${numPat}(?:\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,2}?(?:${pNouns}))?\\b`, "g");
+  const rePeopleFirst = new RegExp(`\\b${numPat}\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,2}?(?:${pNouns})\\s+(?:on|at|in)\\s+(?:the\\s+)?${flPat}\\b`, "g");
+
+  for (const sent of sentences) {
+    const sentMap = buildFloorMap(sent, hasThirdFloor);
+    const usedSpans: [number, number][] = [];
+    const addSpan = (i: number, len: number) => usedSpans.push([i, i + len]);
+    const inUsed = (i: number) => usedSpans.some(([a0, b0]) => i >= a0 && i < b0);
+
+    for (const m of sent.matchAll(reFloorFirst)) {
+      const hasNounHere = new RegExp(`\\b(?:${pNouns})\\b`).test(m[0]);
+      if (!hasNounHere && !hasAnyPeopleWord) continue;
+      const ft = tokenToFloorToken(m[1]);
+      const word = m[2];
+      const n = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word];
+      if (ft && Number.isFinite(n)) {
+        const fi = sentMap[ft];
+        pf[fi] = (pf[fi] ?? 0) + n;
+        addSpan(m.index ?? 0, m[0].length);
+      }
+    }
+    for (const m of sent.matchAll(rePeopleFirst)) {
+      const idx = m.index ?? 0;
+      if (inUsed(idx)) continue;
+      const ft = tokenToFloorToken(m[2]);
+      const word = m[1];
+      const n = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word];
+      if (ft && Number.isFinite(n)) {
+        const fi = sentMap[ft];
+        pf[fi] = (pf[fi] ?? 0) + n;
+        addSpan(idx, m[0].length);
+      }
+    }
+  }
+
+  let totalPeople: number | null = null;
+  const noPeople = new RegExp(`\\b(?:no|zero|without)\\s+(?:[a-z-]+\\s+){0,1}?(?:${pNouns})\\b`).test(t);
+  if (noPeople && pf.every((v) => v === null)) {
+    totalPeople = 0;
+  } else if (pf.every((v) => v === null)) {
+    const reTotal = new RegExp(`\\b${numPat}\\s+(?:of\\s+)?(?:[a-z-]+\\s+){0,2}?(?:${pNouns})\\b`, "g");
+    let sum = 0;
+    let hit = false;
+    for (const m of t.matchAll(reTotal)) {
+      const word = m[1];
+      const n = /^\d+$/.test(word) ? Number(word) : NUMBER_WORDS[word];
+      if (VAGUE.has(word)) changes.push(`Read "${word}" as ${n} people`);
+      sum += n;
+      hit = true;
+    }
+    if (hit) totalPeople = sum;
+  }
+
+  // --- robot pathway / route across floors
+  // Look for clauses mentioning climbing/going/walking/reaching/coming back/goal
+  const route: FloorIndex[] = [];
+  for (const sent of sentences) {
+    const isNav = /\b(?:robot|climb|climbs|go|goes|walk|walks|reach|reaches|goal|pathway|route|path|come\s+back|back\s+to|return|visit|directly|then)\b/.test(sent);
+    const isOnlyPeople = /\b(?:put|place)\b/.test(sent) && !isNav;
+    if (!isNav || isOnlyPeople) continue;
+    const sentMap = buildFloorMap(sent, hasThirdFloor);
+    // Scan floor mentions in order within this navigation sentence (ignoring "N people on <floor>" spans if mixed)
+    const reNavFloor = /\b(ground|downstairs|bottom|1st|first|2nd|second|3rd|third)\b/g;
+    for (const m of sent.matchAll(reNavFloor)) {
+      const before = sent.slice(Math.max(0, (m.index ?? 0) - 25), m.index ?? 0);
+      if (new RegExp(`(?:${pNouns})\\s+(?:on|at|in)\\s+(?:the\\s+)?$`).test(before)) continue;
+      const ft = tokenToFloorToken(m[1]);
+      if (!ft) continue;
+      const fi = sentMap[ft];
+      if (route.length === 0 || route[route.length - 1] !== fi) route.push(fi);
+    }
+  }
 
   const { spec, changes: clamped } = cleanRoomSpec({
     a,
     b,
     counts: found,
-    people: found.people,
-    second_floor: noFloor ? false : hasFloor || implied ? true : null,
-    floor_height_m: floorHeight,
-    link: hasFloor || implied ? link : null,
+    people: totalPeople,
+    people_by_floor: pf,
+    second_floor: noFloor ? false : hasSecondFloor || implied ? true : null,
+    third_floor: noFloor ? false : hasThirdFloor ? true : null,
+    floor_heights_m: [floor2H, floor3H],
+    link: hasSecondFloor || implied ? link : null,
+    route: route.length ? route : undefined,
     note: "",
   });
   const all = [...changes, ...clamped];
-  const anything = FURNITURE.some((k) => spec.counts[k] > 0) || spec.people > 0 || spec.floor !== null;
+  const anything = FURNITURE.some((k) => spec.counts[k] > 0) || spec.people > 0 || spec.floors.length > 0;
   if (!anything) all.push("I could not find any furniture or people in that sentence, so the room is empty.");
   return { spec, changes: all };
 }
@@ -259,9 +518,23 @@ export const plural = (k: FurnitureKind) => (k === "shelf" ? "shelves" : k === "
 
 export function describeSpec(s: RoomSpec): string {
   const parts = FURNITURE.filter((k) => s.counts[k] > 0).map((k) => `${s.counts[k]} ${s.counts[k] > 1 ? plural(k) : k}`);
-  if (s.people > 0) parts.push(`${s.people} ${s.people > 1 ? "people" : "person"}`);
+  if (s.peopleByFloor.some((v) => v !== null)) {
+    const names = ["ground", "2nd", "3rd"];
+    const pfDesc = s.peopleByFloor
+      .map((v, i) => (v !== null && i <= s.floors.length ? `${v} on ${names[i]}` : null))
+      .filter(Boolean)
+      .join(", ");
+    parts.push(`people (${pfDesc})`);
+  } else if (s.people > 0) {
+    parts.push(`${s.people} ${s.people > 1 ? "people" : "person"}`);
+  }
   const long = Math.max(s.size_a_m, s.size_b_m);
   const short = Math.min(s.size_a_m, s.size_b_m);
-  if (s.floor) parts.unshift(`a second floor ${s.floor.height_m} m up (${s.floor.link})`);
+  if (s.floors.length === 1) parts.unshift(`a 2nd floor ${s.floors[0].height_m} m up (${s.floors[0].link})`);
+  else if (s.floors.length === 2) parts.unshift(`3 floors (${s.floors[0].height_m} m and ${s.floors[1].height_m} m up, ${s.floors[0].link})`);
+  if (s.floors.length > 0) {
+    const names = ["ground", "2nd", "3rd"];
+    parts.push(`route ${s.route.map((r) => names[r]).join(" -> ")}`);
+  }
   return `${short} by ${long} m room` + (parts.length ? " with " + parts.join(", ") : ", empty");
 }

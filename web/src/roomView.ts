@@ -1,30 +1,29 @@
 // Room safety: the 3D view. Owns its own WebGL renderer and removes it completely on dispose(), so the
 // Simulator's own view is not touched and nothing stays behind when the Room tab is left.
 //
-// Everything is drawn in MuJoCo axes inside the body's root group (x forward, y left, z up), the same
-// way the other pages do it, so positions come straight from the layout.
+// Everything is drawn in MuJoCo axes inside the body's root group (x forward, y left, z up).
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FOG_COLOR, createScanOverlay, skyTexture } from "./compareStage.ts";
-import { railBoxes, surfaceHeight } from "./roomFloors.ts";
+import { pillarBoxes, railBoxes, slabZ } from "./roomFloors.ts";
 import { KIND_COLOR, WALL_HEIGHT } from "./roomWorld.ts";
 import type { RoomSim } from "./roomSim.ts";
 
 export type RoomViewName = "room" | "top" | "chase";
 export const ROOM_VIEWS: RoomViewName[] = ["room", "top", "chase"];
 
-const mj = (x: number, y: number, z: number) => new THREE.Vector3(y, z, x); // MuJoCo -> three.js (same as physicsBody.ts)
+const mj = (x: number, y: number, z: number) => new THREE.Vector3(y, z, x);
 
 export class RoomView {
   private readonly host: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.05, 200);
+  private readonly camera = new THREE.PerspectiveCamera(38, 1, 0.05, 250);
   private readonly controls: OrbitControls;
   private readonly sun = new THREE.DirectionalLight(0xffffff, 2.1);
   private readonly resize: ResizeObserver;
   private readonly sky: THREE.Texture;
-  private readonly extras = new THREE.Group(); // what we add inside the body's root
+  private readonly extras = new THREE.Group();
   private readonly disposables: { dispose(): void }[] = [];
   private sim: RoomSim | null = null;
   private scan: ReturnType<typeof createScanOverlay> | null = null;
@@ -33,6 +32,7 @@ export class RoomView {
   private showPath = true;
   private view: RoomViewName = "room";
   private size = 8;
+  private topH = 0;
 
   constructor(host: HTMLElement) {
     this.host = host;
@@ -44,12 +44,12 @@ export class RoomView {
 
     this.sky = skyTexture();
     this.scene.background = this.sky;
-    this.scene.fog = new THREE.Fog(FOG_COLOR, 30, 90);
+    this.scene.fog = new THREE.Fog(FOG_COLOR, 35, 110);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a949e, 1.5));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 0.5;
-    this.sun.shadow.camera.far = 60;
+    this.sun.shadow.camera.far = 80;
     this.sun.shadow.intensity = 0.55;
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.02;
@@ -58,7 +58,7 @@ export class RoomView {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enablePan = false;
     this.controls.minDistance = 1.3;
-    this.controls.maxDistance = 40;
+    this.controls.maxDistance = 60;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
 
     this.resize = new ResizeObserver(() => this.fit());
@@ -75,16 +75,16 @@ export class RoomView {
     this.renderer.setSize(w, h);
   }
 
-  /** Show this run's room. Replaces whatever was shown before (the caller disposes the old RoomSim). */
   setSim(sim: RoomSim) {
     this.clearRoom();
     this.sim = sim;
     const { layout } = sim;
     const root = sim.rb.body.root;
     this.scene.add(root);
-    this.size = Math.max(layout.length, layout.width);
+    const plan = layout.floors;
+    this.topH = plan ? plan.heights[plan.heights.length - 1] : 0;
+    this.size = Math.max(layout.length, layout.width, this.topH * 1.4);
 
-    // MuJoCo draws the walls and furniture see-through; we draw sharp boxes instead (roomWorld.ts says why).
     root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -108,10 +108,8 @@ export class RoomView {
     floor.receiveShadow = true;
     this.extras.add(floor);
 
-    const plan = layout.floors;
-    const H = plan ? plan.height : 0;
-    const wallH = WALL_HEIGHT + H; // as tall as roomWorld.ts makes them
-    const wallMat = own(new THREE.MeshStandardMaterial({ color: 0xf2f3f6, transparent: true, opacity: 0.55, roughness: 0.8 }));
+    const wallH = WALL_HEIGHT + this.topH;
+    const wallMat = own(new THREE.MeshStandardMaterial({ color: 0xf2f3f6, transparent: true, opacity: 0.35, roughness: 0.8 }));
     const t = 0.1;
     const wall = (cx: number, cy: number, sx: number, sy: number) => {
       const m = new THREE.Mesh(own(new THREE.BoxGeometry(sx, sy, wallH)), wallMat);
@@ -140,25 +138,36 @@ export class RoomView {
       m.position.set(p.x, p.y, z0 + 0.008);
       this.extras.add(m);
     };
-    disc(layout.start, 0x2f6fe4, 0.32);
-    disc(layout.goal, 0x14804a, 0.5, H); // the goal is on the second floor when there is one
+    const goalZ = slabZ(plan, layout.goalFloor);
+    disc(layout.start, 0x2f6fe4, 0.32, 0);
+    disc(layout.goal, 0x14804a, 0.5, goalZ);
     const pole = new THREE.Mesh(own(new THREE.CylinderGeometry(0.02, 0.02, 1.4, 8).rotateX(Math.PI / 2)), own(new THREE.MeshBasicMaterial({ color: 0x14804a })));
-    pole.position.set(layout.goal.x, layout.goal.y, H + 0.7);
+    pole.position.set(layout.goal.x, layout.goal.y, goalZ + 0.7);
     this.extras.add(pole);
 
-    // railings and the stairs' or ramp's side walls (MuJoCo's copies are see-through)
     if (plan) {
-      const railMat = own(new THREE.MeshStandardMaterial({ color: 0xd8dde3, transparent: true, opacity: 0.8, roughness: 0.6 }));
+      const railMat = own(new THREE.MeshStandardMaterial({ color: 0xd8dde3, transparent: true, opacity: 0.75, roughness: 0.55 }));
       for (const b of railBoxes(plan, W)) {
         const m = new THREE.Mesh(own(new THREE.BoxGeometry(2 * b.hx, 2 * b.hy, 2 * b.hz)), railMat);
         m.position.set(b.x, b.y, b.z);
+        if (b.quat) m.quaternion.set(b.quat[1], b.quat[2], b.quat[3], b.quat[0]);
         m.castShadow = true;
+        this.extras.add(m);
+      }
+      const pillarMat = own(new THREE.MeshStandardMaterial({ color: 0x7b746a, roughness: 0.7 }));
+      for (const b of pillarBoxes(plan)) {
+        const geo = own(new THREE.BoxGeometry(2 * b.hx, 2 * b.hy, 2 * b.hz));
+        const m = new THREE.Mesh(geo, pillarMat);
+        m.position.set(b.x, b.y, b.z);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        m.add(new THREE.LineSegments(own(new THREE.EdgesGeometry(geo)), edge));
         this.extras.add(m);
       }
     }
 
-    const pts = layout.path.map((p) => new THREE.Vector3(p.x, p.y, (plan ? surfaceHeight(plan, p.x) : 0) + 0.02));
-    this.pathLine = new THREE.Line(own(new THREE.BufferGeometry().setFromPoints(pts)), own(new THREE.LineBasicMaterial({ color: 0x2f6fe4, transparent: true, opacity: 0.75 })));
+    const pts = layout.path.map((p, i) => new THREE.Vector3(p.x, p.y, (layout.pathZ[i] ?? 0) + 0.025));
+    this.pathLine = new THREE.Line(own(new THREE.BufferGeometry().setFromPoints(pts)), own(new THREE.LineBasicMaterial({ color: 0x2f6fe4, transparent: true, opacity: 0.8 })));
     this.pathLine.visible = this.showPath;
     this.extras.add(this.pathLine);
 
@@ -192,15 +201,15 @@ export class RoomView {
     const layout = this.sim?.layout;
     if (!layout) return;
     const D = this.size * 0.95;
-    const centre = mj(layout.length / 2, 0, 0.3);
+    const centre = mj(layout.length / 2, 0, Math.max(0.3, this.topH * 0.4));
     this.controls.target.copy(centre);
-    if (v === "top") this.camera.position.copy(centre).add(new THREE.Vector3(0.001, 1.3 * D, -0.15 * D));
-    else if (v === "room") this.camera.position.copy(centre).add(new THREE.Vector3(-0.35 * D, 0.8 * D, -0.85 * D));
+    if (v === "top") this.camera.position.copy(centre).add(new THREE.Vector3(0.001, 1.35 * D, -0.15 * D));
+    else if (v === "room") this.camera.position.copy(centre).add(new THREE.Vector3(-0.35 * D, 0.85 * D, -0.85 * D));
     else {
       const p = this.sim!.pose;
-      const behind = mj(p.x - Math.cos(p.yaw) * 3.2, p.y - Math.sin(p.yaw) * 3.2, 1.6);
+      const behind = mj(p.x - Math.cos(p.yaw) * 3.2, p.y - Math.sin(p.yaw) * 3.2, p.z + 1.2);
       this.camera.position.copy(behind);
-      this.controls.target.copy(mj(p.x, p.y, 0.5));
+      this.controls.target.copy(mj(p.x, p.y, p.z + 0.15));
     }
     this.controls.update();
   }
@@ -220,7 +229,6 @@ export class RoomView {
     if (this.scan && this.sim) this.scan.sync(this.sim.runner.scanStarts, this.sim.runner.scanHits, this.showScan);
   }
 
-  /** Draw one frame. Call from the animation loop. */
   render() {
     const sim = this.sim;
     if (!sim) return;
@@ -238,7 +246,6 @@ export class RoomView {
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** Remove the canvas, free the GPU memory and the WebGL context. */
   dispose() {
     this.resize.disconnect();
     this.clearRoom();
