@@ -8,6 +8,10 @@
 
 **Describe the ground. Watch a humanoid try to walk it.**
 
+<img src="docs/demo.gif" alt="The riglab humanoid climbing six stairs, taking a shove and reaching the finish line, all running in the browser" width="720">
+
+<sub>Recorded from the live Simulator: stairs, a shove, a finish. [Try it yourself](https://vybex-dev.github.io/riglab/challenge.html).</sub>
+
 A 1.2 m simulated humanoid, trained with reinforcement learning to walk over stairs, slopes, rough ground and a rocky mountain, and running **entirely in your browser**. Type a sentence or upload a photo of real terrain, and an AI turns it into a challenge the robot has to survive. Chain pieces into your own course, drop the robot into a furnished room full of walking people, put two policies head to head, or let an agent stress-test your own model on every ground.
 
 [![Publish site](https://github.com/vybex-dev/riglab/actions/workflows/pages.yml/badge.svg)](https://github.com/vybex-dev/riglab/actions/workflows/pages.yml)
