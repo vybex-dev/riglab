@@ -1,0 +1,200 @@
+/* riglab loader: a tiny robot walks the five terrains the policy was trained on.
+   How far it has walked = how many bytes of MuJoCo / ONNX Runtime / the policy have arrived.
+   Markup lives in each page (see boot-markup.html); the walking is src/boot.ts. */
+
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(13, 16, 19, 0.075) 1px, transparent 0) 0 0 / 22px 22px,
+    #eef0f1;
+  clip-path: inset(0 0 0 0);
+  transition:
+    clip-path 0.6s cubic-bezier(0.7, 0, 0.2, 1),
+    visibility 0s linear 0.6s;
+}
+.boot.done {
+  clip-path: inset(0 0 100% 0);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.boot-in {
+  display: grid;
+  gap: 14px;
+  width: min(640px, 92vw);
+  color: #0d1013;
+}
+.boot-in > * {
+  animation: boot-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.boot-in > :nth-child(2) { animation-delay: 0.06s; }
+.boot-in > :nth-child(3) { animation-delay: 0.12s; }
+.boot-in > :nth-child(4) { animation-delay: 0.18s; }
+@keyframes boot-rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+/* header: wordmark + one-line pitch */
+.boot-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.boot-logo {
+  position: relative;
+  display: block;
+  width: 84px;
+}
+.boot-logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.boot-dot {            /* the dot of the "i" (the wordmark file ships without it) */
+  position: absolute;
+  left: 18.37%;
+  top: 13.92%;
+  width: 5.22%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f2600c;
+  transform: translate(-50%, -50%);
+}
+.boot-top p {
+  margin: 0;
+  font: 600 10px/1.3 "Archivo", system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #566069;
+  text-align: right;
+}
+
+/* the course */
+.boot-course {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.b-fill { fill: rgba(13, 16, 19, 0.05); }
+.b-ahead {            /* terrain not walked yet: dotted */
+  fill: none;
+  stroke: #aab2b9;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 5;
+}
+.b-trail {            /* terrain already walked: solid ink */
+  fill: none;
+  stroke: #0d1013;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.b-ruler { fill: none; stroke: #c9cfd3; stroke-width: 1; }
+.b-ticks { fill: none; stroke: #c9cfd3; stroke-width: 5; stroke-dasharray: 1 15; }
+.b-edge  { fill: none; stroke: #9aa3ab; stroke-width: 1; }
+.b-sec {
+  font: 600 9.5px "Archivo", system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  fill: #aab2b9;
+  transition: fill 0.25s;
+}
+.b-sec.on { fill: #0d1013; }
+
+/* the goal */
+.b-pole { fill: none; stroke: #0d1013; stroke-width: 1.6; stroke-linecap: round; }
+.b-flag {
+  fill: #f2600c;
+  transform: translateY(21px);
+  transition: transform 0.55s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.boot.is-ready .b-flag { transform: none; }
+
+/* the robot (its head is the dot of the "i" in the logo) */
+.b-bot line,
+.b-bot path {
+  fill: none;
+  stroke: #0d1013;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.b-bot .b-body { stroke-width: 4.6; }
+.b-bot .b-back line,
+.b-bot .b-back path { stroke: #8a949c; }
+.b-head { fill: #f2600c; }
+
+/* status row */
+.boot-stat {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+}
+.boot-stat span:first-child {
+  font: 600 11px/1.2 "Archivo", system-ui, sans-serif;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #566069;
+}
+.boot-stat span:last-child {
+  font: 700 34px/0.9 "Archivo", system-ui, sans-serif;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #0d1013;
+}
+
+/* the three real downloads */
+.boot-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 0;
+  padding: 10px 0 0;
+  list-style: none;
+  border-top: 1px solid #c9cfd3;
+  font: 600 10px/1 "Archivo", system-ui, sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #8a949c;
+}
+.boot-parts li { display: flex; align-items: center; gap: 7px; transition: color 0.25s; }
+.boot-parts i {
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border: 1.5px solid #aab2b9;
+  transform: rotate(45deg);
+  transition: background 0.2s, border-color 0.2s;
+}
+.boot-parts .on { color: #0d1013; }
+.boot-parts .on i {
+  border-color: #f2600c;
+  background: #f2600c;
+  animation: boot-ping 1s ease-out infinite;
+}
+.boot-parts .ok { color: #0d1013; }
+.boot-parts .ok i { border-color: #0d1013; background: #0d1013; }
+@keyframes boot-ping {
+  from { box-shadow: 0 0 0 0 rgba(242, 96, 12, 0.55); }
+  to   { box-shadow: 0 0 0 7px rgba(242, 96, 12, 0); }
+}
+
+@media (max-width: 520px) {
+  .b-sec { display: none; }
+  .boot-top p { display: none; }
+  .boot-stat span:last-child { font-size: 28px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot { transition: opacity 0.3s, visibility 0s linear 0.3s; clip-path: none; }
+  .boot.done { opacity: 0; clip-path: none; }
+  .boot-in > *, .boot-parts .on i { animation: none; }
+  .b-flag { transition: none; }
+}

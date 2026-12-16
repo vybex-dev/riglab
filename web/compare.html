@@ -12,6 +12,7 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/boot.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -1346,139 +1347,10 @@
           margin-bottom: 8px;
         }
       }
-      /* Logo loader: the orange dot of the riglab logo walks across the wordmark while
-   MuJoCo, ONNX Runtime and the policy download. Removed by src/boot.ts. */
-      .boot {
-        position: fixed;
-        inset: 0;
-        z-index: 9999;
-        display: grid;
-        place-items: center;
-        background: var(--paper, #eef0f1);
-        transition:
-          opacity 0.35s ease,
-          visibility 0.35s;
-      }
-      .boot.done {
-        opacity: 0;
-        visibility: hidden;
-        pointer-events: none;
-      }
-      .boot-in {
-        display: grid;
-        gap: 18px;
-        width: min(280px, 72vw);
-      }
-      .boot-mark {
-        position: relative;
-      }
-      .boot-mark img {
-        display: block;
-        width: 100%;
-        height: auto;
-      }
-      .boot-dot {
-        position: absolute;
-        left: 18.37%;
-        top: 13.92%;
-        width: 5.22%;
-        aspect-ratio: 1;
-        border-radius: 50%;
-        background: var(--signal, #f2600c);
-        transform: translate(-50%, -50%);
-        animation: boot-walk 2.2s cubic-bezier(0.4, 0, 0.3, 1) infinite;
-      }
-      @keyframes boot-walk {
-        0%,
-        79%,
-        100% {
-          left: 18.37%;
-          top: 13.92%;
-        }
-        4.5%,
-        14.5%,
-        24.5%,
-        34.5%,
-        44.5%,
-        54.5%,
-        64.5%,
-        74.5% {
-          top: 3.5%;
-        }
-        9%,
-        69% {
-          left: 34.2%;
-          top: 13.92%;
-        }
-        19%,
-        59% {
-          left: 49.7%;
-          top: 13.92%;
-        }
-        29%,
-        49% {
-          left: 64.6%;
-          top: 13.92%;
-        }
-        39% {
-          left: 88.1%;
-          top: 13.92%;
-        }
-        44.5% {
-          left: 76.3%;
-        }
-        54.5% {
-          left: 57.1%;
-        }
-        64.5% {
-          left: 41.9%;
-        }
-        74.5% {
-          left: 26.3%;
-        }
-      }
-      .boot-bar {
-        height: 3px;
-        background: var(--rule, #c9cfd3);
-        border-radius: 2px;
-        overflow: hidden;
-      }
-      .boot-bar i {
-        display: block;
-        width: 0%;
-        height: 100%;
-        background: var(--signal, #f2600c);
-        transition: width 0.18s linear;
-      }
-      .boot-txt {
-        display: flex;
-        justify-content: space-between;
-        gap: 12px;
-        margin: 0;
-        font:
-          600 11px/1.2 "Archivo",
-          system-ui,
-          sans-serif;
-        letter-spacing: 0.09em;
-        text-transform: uppercase;
-        color: var(--graphite, #566069);
-      }
-      .boot-txt span:last-child {
-        color: var(--ink, #0d1013);
-        font-variant-numeric: tabular-nums;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .boot-dot {
-          animation: none;
-        }
-        .boot-bar i {
-          transition: none;
-        }
-      }
     </style>
   </head>
   <body>
-    <!-- Logo loader (see src/boot.ts): shown from first paint until the robot is ready. -->
+    <!-- Loader (src/boot.ts + src/boot.css): a robot walks the terrain while MuJoCo, ONNX Runtime and the policy download. -->
     <div class="boot" id="boot">
       <div
         class="boot-in"
@@ -1489,14 +1361,52 @@
         aria-valuemax="100"
         aria-valuenow="0"
       >
-        <div class="boot-mark" aria-hidden="true">
-          <img src="logo-wordmark.svg" alt="" width="230" height="81" />
-          <i class="boot-dot"></i>
+        <div class="boot-top" aria-hidden="true">
+          <span class="boot-logo"
+            ><img src="logo-wordmark.svg" alt="" width="230" height="81" /><i class="boot-dot"></i
+          ></span>
+          <p>1.2 m humanoid<br />runs in your browser</p>
         </div>
-        <div class="boot-bar" aria-hidden="true"><i id="bootFill"></i></div>
-        <p class="boot-txt">
+
+        <svg class="boot-course" viewBox="0 0 640 232" aria-hidden="true">
+          <path class="b-fill" d="M16 180H136V173H152V166H168V159H184V152H200V145H216L316 125L326 122L336 127L346 121L356 128L366 123L376 129L386 122L396 127L406 121L416 125L430 116L438 118L454 100L462 103L480 86L490 90L508 74L520 78L538 66L546 68L560 60H596V192H16Z" />
+          <path class="b-ahead" id="bootGround" d="M16 180H136V173H152V166H168V159H184V152H200V145H216L316 125L326 122L336 127L346 121L356 128L366 123L376 129L386 122L396 127L406 121L416 125L430 116L438 118L454 100L462 103L480 86L490 90L508 74L520 78L538 66L546 68L560 60H596" />
+          <path class="b-trail" id="bootTrail" d="M16 180H136V173H152V166H168V159H184V152H200V145H216L316 125L326 122L336 127L346 121L356 128L366 123L376 129L386 122L396 127L406 121L416 125L430 116L438 118L454 100L462 103L480 86L490 90L508 74L520 78L538 66L546 68L560 60H596" style="stroke-dasharray: 2000; stroke-dashoffset: 2000" />
+
+          <path class="b-ruler" d="M16 202H596" />
+          <path class="b-ticks" d="M16 202H596" />
+          <path class="b-edge" d="M16 196V208M136 196V208M216 196V208M316 196V208M416 196V208M596 196V208" />
+          <text class="b-sec" x="76" y="226" text-anchor="middle">FLAT</text>
+          <text class="b-sec" x="176" y="226" text-anchor="middle">STAIRS</text>
+          <text class="b-sec" x="266" y="226" text-anchor="middle">SLOPE</text>
+          <text class="b-sec" x="366" y="226" text-anchor="middle">ROUGH</text>
+          <text class="b-sec" x="506" y="226" text-anchor="middle">MOUNTAIN</text>
+
+          <path class="b-pole" d="M592 60V32" />
+          <path class="b-flag" d="M592 32L608 37.5L592 43Z" />
+
+          <g class="b-bot" id="bootBot" transform="translate(22 160)">
+            <g class="b-back">
+              <g id="bootLegB"><line x1="0" y1="0" x2="0" y2="10" /><g id="bootKneeB" transform="translate(0 10)"><line x1="0" y1="0" x2="0" y2="10" /><path d="M0 10H3.4" /></g></g>
+            </g>
+            <g id="bootTorso">
+              <g class="b-back"><g id="bootArmB" transform="translate(0 -11)"><line x1="0" y1="0" x2="0" y2="5.5" /><g id="bootElbowB" transform="translate(0 5.5)"><line x1="0" y1="0" x2="0" y2="5.5" /></g></g></g>
+              <line class="b-body" x1="0" y1="0" x2="0" y2="-12" />
+              <circle class="b-head" cx="0" cy="-18.6" r="4.6" />
+              <g id="bootArmA" transform="translate(0 -11)"><line x1="0" y1="0" x2="0" y2="5.5" /><g id="bootElbowA" transform="translate(0 5.5)"><line x1="0" y1="0" x2="0" y2="5.5" /></g></g>
+            </g>
+            <g id="bootLegA"><line x1="0" y1="0" x2="0" y2="10" /><g id="bootKneeA" transform="translate(0 10)"><line x1="0" y1="0" x2="0" y2="10" /><path d="M0 10H3.4" /></g></g>
+          </g>
+        </svg>
+
+        <p class="boot-stat">
           <span id="bootStep">Loading robot</span><span id="bootPct">0%</span>
         </p>
+        <ul class="boot-parts" aria-hidden="true">
+          <li data-part="mujoco"><i></i>MuJoCo physics</li>
+          <li data-part="ort"><i></i>ONNX Runtime</li>
+          <li data-part="policy"><i></i>Policy model</li>
+        </ul>
       </div>
     </div>
     <header class="bar">
