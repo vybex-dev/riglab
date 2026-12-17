@@ -10,6 +10,9 @@ on:
 jobs:
   python-checks:
     runs-on: ubuntu-latest
+    env:
+      # Headless CI has no EGL/OpenGL drivers; disable MuJoCo GL loading before mjlab defaults it to egl.
+      MUJOCO_GL: disable
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

@@ -174,8 +174,12 @@ export class PolicyRunner {
   /** The 153 input numbers, in the order of policy_spec.json. Twin of build_observation(). */
   buildObservation(): Float32Array {
     const { data, model, spec } = this;
-    const q = data.qpos;
-    const v = data.qvel;
+    // Snapshot qpos/qvel and query contacts before reading WASM-backed views so Emscripten heap
+    // growth inside data.contact.get() or mj_ray() cannot detach typed-array views mid-read.
+    const contacts = this.footContacts();
+    const q = Float64Array.from(data.qpos);
+    const v = Float64Array.from(data.qvel);
+    const geomXpos = data.geom_xpos;
     const dt = model.opt.timestep * spec.control.decimation;
     const [w, x, y, z] = [q[3], q[4], q[5], q[6]];
 
@@ -195,14 +199,14 @@ export class PolicyRunner {
     const imu = this.sensorModel.corruptImu([v[3], v[4], v[5]], toTorso(0, 0, -1));
     const footPosTorso: [[number, number, number], [number, number, number]] = [
       toTorso(
-        data.geom_xpos[3 * this.footIds[0]] - q[0],
-        data.geom_xpos[3 * this.footIds[0] + 1] - q[1],
-        data.geom_xpos[3 * this.footIds[0] + 2] - q[2],
+        geomXpos[3 * this.footIds[0]] - q[0],
+        geomXpos[3 * this.footIds[0] + 1] - q[1],
+        geomXpos[3 * this.footIds[0] + 2] - q[2],
       ),
       toTorso(
-        data.geom_xpos[3 * this.footIds[1]] - q[0],
-        data.geom_xpos[3 * this.footIds[1] + 1] - q[1],
-        data.geom_xpos[3 * this.footIds[1] + 2] - q[2],
+        geomXpos[3 * this.footIds[1]] - q[0],
+        geomXpos[3 * this.footIds[1] + 1] - q[1],
+        geomXpos[3 * this.footIds[1] + 2] - q[2],
       ),
     ];
     const baseVel = this.sensorModel.estimateVelocity(
@@ -210,7 +214,7 @@ export class PolicyRunner {
       toTorso(v[0], v[1], v[2]),
       imu.angVel,
       footPosTorso,
-      this.footContacts(),
+      contacts,
     );
 
     const obs = new Float32Array(spec.observation.total);
@@ -239,7 +243,7 @@ export class PolicyRunner {
     const g = spec.ground_samples;
     const dt = model.opt.timestep * spec.control.decimation;
     const q = data.qpos;
-    const [w, x, y, z] = [q[3], q[4], q[5], q[6]];
+    const [qx, qy, qz, w, x, y, z] = [q[0], q[1], q[2], q[3], q[4], q[5], q[6]];
     const yaw = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)); // heading only: the grid never tilts
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
@@ -248,9 +252,9 @@ export class PolicyRunner {
     let r = 0;
     for (const gx of g.x_m)
       for (const gy of g.y_m) {
-        const sx = q[0] + c * gx - s * gy;
-        const sy = q[1] + s * gx + c * gy;
-        const sz = q[2];
+        const sx = qx + c * gx - s * gy;
+        const sy = qy + s * gx + c * gy;
+        const sz = qz;
         const vis = this.sensorModel.isForwardVisible(gx, gy);
         visibleMask[r] = vis ? 1 : 0;
         let clamped = g.max_distance_m;
