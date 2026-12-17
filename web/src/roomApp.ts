@@ -468,7 +468,6 @@ export async function startRoomApp(): Promise<RoomApp> {
       data.mocap_pos[m + 2] = s.rb.floorHeights[s.crowd.people[i]?.floor ?? 0] + 0.82;
     }
     mujoco.mj_forward(model, data);
-    s.rb.body.redraw();
   }
 
   async function startReplay(r: RunResult) {

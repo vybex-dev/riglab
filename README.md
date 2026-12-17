@@ -131,7 +131,7 @@ node tests/make_course_fixtures.mjs                        # regenerate tests/co
 uv run python tests/build_practice_set.py <export.json>    # <= 5.4 m training snippets around needs_practice and cant_see failures
 uv run python tests/build_practice_set.py <export.json> --include-stretch   # also add `stretch` (beyond_robot is never included)
 uv run python training/check_practice.py training/practice_set.json         # sub-terrain shares sum to 1.0
-uv run python tests/score_courses.py <checkpoint.pt> <export.json>         # how many saved failed courses now pass
+uv run python tests/score_courses.py <model.onnx|checkpoint.pt> <export.json>  # how many saved failed courses now pass
 ```
 
 ## Room safety
@@ -268,6 +268,7 @@ Training was done on Kaggle (2 × Tesla T4). Three tasks are registered through 
 | `Riglab-Velocity-Flat` | flat-ground walking |
 | `Riglab-Velocity-Flat-Run` | flat walking and running up to 2.0 m/s |
 | `Riglab-Velocity-Rough` | slopes, stairs, rough ground and mountain |
+| `Riglab-Velocity-Rough-Sim2Real` | asymmetric actor-critic (no actor `base_lin_vel`, 5-step history, 0–40 ms delay, forward-only depth scan) |
 
 ```bash
 uv run train Riglab-Velocity-Rough --env.scene.num-envs 2048 --agent.logger tensorboard
@@ -283,17 +284,23 @@ RIGLAB_PRACTICE=training/practice_set.json uv run train Riglab-Velocity-Rough ..
 
 See [`VERSIONS.md`](VERSIONS.md) for the exact Kaggle session recipe and known issues.
 
-### Score and export a checkpoint
+### Score and export a policy
+
+Every headline score can be re-measured directly from the checked-in `.onnx` policies (or from a local `.pt` checkpoint):
 
 ```bash
-uv run python tests/score_policy.py   <checkpoint.pt> --test walk --n 500
-uv run python tests/score_terrain.py  <checkpoint.pt> --test slope      # or stairs, mountain
+# reproduce all four headline scores from the shipped v1 .onnx policy
+uv run python tests/reproduce_results.py policies/riglab_rough_8250.onnx --n 500
+
+# or run individual scorers (accepts either .onnx or .pt)
+uv run python tests/score_policy.py   policies/riglab_rough_8250.onnx --test walk --n 500
+uv run python tests/score_terrain.py  policies/riglab_rough_8250.onnx --test slope --n 500   # or stairs, mountain
 uv run --no-sync python tests/export_onnx.py <checkpoint.pt> policies/<name>.onnx
 ```
 
 `tests/fixed_tests.json` and `tests/terrain_tests.json` are frozen on purpose. **Never edit or regenerate them**, or scores stop being comparable.
 
-Checkpoints (`*.pt`) are not stored in the repo. The exported `.onnx` policies are.
+Checkpoints (`*.pt`) are not stored in the repo; the exported `.onnx` policies are, and all scorers run both formats.
 
 ### Release gate
 
@@ -407,7 +414,7 @@ riglab/
 - In Room safety the room is a flat rectangle, people ignore the robot, and the pilot can only set forward speed and turn rate. The NAIVE vs CAREFUL result describes this simulation, not real pedestrians.
 - Custom courses may go past the trained range (they are badged); crashes there often mean `beyond_robot`, not a bug.
 - The arms carry weight but do not collide with anything, and there is no self-collision.
-- This is a simulation of a simulated robot. Nothing here has been run on hardware.
+- This is a simulation of a simulated robot. Nothing here has been run on hardware. The Simulator's **Sim-to-Real** section and `cd web && npm run test:sim2real` let you test the v1 policy without oracle velocity or behind-torso raycasts (using stance-foot kinematic velocity + forward-only depth map + IMU/encoder noise + motor lag), and `Riglab-Velocity-Rough-Sim2Real` provides an asymmetric actor-critic training task for future hardware-oriented policies.
 
 ## Contributing
 

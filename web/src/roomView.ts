@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FOG_COLOR, createScanOverlay, skyTexture } from "./compareStage.ts";
+import { PhysicsMeshView } from "./physicsMesh.ts";
 import { pillarBoxes, railBoxes, slabZ } from "./roomFloors.ts";
 import { KIND_COLOR, WALL_HEIGHT } from "./roomWorld.ts";
 import type { RoomSim } from "./roomSim.ts";
@@ -26,6 +27,7 @@ export class RoomView {
   private readonly extras = new THREE.Group();
   private readonly disposables: { dispose(): void }[] = [];
   private sim: RoomSim | null = null;
+  private meshView: PhysicsMeshView | null = null;
   private scan: ReturnType<typeof createScanOverlay> | null = null;
   private pathLine: THREE.Line | null = null;
   private showScan = true;
@@ -79,7 +81,8 @@ export class RoomView {
     this.clearRoom();
     this.sim = sim;
     const { layout } = sim;
-    const root = sim.rb.body.root;
+    this.meshView = new PhysicsMeshView(sim.rb.body);
+    const root = this.meshView.root;
     this.scene.add(root);
     const plan = layout.floors;
     this.topH = plan ? plan.heights[plan.heights.length - 1] : 0;
@@ -186,7 +189,8 @@ export class RoomView {
   }
 
   private clearRoom() {
-    if (this.sim) this.sim.rb.body.root.removeFromParent();
+    this.meshView?.dispose();
+    this.meshView = null;
     this.extras.removeFromParent();
     this.extras.clear();
     for (const d of this.disposables) d.dispose();
@@ -232,6 +236,7 @@ export class RoomView {
   render() {
     const sim = this.sim;
     if (!sim) return;
+    this.meshView?.sync();
     this.syncScan();
     if (this.view === "chase") {
       const q = sim.rb.body.data.qpos;

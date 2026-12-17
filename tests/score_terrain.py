@@ -1,7 +1,7 @@
-"""Phase 3, step 4: score a checkpoint on the fixed terrain tests (Slope, Stairs, Mountain).
+"""Phase 3, step 4: score a checkpoint or .onnx policy on the fixed terrain tests (Slope, Stairs, Mountain).
 
 Run from the riglab folder:
-  uv run python tests/score_terrain.py <checkpoint.pt> --test slope
+  uv run python tests/score_terrain.py policies/riglab_rough_8250.onnx --test slope
   uv run python tests/score_terrain.py <checkpoint.pt> --test stairs
   uv run python tests/score_terrain.py <checkpoint.pt> --test mountain
 """
@@ -9,8 +9,10 @@ Run from the riglab folder:
 import argparse
 import json
 import math
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from policy_loader import load_scoring_policy
 
 import mujoco
 import numpy as np
@@ -98,8 +100,8 @@ def main():
     import torch
 
     from mjlab.envs import ManagerBasedRlEnv
-    from mjlab.rl import MjlabOnPolicyRunner, RslRlVecEnvWrapper
-    from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
+    from mjlab.rl import RslRlVecEnvWrapper
+    from mjlab.tasks.registry import load_env_cfg, load_rl_cfg
     from mjlab.utils.torch import configure_torch_backends
 
     ckpt = Path(args.checkpoint)
@@ -163,10 +165,7 @@ def main():
     env.reset()
 
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
-    runner_cls = load_runner_cls(TASK_ID) or MjlabOnPolicyRunner
-    runner = runner_cls(env, asdict(agent_cfg), device=device)
-    runner.load(str(ckpt), load_cfg={"actor": True}, strict=True, map_location=device)
-    policy = runner.get_inference_policy(device=device)
+    policy = load_scoring_policy(ckpt, env, agent_cfg, TASK_ID, device)
 
     term = base.command_manager.get_term("twist")
     robot = base.scene["robot"]

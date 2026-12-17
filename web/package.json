@@ -11,7 +11,13 @@
     "prebuild": "npm run sync-body && npm run sync-policy && npm run sync-ort",
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:room": "node tools/room_check.mjs",
+    "test:onnx": "node tools/onnx_parity.mjs",
+    "test:sim": "node tools/policy_sim_check.mjs",
+    "test:sim2real": "node tools/sim2real_check.mjs",
+    "test:course": "node ../tests/course_limits.mjs",
+    "test": "npm run build && npm run test:onnx && npm run test:sim && npm run test:sim2real && npm run test:course && node tools/room_check.mjs --nav 2"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

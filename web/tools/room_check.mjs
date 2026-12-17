@@ -4,7 +4,6 @@
 import { readFileSync } from "node:fs";
 import * as ort from "onnxruntime-web/wasm";
 import { PolicyRunner } from "../src/policyRunner.ts";
-import { PhysicsBody } from "../src/physicsBody.ts";
 import { parseRoomSentence, describeSpec, specFromAnswer, ROOM_LIMITS } from "../src/roomSpec.ts";
 import { floorDomain, slabZ } from "../src/roomFloors.ts";
 import { buildLayout, checkLayout, obstacles } from "../src/roomLayout.ts";

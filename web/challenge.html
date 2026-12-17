@@ -2105,6 +2105,15 @@
                       value="0"
                     />
                   </div>
+                  <div class="f">
+                    <label for="simSensors">Sensor realism</label>
+                    <select id="simSensors">
+                      <option value="ideal">Ideal (exact sim)</option>
+                      <option value="noisy_sensors">Noisy sensors (IMU + depth + lag)</option>
+                      <option value="hardware_est">Hardware est. (kinematic vel + fwd depth)</option>
+                    </select>
+                  </div>
+                  <p id="simSensorNote" class="note"></p>
                 </div>
               </details>
 

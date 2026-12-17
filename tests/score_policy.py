@@ -1,10 +1,11 @@
-"""Phase 2, step 5b-2: score a checkpoint on the fixed tests.   (v2: with shoves)
+"""Phase 2, step 5b-2: score a checkpoint or exported .onnx policy on the fixed tests.   (v2: with shoves)
 
 Each robot slot in one big batch gets one case from tests/fixed_tests.json:
 its own speed command and its own seed-based case. All cases run together.
 A case FAILS if mjlab's own `fell_over` termination fires before the time is up.
 
-Run on Kaggle from the riglab folder, one test per run:
+Run from the riglab folder, one test per run:
+  uv run python tests/score_policy.py policies/riglab_rough_8250.onnx --test walk --n 500
   uv run python tests/score_policy.py <checkpoint.pt> --test stand
   uv run python tests/score_policy.py <checkpoint.pt> --test walk
   uv run python tests/score_policy.py <checkpoint.pt> --test walk --n 500   # final scoring
@@ -16,8 +17,9 @@ Helper (run once, prints how mjlab pushes robots, so we can add shoves):
 import argparse
 import inspect
 import json
-from dataclasses import asdict
 from pathlib import Path
+
+from policy_loader import load_scoring_policy
 
 TASK_ID = "Riglab-Velocity-Flat"
 HERE = Path(__file__).resolve().parent
@@ -58,8 +60,8 @@ def main():
 
     import mjlab.tasks  # noqa: F401
     from mjlab.envs import ManagerBasedRlEnv
-    from mjlab.rl import MjlabOnPolicyRunner, RslRlVecEnvWrapper
-    from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
+    from mjlab.rl import RslRlVecEnvWrapper
+    from mjlab.tasks.registry import load_env_cfg, load_rl_cfg
     from mjlab.utils.torch import configure_torch_backends
 
     ckpt = Path(args.checkpoint)
@@ -93,10 +95,7 @@ def main():
 
     env = ManagerBasedRlEnv(cfg=env_cfg, device=device)
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
-    runner_cls = load_runner_cls(TASK_ID) or MjlabOnPolicyRunner
-    runner = runner_cls(env, asdict(agent_cfg), device=device)
-    runner.load(str(ckpt), load_cfg={"actor": True}, strict=True, map_location=device)
-    policy = runner.get_inference_policy(device=device)
+    policy = load_scoring_policy(ckpt, env, agent_cfg, TASK_ID, device)
 
     base = env.unwrapped
     term = base.command_manager.get_term("twist")

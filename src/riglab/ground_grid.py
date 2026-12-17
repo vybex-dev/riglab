@@ -26,11 +26,18 @@ def grid_offsets() -> np.ndarray:
 class RiglabGridPatternCfg:
     """Drop-in replacement for mjlab's GridPatternCfg."""
 
+    forward_only: bool = False
+
     def generate_rays(self, mj_model, device):
         import torch  # imported here so the numpy part above works without torch
 
         del mj_model  # not needed
-        xy = torch.tensor(grid_offsets(), device=device, dtype=torch.float32)
+        pts = grid_offsets()
+        if self.forward_only:
+            # Forward-facing RGB-D camera frustum (x >= 0.15 m, |y| <= 0.16 + 0.45 * x).
+            mask = (pts[:, 0] >= 0.15) & (np.abs(pts[:, 1]) <= 0.16 + 0.45 * pts[:, 0])
+            pts = pts[mask]
+        xy = torch.tensor(pts, device=device, dtype=torch.float32)
         offsets = torch.zeros((xy.shape[0], 3), device=device, dtype=torch.float32)
         offsets[:, 0:2] = xy
         directions = torch.zeros_like(offsets)

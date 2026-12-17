@@ -39,6 +39,14 @@ jobs:
           test -f web/dist/challenge.html
           test -f web/dist/models/policies.json
           ls web/dist/models/policies/*.onnx
+      - name: Run Node behavior tests (ONNX parity, policy sim, sim2real, course limits, room safety)
+        working-directory: web
+        run: |
+          npm run test:onnx
+          npm run test:sim
+          npm run test:sim2real
+          npm run test:course
+          node tools/room_check.mjs --nav 2
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist

@@ -3,7 +3,7 @@
 // Elevated floor slabs, landings, and stairs/ramps become WORLD geoms (body 0 -> group 3), so the
 // policy's height scan sees them as terrain. Walls, 4 structural pillars, railings, furniture, and
 // people live in their own bodies (group 0) so the height scan passes straight through them.
-import { PhysicsBody } from "./physicsBody.ts";
+import { PhysicsCore } from "./physicsCore.ts";
 import { PERSON_HEIGHT, PERSON_RADIUS, type Crowd } from "./roomPeople.ts";
 import { pillarBoxes, railBoxes, terrainBoxes, type SolidBox } from "./roomFloors.ts";
 import type { RoomLayout } from "./roomLayout.ts";
@@ -107,7 +107,7 @@ function guardContacts(data: object): { flush(): void } {
 }
 
 export type RoomBody = {
-  body: PhysicsBody;
+  body: PhysicsCore;
   guard: { flush(): void };
   mocap: number[];
   /** Floor heights [0, H1, H2]: people stand at floorHeights[p.floor] + PERSON_HEIGHT / 2. */
@@ -117,7 +117,7 @@ export type RoomBody = {
 };
 
 export async function buildRoomBody(baseXml: string, layout: RoomLayout, nPeople: number): Promise<RoomBody> {
-  const body = await PhysicsBody.fromXml(roomXml(baseXml, layout, nPeople));
+  const body = await PhysicsCore.fromXml(roomXml(baseXml, layout, nPeople));
   const { mujoco, model } = body;
   const geomType = mujoco.mjtObj.mjOBJ_GEOM.value;
   const bodyType = mujoco.mjtObj.mjOBJ_BODY.value;

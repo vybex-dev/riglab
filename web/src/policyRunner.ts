@@ -11,6 +11,7 @@
 // match that file. The numbers that describe the policy (default pose, scales, grid) are read
 // from policy_spec.json, never typed twice.
 import type { MainModule, MjData, MjModel } from "@mujoco/mujoco";
+import { HardwareSensorModel, makeSensorConfig, type SensorConfig, type SensorPreset } from "./sensorModel.ts";
 
 /** The parts of policy_spec.json that this file needs. */
 export type PolicySpec = {
@@ -34,6 +35,7 @@ export class PolicyRunner {
   lift = 0;
   /** Simulated sensor delay in policy steps (0..2 decisions = 0..40 ms) for sim-to-real testing. */
   sensorDelaySteps = 0;
+  readonly sensorModel: HardwareSensorModel;
   lastAction = new Float32Array(N_JOINTS);
   /** World (MuJoCo) coordinates of the 105 height-scan ray hits [x, y, z, ...] and ray origins. */
   readonly scanHits: Float32Array;
@@ -62,12 +64,25 @@ export class PolicyRunner {
   private readonly spec: PolicySpec;
   private readonly infer: Infer;
 
-  constructor(mujoco: MainModule, model: MjModel, data: MjData, spec: PolicySpec, infer: Infer) {
+  constructor(
+    mujoco: MainModule,
+    model: MjModel,
+    data: MjData,
+    spec: PolicySpec,
+    infer: Infer,
+    sensorCfg: SensorConfig = makeSensorConfig("ideal"),
+  ) {
     this.mujoco = mujoco;
     this.model = model;
     this.data = data;
     this.spec = spec;
     this.infer = infer;
+    this.sensorModel = new HardwareSensorModel(
+      sensorCfg,
+      spec.ground_samples.x_m,
+      spec.ground_samples.y_m,
+      spec.ground_samples.max_distance_m,
+    );
     const { joints } = spec.action;
     if (joints.length !== N_JOINTS || model.nu !== N_JOINTS) throw new Error("expected 12 joints and 12 motors");
     this.defaultPos = Float64Array.from(joints.map((j) => j.default_pos_rad));
@@ -107,8 +122,33 @@ export class PolicyRunner {
       data.geom_xpos[3 * this.footIds[1]],
       data.geom_xpos[3 * this.footIds[1] + 1],
     ];
-    this.applyAction(this.lastAction); // motors hold the default pose until the first decision
+    this.applyAction(this.lastAction, false); // motors hold the default pose immediately on reset
+    this.sensorModel.reset(Math.max(0.1, data.qpos[2]));
     this.groundSamples(); // populate initial scan visualization
+  }
+
+  /** Switch sensor realism mode ("ideal" | "noisy_sensors" | "hardware_est"). */
+  setSensorPreset(preset: SensorPreset) {
+    this.sensorModel.setPreset(preset);
+  }
+
+  /** Compute which feet are currently touching static world geoms (body 0). */
+  private footContacts(): [boolean, boolean] {
+    const { data, model } = this;
+    const touching: [boolean, boolean] = [false, false];
+    for (let i = 0; i < data.ncon; i++) {
+      const c = data.contact.get(i);
+      if (!c) continue;
+      const a = c.geom1;
+      const b = c.geom2;
+      c.delete?.();
+      for (let f = 0; f < 2; f++) {
+        if ((a === this.footIds[f] && model.geom_bodyid[b] === 0) || (b === this.footIds[f] && model.geom_bodyid[a] === 0)) {
+          touching[f] = true;
+        }
+      }
+    }
+    return touching;
   }
 
   /** Height of the lowest corner of either foot box (0 = touching the floor). */
@@ -133,9 +173,10 @@ export class PolicyRunner {
 
   /** The 153 input numbers, in the order of policy_spec.json. Twin of build_observation(). */
   buildObservation(): Float32Array {
-    const { data, spec } = this;
+    const { data, model, spec } = this;
     const q = data.qpos;
     const v = data.qvel;
+    const dt = model.opt.timestep * spec.control.decimation;
     const [w, x, y, z] = [q[3], q[4], q[5], q[6]];
 
     // Rotation matrix R of the torso (turns torso-axes vectors into world-axes vectors).
@@ -145,15 +186,40 @@ export class PolicyRunner {
       [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
     ];
     // world -> torso axes is the transpose: local[i] = sum over j of R[j][i] * world[j]
-    const toTorso = (a: number, b: number, c: number) => [0, 1, 2].map((i) => r[0][i] * a + r[1][i] * b + r[2][i] * c);
+    const toTorso = (a: number, b: number, c: number): [number, number, number] => [
+      r[0][0] * a + r[1][0] * b + r[2][0] * c,
+      r[0][1] * a + r[1][1] * b + r[2][1] * c,
+      r[0][2] * a + r[1][2] * b + r[2][2] * c,
+    ];
+
+    const imu = this.sensorModel.corruptImu([v[3], v[4], v[5]], toTorso(0, 0, -1));
+    const footPosTorso: [[number, number, number], [number, number, number]] = [
+      toTorso(
+        data.geom_xpos[3 * this.footIds[0]] - q[0],
+        data.geom_xpos[3 * this.footIds[0] + 1] - q[1],
+        data.geom_xpos[3 * this.footIds[0] + 2] - q[2],
+      ),
+      toTorso(
+        data.geom_xpos[3 * this.footIds[1]] - q[0],
+        data.geom_xpos[3 * this.footIds[1] + 1] - q[1],
+        data.geom_xpos[3 * this.footIds[1] + 2] - q[2],
+      ),
+    ];
+    const baseVel = this.sensorModel.estimateVelocity(
+      dt,
+      toTorso(v[0], v[1], v[2]),
+      imu.angVel,
+      footPosTorso,
+      this.footContacts(),
+    );
 
     const obs = new Float32Array(spec.observation.total);
     let k = 0;
-    for (const n of toTorso(v[0], v[1], v[2])) obs[k++] = n; // base_lin_vel (world speed, in torso axes)
-    for (let i = 3; i < 6; i++) obs[k++] = v[i]; //              base_ang_vel (already in torso axes)
-    for (const n of toTorso(0, 0, -1)) obs[k++] = n; //          projected_gravity (upright = 0, 0, -1)
-    for (let i = 0; i < N_JOINTS; i++) obs[k++] = q[7 + i] - this.defaultPos[i]; // joint_pos
-    for (let i = 0; i < N_JOINTS; i++) obs[k++] = v[6 + i]; //   joint_vel
+    for (const n of baseVel) obs[k++] = n; //                 base_lin_vel (oracle or kinematic+IMU estimate)
+    for (const n of imu.angVel) obs[k++] = n; //              base_ang_vel (gyro, torso axes)
+    for (const n of imu.grav) obs[k++] = n; //                projected_gravity (upright = 0, 0, -1)
+    for (let i = 0; i < N_JOINTS; i++) obs[k++] = this.sensorModel.corruptJointPos(q[7 + i] - this.defaultPos[i]); // joint_pos
+    for (let i = 0; i < N_JOINTS; i++) obs[k++] = this.sensorModel.corruptJointVel(v[6 + i]); //   joint_vel
     for (let i = 0; i < N_JOINTS; i++) obs[k++] = this.lastAction[i]; // last_action
     for (const n of this.command) obs[k++] = n; //               command
     for (const n of this.groundSamples()) obs[k++] = n; //       height_scan (105 numbers)
@@ -171,38 +237,51 @@ export class PolicyRunner {
   private groundSamples(): number[] {
     const { mujoco, model, data, spec } = this;
     const g = spec.ground_samples;
+    const dt = model.opt.timestep * spec.control.decimation;
     const q = data.qpos;
     const [w, x, y, z] = [q[3], q[4], q[5], q[6]];
     const yaw = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)); // heading only: the grid never tilts
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
-    const out: number[] = [];
+    const liveRays = new Float32Array(g.count);
+    const visibleMask = new Uint8Array(g.count);
     let r = 0;
     for (const gx of g.x_m)
       for (const gy of g.y_m) {
         const sx = q[0] + c * gx - s * gy;
         const sy = q[1] + s * gx + c * gy;
         const sz = q[2];
-        this.rayStart[0] = sx;
-        this.rayStart[1] = sy;
-        this.rayStart[2] = sz;
-        const dist = mujoco.mj_ray(model, data, this.rayStart, this.rayDown, this.rayGroups, true, -1, this.rayGeomId, this.rayNormal);
-        const clamped = dist < 0 ? g.max_distance_m : Math.min(dist, g.max_distance_m);
+        const vis = this.sensorModel.isForwardVisible(gx, gy);
+        visibleMask[r] = vis ? 1 : 0;
+        let clamped = g.max_distance_m;
+        if (vis) {
+          this.rayStart[0] = sx;
+          this.rayStart[1] = sy;
+          this.rayStart[2] = sz;
+          const dist = mujoco.mj_ray(model, data, this.rayStart, this.rayDown, this.rayGroups, true, -1, this.rayGeomId, this.rayNormal);
+          clamped = dist < 0 ? g.max_distance_m : Math.min(dist, g.max_distance_m);
+        }
+        liveRays[r] = clamped;
         this.scanStarts[3 * r] = sx;
         this.scanStarts[3 * r + 1] = sy;
         this.scanStarts[3 * r + 2] = sz;
-        this.scanHits[3 * r] = sx;
-        this.scanHits[3 * r + 1] = sy;
-        this.scanHits[3 * r + 2] = sz - clamped;
         r++;
-        out.push(clamped);
       }
-    return out;
+    const processed = this.sensorModel.processHeightScan(dt, liveRays, visibleMask);
+    for (let i = 0; i < processed.length; i++) {
+      this.scanHits[3 * i] = this.scanStarts[3 * i];
+      this.scanHits[3 * i + 1] = this.scanStarts[3 * i + 1];
+      this.scanHits[3 * i + 2] = this.scanStarts[3 * i + 2] - processed[i];
+    }
+    return processed;
   }
 
-  /** target angle = default + scale * action, sent to each motor. */
-  private applyAction(action: ArrayLike<number>) {
-    for (let i = 0; i < N_JOINTS; i++) this.data.ctrl[i] = this.defaultPos[i] + this.scale[i] * action[i];
+  /** target angle = default + scale * action, sent to each motor (with optional 1st-order actuator lag). */
+  private applyAction(action: ArrayLike<number>, useLag = true) {
+    for (let i = 0; i < N_JOINTS; i++) {
+      const target = this.defaultPos[i] + this.scale[i] * action[i];
+      this.data.ctrl[i] = useLag ? this.sensorModel.filterCtrl(this.data.ctrl, target, i) : target;
+    }
   }
 
   /** One decision: look, think, move for 20 ms. */

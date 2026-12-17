@@ -116,7 +116,6 @@ export class RoomSim {
     placeRobot(this.rb, this.layout);
     writePeople(this.rb, this.crowd);
     this.rb.body.mujoco.mj_forward(this.rb.body.model, this.rb.body.data);
-    this.rb.body.redraw();
     this.rb.guard.flush();
     this.pilot.reset();
     this.caution = { limit: 1, person: -1, dist: Infinity };
@@ -152,7 +151,7 @@ export class RoomSim {
       if (this.targetTopFloor > 0 && fAfter === this.targetTopFloor) this.reachedUpper = true;
     }
     this.monitor.update(t, this.crowd, fAfter);
-    if (this.draw) rb.body.redraw();
+    void this.draw;
     this.decisions++;
     if (this.decisions % 2 === 0) this.record(t);
 

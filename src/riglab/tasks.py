@@ -39,6 +39,7 @@ from riglab.robot import get_action_scale, get_riglab_robot_cfg
 TASK_ID = "Riglab-Velocity-Flat"
 RUN_TASK_ID = "Riglab-Velocity-Flat-Run"
 ROUGH_TASK_ID = "Riglab-Velocity-Rough"
+SIM2REAL_TASK_ID = "Riglab-Velocity-Rough-Sim2Real"
 FOOT_SITES = ("left_foot", "right_foot")
 FOOT_GEOMS = ("foot_L_geom", "foot_R_geom")
 
@@ -220,6 +221,42 @@ def riglab_flat_run_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     return cfg
 
 
+def riglab_rough_sim2real_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
+    """Asymmetric actor-critic rough task for hardware deployment (v2 candidate).
+
+    - Critic keeps privileged exact `base_lin_vel`, unbiased `joint_pos`, and full 105-ray `height_scan`.
+    - Actor drops oracle `base_lin_vel`, uses a 5-step proprioceptive history + sensor lag (0..40 ms),
+      and replaces the 360-degree terrain scan with a forward-only depth frustum (`x >= 0.15 m`)
+      with +-3 cm range noise.
+    """
+    cfg = _make_riglab_env_cfg(rough=True, play=play)
+    # Forward-only sensor for the actor while keeping full terrain_scan for the critic.
+    forward_scan = RayCastSensorCfg(
+        name="forward_terrain_scan",
+        frame=ObjRef(type="body", name="torso", entity="robot"),
+        ray_alignment="yaw",
+        pattern=RiglabGridPatternCfg(forward_only=True),
+        max_distance=1.0,
+        exclude_parent_body=True,
+        include_geom_groups=(0,),
+    )
+    cfg.scene.sensors = (cfg.scene.sensors or ()) + (forward_scan,)
+
+    actor = cfg.observations["actor"]
+    actor.terms.pop("base_lin_vel", None)  # no oracle velocity on real hardware
+    for term_name in ("base_ang_vel", "projected_gravity", "joint_pos", "joint_vel", "actions"):
+        term = actor.terms[term_name]
+        term.history_length = 5
+        term.delay_min_lag = 0
+        term.delay_max_lag = 2  # 0..40 ms sensor latency
+    scan_term = actor.terms["height_scan"]
+    scan_term.params = {"sensor_name": "forward_terrain_scan"}
+    scan_term.noise = Unoise(n_min=-0.03, n_max=0.03)
+    scan_term.delay_min_lag = 0
+    scan_term.delay_max_lag = 2
+    return cfg
+
+
 def riglab_ppo_runner_cfg():
     cfg = unitree_g1_ppo_runner_cfg()  # same PPO settings that work for the G1
     cfg.experiment_name = "riglab_velocity"
@@ -246,6 +283,14 @@ register_mjlab_task(
     task_id=ROUGH_TASK_ID,
     env_cfg=riglab_rough_env_cfg(),
     play_env_cfg=riglab_rough_env_cfg(play=True),
+    rl_cfg=riglab_ppo_runner_cfg(),
+    runner_cls=VelocityOnPolicyRunner,
+)
+
+register_mjlab_task(
+    task_id=SIM2REAL_TASK_ID,
+    env_cfg=riglab_rough_sim2real_env_cfg(),
+    play_env_cfg=riglab_rough_sim2real_env_cfg(play=True),
     rl_cfg=riglab_ppo_runner_cfg(),
     runner_cls=VelocityOnPolicyRunner,
 )

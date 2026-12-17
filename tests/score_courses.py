@@ -1,8 +1,8 @@
-"""Phase D: score a trained checkpoint on saved failed courses from browser exports.
+"""Phase D: score a trained checkpoint or .onnx policy on saved failed courses from browser exports.
 
 Modelled on tests/score_terrain.py (_CaseTerrainCfg), which stays untouched.
 Run from the riglab folder:
-  uv run python tests/score_courses.py <checkpoint.pt> <riglab_crashes.json> [more.json ...]
+  uv run python tests/score_courses.py policies/riglab_rough_8250.onnx <riglab_crashes.json> [more.json ...]
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ import json
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from policy_loader import load_scoring_policy
 
 import mujoco
 import numpy as np
@@ -45,7 +47,7 @@ class _CourseCaseTerrainCfg(SubTerrainCfg):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Score a checkpoint on saved failed custom courses.")
-    ap.add_argument("checkpoint", help="Path to the .pt policy checkpoint")
+    ap.add_argument("checkpoint", help="Path to the .pt checkpoint or exported .onnx policy")
     ap.add_argument("crashes", nargs="+", help="One or more exported crash JSON files")
     ap.add_argument("--include-stretch", action="store_true", help="Include stretch-triaged courses")
     ap.add_argument("--no-shoves", action="store_true", help="Disable scripted shoves from crash records")
@@ -54,10 +56,9 @@ def main() -> int:
     import torch
 
     import mjlab.tasks  # noqa: F401
-    from dataclasses import asdict
     from mjlab.envs import ManagerBasedRlEnv
-    from mjlab.rl import MjlabOnPolicyRunner, RslRlVecEnvWrapper
-    from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
+    from mjlab.rl import RslRlVecEnvWrapper
+    from mjlab.tasks.registry import load_env_cfg, load_rl_cfg
     from mjlab.utils.torch import configure_torch_backends
 
     ckpt = Path(args.checkpoint)
@@ -151,10 +152,7 @@ def main() -> int:
     env.reset()
 
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
-    runner_cls = load_runner_cls(TASK_ID) or MjlabOnPolicyRunner
-    runner = runner_cls(env, asdict(agent_cfg), device=device)
-    runner.load(str(ckpt), load_cfg={"actor": True}, strict=True, map_location=device)
-    policy = runner.get_inference_policy(device=device)
+    policy = load_scoring_policy(ckpt, env, agent_cfg, TASK_ID, device)
 
     term = base.command_manager.get_term("twist")
     robot = base.scene["robot"]

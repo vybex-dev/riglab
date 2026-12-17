@@ -28,7 +28,7 @@ const done: Record<Part, boolean> = {
 let booted = false; // finishBoot() was called
 let reported = 0; // highest real progress seen, 0..100 (never goes backwards)
 
-const el = (id: string) => document.getElementById(id);
+const el = (id: string) => (typeof document !== "undefined" ? document.getElementById(id) : null);
 
 function say(text: string) {
   const s = el("bootStep");
@@ -36,6 +36,7 @@ function say(text: string) {
 }
 
 function partState(part: Part, state: "on" | "ok") {
+  if (typeof document === "undefined") return;
   const li = document.querySelector(`#boot [data-part="${part}"]`);
   if (!li) return;
   li.classList.remove("on", "ok");
@@ -117,7 +118,7 @@ const box = el("boot");
 const ground = el("bootGround") as SVGPathElement | null;
 const trail = el("bootTrail") as SVGPathElement | null;
 const bot = el("bootBot");
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduceMotion = typeof matchMedia !== "undefined" ? matchMedia("(prefers-reduced-motion: reduce)").matches : true;
 
 const X0 = 22; // where the robot starts and ends (svg units, see the markup's viewBox)
 const X1 = 578;
@@ -167,7 +168,7 @@ const g = {
   elbowB: part("bootElbowB"),
 };
 const deg = (r: number) => ((r * 180) / Math.PI).toFixed(1);
-const secs = Array.from(document.querySelectorAll<SVGTextElement>("#boot .b-sec"));
+const secs = typeof document !== "undefined" ? Array.from(document.querySelectorAll<SVGTextElement>("#boot .b-sec")) : [];
 const secStart = [16, 136, 216, 316, 416]; // flat, stairs, slope, rough, mountain
 
 // Walker state
