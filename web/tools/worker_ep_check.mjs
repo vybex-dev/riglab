@@ -19,7 +19,6 @@ import {
   sphericalToCartesian,
 } from "../src/orbitCamera.ts";
 import {
-  createPolicySessionWithFallback,
   detectPreferredBackends,
   EP_LABEL,
   ResilientPolicySession,

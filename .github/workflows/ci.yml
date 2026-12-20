@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   web:
-    name: Web (typecheck, build, bundle budget, Node behavior tests)
+    name: Web (lint, typecheck, unit tests, build, bundle budget, Node behavior tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +34,12 @@ jobs:
       - name: Typecheck
         working-directory: web
         run: npm run typecheck
+      - name: Lint (oxlint; any warning fails)
+        working-directory: web
+        run: npm run lint
+      - name: Unit tests (share links, screen-reader text, shortcut legend, axe on the shared shell)
+        working-directory: web
+        run: npm run test:unit
       - name: Build (also copies the body, policies and ONNX Runtime files into public/)
         working-directory: web
         run: npm run build
@@ -110,3 +116,23 @@ jobs:
         run: |
           uv run --no-sync python tests/score_policy.py policies/riglab_rough_8250.onnx --test walk --n 4
           uv run --no-sync python tests/score_terrain.py policies/riglab_rough_8250.onnx --test slope --n 4
+
+  og:
+    name: Share-link cards (worker-og: tests, real PNG renders, worker bundles)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker-og/package-lock.json
+      - name: Install
+        working-directory: worker-og
+        run: npm ci
+      - name: Tests (model, ground drawing, hostile links, every preset renders to 1200x630)
+        working-directory: worker-og
+        run: npm test
+      - name: The worker still bundles (wasm, fonts, size)
+        working-directory: worker-og
+        run: npx wrangler deploy --dry-run --outdir /tmp/og-dist

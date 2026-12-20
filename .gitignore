@@ -42,3 +42,6 @@ crashes/*.json
 # VitePress docs
 docs/.vitepress/cache/
 docs/.vitepress/dist/
+
+# riglab-og local card renders
+worker-og/out/

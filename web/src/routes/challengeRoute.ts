@@ -21,6 +21,7 @@ import { type CrashRecord, type Frame } from "../crashLog.ts";
 import { Telemetry } from "../compareCharts.ts";
 import { $, initChallengeControls } from "../challengeControls.ts";
 import { parseShare, queryFor } from "../shareLink.ts";
+import { describeGround, describeOutcome } from "../announce.ts";
 import { initChallengeCrashUi, type ReplayState, type ScriptState } from "../challengeCrashUi.ts";
 import { createChallengeTelemetry, type SimSnapshot } from "../challengeTelemetry.ts";
 import { mountRoomTab } from "../roomRun.ts";
@@ -483,6 +484,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     let finishedAt: number | null = null;
     let goalX: number | null = null;
     let activeCourse: Course | null = null;
+    /** Where the robot is walking, in words, for screen-reader announcements. */
+    const whereLabel = () => (activeCourse ? "the custom course" : describeGround(challenge));
     let activeCourseWorld: CourseWorld | null = null;
     let timeLimit: number | null = null;
     let timedOutAt: number | null = null;
@@ -634,6 +637,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
           }
           tele.push(0, ev.verdict.time, Math.max(0, ev.verdict.x), snap.upright);
           tele.end(0, ev.verdict.time, "fell");
+          if (!hadVerdict) shell.announce(describeOutcome(whereLabel(), { kind: "fell", time: ev.verdict.time, distance: ev.verdict.x }));
           if (script && ev.scriptMatched !== null) script.matched = ev.scriptMatched;
           if (stopOnFail || script) setRunning(false);
           updateGhostBtn();
@@ -643,7 +647,10 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
           if (finishedAt === null) {
             finishedAt = ev.time;
             tele.push(0, ev.time, Math.max(0, snap.x), snap.upright);
-            if (!verdict) tele.end(0, ev.time, "done");
+            if (!verdict) {
+              tele.end(0, ev.time, "done");
+              shell.announce(describeOutcome(whereLabel(), { kind: "finished", time: ev.time }));
+            }
           }
           if (script && ev.scriptMatched !== null) script.matched = ev.scriptMatched;
           setRunning(false);
@@ -655,6 +662,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
             timedOutAt = ev.time;
             tele.push(0, ev.time, Math.max(0, snap.x), snap.upright);
             tele.end(0, ev.time, "fell");
+            shell.announce(describeOutcome(whereLabel(), { kind: "timeout", time: ev.time, distance: snap.x }));
           }
           setRunning(false);
           updateGhostBtn();

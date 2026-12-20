@@ -20,6 +20,7 @@ import {
 import { mountCloudTrain } from "./cloudTrain.ts";
 import { $ } from "./challengeControls.ts";
 import { buildQuery, copyText } from "./shareLink.ts";
+import { shareHref } from "./shareConfig.ts";
 import type { CrashStore } from "./shell.ts";
 
 export type PolicyVersion = { id: string; label: string; file: string; card?: string };
@@ -188,7 +189,7 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
     const query = c.course
       ? buildQuery({ course: c.course, policy: knownPolicy ? c.policy.id : undefined })
       : buildQuery({ challenge: c.challenge, unclamped: true, policy: knownPolicy ? c.policy.id : undefined });
-    const ok = await copyText(`${location.origin}${deps.routeHref(query)}`);
+    const ok = await copyText(shareHref("challenge", query, `${location.origin}${deps.routeHref(query)}`));
     $("crashInfo").textContent = ok
       ? "Link copied. It opens the same ground and policy; the shoves are not in the link."
       : "Your browser blocked copying.";

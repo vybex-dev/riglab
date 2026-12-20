@@ -30,6 +30,12 @@ https://vybex-dev.github.io/riglab/?c=eyJncm91bmQiOiJzdGFpcnMi...&p=rough-8250#/
 
 Links made before `course` and `p` existed (`?c=...&u=1`) still open exactly as before.
 
+## Preview cards in chat apps
+
+Pasted into a chat or social app, a plain link shows one generic preview. If the project runs the preview worker ([`worker-og/`](https://github.com/vybex-dev/riglab/tree/main/worker-og)) and the site is built with `SHARE_ORIGIN` set, **Copy link** copies the worker's address instead. That link unfolds into a card: a side view of the ground drawn to scale beside the 1.2 m robot, the speed, grip, seed and policy, and a note when the link pushes past the trained range. People who click it land in the same Simulator or Compare scene as with a plain link.
+
+The card describes the scene. It has no score or fall on it, because a link carries the scene and not the run. The bumps on rough ground are drawn from the seed and are an illustration, not the simulator's exact mesh.
+
 ## What is not in a link
 
 A link rebuilds the scene, not the run. These are not included, so two people who open the same link can see different falls:

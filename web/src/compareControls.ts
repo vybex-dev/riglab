@@ -8,6 +8,7 @@ import {
   type Ground,
 } from "./challenge.ts";
 import { copyText } from "./shareLink.ts";
+import { shareHref } from "./shareConfig.ts";
 import { AiError, askAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import { CAMERA_VIEW_NAMES, type CameraViewName } from "./orbitCamera.ts";
@@ -317,7 +318,7 @@ export function initCompareControls(deps: CompareControlsDeps) {
     const query = challengeToQuery(deps.getChallenge(), deps.getUnclamped(), {
       policies: [pick("selA"), pick("selB")],
     });
-    const url = `${location.origin}${deps.routeHref(query)}`;
+    const url = shareHref("compare", query, `${location.origin}${deps.routeHref(query)}`);
     const ok = await copyText(url);
     $("shareNote").textContent = ok
       ? "Share link copied. It includes the challenge and both selected policies."

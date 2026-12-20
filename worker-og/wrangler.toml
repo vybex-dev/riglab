@@ -1,0 +1,15 @@
+# riglab-og: link-preview cards for shared riglab links. See README.md.
+name = "riglab-og"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Where people land: the app's address with a trailing slash. For a project site on GitHub Pages
+# this is https://<you>.github.io/<repo>/
+APP_URL = "https://vybex-dev.github.io/riglab/"
+
+# The fonts are bundled into the worker as raw bytes.
+[[rules]]
+type = "Data"
+globs = ["**/*.woff"]
+fallthrough = true

@@ -287,6 +287,8 @@ export function cleanRoomSpec(raw: {
   // Ensure every requested elevated floor is reachable / valid
   if (totalFloors === 1) route = [0];
 
+  // Stripping control characters from user text is the point of this regex.
+  // oxlint-disable-next-line no-control-regex
   const note = typeof raw.note === "string" ? raw.note.replace(/[\u0000-\u001f<>]/g, " ").slice(0, 120) : "";
   return {
     spec: { size_a_m, size_b_m, counts, countsByFloor, people, peopleByFloor: byFloor, floors, route, note },

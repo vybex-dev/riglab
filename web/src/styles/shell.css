@@ -467,3 +467,101 @@ body.route-tool textarea {
     height: 44px;
   }
 }
+
+/* ---- Keyboard shortcut list ("?") ---- */
+.route-tool .bar .keys-btn {
+  appearance: none;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font: 600 14px/1 var(--font);
+  color: var(--steel);
+  cursor: pointer;
+}
+
+.route-tool .bar .keys-btn:hover {
+  color: var(--ink);
+  border-color: var(--steel);
+}
+
+.keys-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tool);
+  background: var(--panel);
+  color: var(--ink-tool);
+  font: 400 14px/1.5 var(--font);
+}
+
+.keys-dialog::backdrop {
+  background: rgb(11 17 23 / 0.45);
+}
+
+.keys-dialog h2 {
+  margin: 0 0 2px;
+  font: 600 17px/1.3 var(--font);
+}
+
+.keys-sub {
+  margin: 0 0 12px;
+  color: var(--steel);
+}
+
+.keys-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.keys-table th,
+.keys-table td {
+  padding: 6px 0;
+  border-top: 1px solid var(--line2);
+  text-align: left;
+  vertical-align: middle;
+  font-weight: 400;
+}
+
+.keys-table th {
+  width: 46%;
+  white-space: nowrap;
+}
+
+.keys-table kbd {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--raise);
+  font: 600 12px/1.6 var(--font);
+  text-align: center;
+}
+
+.keys-close {
+  margin-top: 14px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+  font: 500 13px var(--font);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .keys-dialog[open] {
+    animation: keys-in 0.14s var(--ease);
+  }
+}
+
+@keyframes keys-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

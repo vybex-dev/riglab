@@ -11,6 +11,8 @@ Pull requests run the same checks you can run locally. They must pass before the
 cd web
 npm ci
 npm run typecheck
+npm run lint        # oxlint; any warning fails
+npm run test:unit   # vitest: share links, screen-reader text, shortcut legend, axe on the shell
 npm run build
 npm run test:onnx && npm run test:sim && npm run test:sim2real && npm run test:course && npm run test:share
 node tools/room_check.mjs --nav 2

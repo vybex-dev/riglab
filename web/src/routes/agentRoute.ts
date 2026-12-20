@@ -599,6 +599,9 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         stopped ? "" : "done",
       );
       $<HTMLButtonElement>("export").disabled = false;
+      shell.announce(
+        `${stopped ? "Stopped" : "Finished"} after ${results.length} runs. ${counts.pass} passed, ${counts.fall} fell, ${counts.timeout} timed out, ${counts.error} errors.`,
+      );
       renderSummary();
       saveCheckpoint(true, { model: modelInfo, meta, results, errors, checks, limits, crashCount: crashes.length });
       cloudTrain.runFinished(crashes.length);

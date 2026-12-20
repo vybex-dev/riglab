@@ -7,6 +7,7 @@ import {
   type Ground,
 } from "./challenge.ts";
 import { MAX_SHARE_URL, copyText, queryFor } from "./shareLink.ts";
+import { shareHref } from "./shareConfig.ts";
 import type { Course } from "./course.ts";
 import type { CourseBuilder } from "./courseBuilder.ts";
 import type { SensorPreset } from "./sensorModel.ts";
@@ -312,15 +313,15 @@ export function initChallengeControls(deps: ChallengeControlsDeps) {
   $("copyJson").onclick = () => void navigator.clipboard?.writeText($<HTMLTextAreaElement>("json").value);
   // One link for everything on screen: the course if one is loaded (otherwise the challenge),
   // plus the policy that is selected. Both "Share link" buttons use it.
-  const shareUrl = () =>
-    `${location.origin}${deps.routeHref(
-      queryFor({
-        course: deps.getActiveCourse(),
-        challenge: deps.getChallenge(),
-        unclamped: deps.getUnclamped(),
-        policy: deps.getPolicyId(),
-      }),
-    )}`;
+  const shareUrl = () => {
+    const query = queryFor({
+      course: deps.getActiveCourse(),
+      challenge: deps.getChallenge(),
+      unclamped: deps.getUnclamped(),
+      policy: deps.getPolicyId(),
+    });
+    return shareHref("challenge", query, `${location.origin}${deps.routeHref(query)}`);
+  };
   let flashTimer = 0;
   const copyShareLink = async (btn: HTMLButtonElement) => {
     const url = shareUrl();

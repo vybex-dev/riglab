@@ -13,6 +13,8 @@ import {
   type CrashRecord,
 } from "./crashLog.ts";
 
+import { GLOBAL_SHORTCUTS, SHORTCUTS, type ShortcutRow } from "./shortcutLegend.ts";
+
 export type RouteName = "landing" | "challenge" | "compare" | "agent";
 
 export type RouteDispose = () => void | Promise<void>;
@@ -47,6 +49,10 @@ export type Shell = {
   navigate: (route: RouteName, opts?: { search?: string; replace?: boolean }) => Promise<void>;
   registerShortcuts: (handler: (e: KeyboardEvent) => void, opts?: ShortcutOptions) => () => void;
   setDocumentMeta: (title: string, description?: string) => void;
+  /** Say something to screen readers without changing what is on screen (polite live region). */
+  announce: (message: string) => void;
+  /** Open the keyboard shortcut list for the current route. */
+  showShortcuts: () => void;
   setInferenceBadge: (info: {
     backend: "webgpu" | "webgl" | "wasm";
     shared?: boolean;
@@ -139,6 +145,9 @@ export function renderToolBar(active: Exclude<RouteName, "landing">, shell: Shel
       <span class="tool">${TOOL_META[active].label}</span>
       <span class="ep-badge" id="epBadge" hidden aria-live="polite"></span>
       <span class="sp"></span>
+      <button class="l keys-btn" id="keysBtn" type="button" aria-haspopup="dialog" aria-keyshortcuts="?" title="Keyboard shortcuts (?)">
+        <span aria-hidden="true">?</span><span class="sr">Keyboard shortcuts</span>
+      </button>
       ${links}
     </header>`;
 }
@@ -154,6 +163,22 @@ export function renderToolFooter(): string {
         </a>
       </span>
     </footer>`;
+}
+
+const keyCap = (k: string) => `<kbd>${k}</kbd>`;
+const legendRows = (rows: ShortcutRow[]) =>
+  rows
+    .map((r) => `<tr><th scope="row">${r.keys.map(keyCap).join(" ")}</th><td>${r.action}</td></tr>`)
+    .join("");
+
+/** The markup of the shortcut dialog for one tool route. Exported so a test can check it. */
+export function renderShortcutDialog(route: Exclude<RouteName, "landing">): string {
+  return `<h2 id="keysTitle">Keyboard shortcuts</h2>
+    <p class="keys-sub">${TOOL_META[route].label}. Shortcuts pause while you type in a field.</p>
+    <table class="keys-table"><caption class="sr">Shortcuts for ${TOOL_META[route].label}</caption>
+      <tbody>${legendRows(SHORTCUTS[route])}${legendRows(GLOBAL_SHORTCUTS)}</tbody>
+    </table>
+    <form method="dialog"><button class="keys-close" autofocus>Close</button></form>`;
 }
 
 export function startAppShell(root: HTMLElement): Shell {
@@ -199,6 +224,61 @@ export function startAppShell(root: HTMLElement): Shell {
       return () => crashListeners.delete(fn);
     },
   };
+
+  // ---- Screen-reader announcements: one polite live region for the whole app. Setting the text
+  // to "" first makes a repeated message (two falls in a row) be read out again.
+  const live = document.createElement("div");
+  live.id = "liveStatus";
+  live.className = "sr";
+  live.setAttribute("role", "status");
+  live.setAttribute("aria-live", "polite");
+  live.setAttribute("aria-atomic", "true");
+  document.body.appendChild(live);
+  let announceTimer = 0;
+  const announce = (message: string) => {
+    live.textContent = "";
+    window.clearTimeout(announceTimer);
+    announceTimer = window.setTimeout(() => (live.textContent = message), 60);
+  };
+
+  // ---- Keyboard shortcut list ("?")
+  let keysDialog: HTMLDialogElement | null = null;
+  let keysOpener: HTMLElement | null = null;
+  const showShortcuts = () => {
+    if (activeRoute === "landing") return;
+    keysDialog?.remove();
+    keysOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const d = document.createElement("dialog");
+    d.className = "keys-dialog";
+    d.setAttribute("aria-labelledby", "keysTitle");
+    d.innerHTML = renderShortcutDialog(activeRoute);
+    d.addEventListener("close", () => {
+      d.remove();
+      if (keysDialog === d) keysDialog = null;
+      keysOpener?.focus();
+    });
+    d.addEventListener("click", (e) => {
+      if (e.target === d) d.close(); // click on the backdrop
+    });
+    document.body.appendChild(d);
+    keysDialog = d;
+    d.showModal();
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = document.activeElement?.tagName ?? "";
+    if (tag === "TEXTAREA" || tag === "SELECT" || tag === "INPUT") return;
+    if (keysDialog?.open) {
+      keysDialog.close();
+      return;
+    }
+    if (document.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    showShortcuts();
+  });
+  document.addEventListener("click", (e) => {
+    if ((e.target as Element | null)?.closest("#keysBtn")) showShortcuts();
+  });
 
   // ---- Centralized keyboard shortcut listener (one handler, unified input guard)
   window.addEventListener("keydown", (e) => {
@@ -288,6 +368,8 @@ export function startAppShell(root: HTMLElement): Shell {
       };
     },
     setDocumentMeta,
+    announce,
+    showShortcuts,
     setInferenceBadge: ({ backend, shared, offscreen }) => {
       const el = document.getElementById("epBadge");
       if (!el) return;

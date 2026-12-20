@@ -252,7 +252,6 @@ console.log("5. height scan: ground under raised slab, upper slabs, stairs, and 
   const rb = await buildRoomBody(xml, layout, crowd.people.length);
   const runner = new PolicyRunner(rb.body.mujoco, rb.body.model, rb.body.data, spec, infer);
   const m = rb.body.model;
-  const MAXD = spec.ground_samples.max_distance_m;
   const scanAt = (x, y, z) => {
     rb.body.data.qpos[0] = x;
     rb.body.data.qpos[1] = y;
