@@ -14,6 +14,7 @@
 
 A 1.2 m simulated humanoid, trained with reinforcement learning to walk over stairs, slopes, rough ground and a rocky mountain, and running **entirely in your browser**. Type a sentence or upload a photo of real terrain, and an AI turns it into a challenge the robot has to survive. Chain pieces into your own course, drop the robot into a furnished room full of walking people, put two policies head to head, or let an agent stress-test your own model on every ground.
 
+[![CI](https://github.com/vybex-dev/riglab/actions/workflows/ci.yml/badge.svg)](https://github.com/vybex-dev/riglab/actions/workflows/ci.yml)
 [![Publish site](https://github.com/vybex-dev/riglab/actions/workflows/pages.yml/badge.svg)](https://github.com/vybex-dev/riglab/actions/workflows/pages.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)

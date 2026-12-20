@@ -1,0 +1,76 @@
+# Checks every change. Runs on pull requests and on pushes to main, and is also called by
+# pages.yml, so the site can only be published when this passes.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call: # lets pages.yml run these same checks before it deploys
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web (typecheck, build, Node behavior tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        working-directory: web
+        run: npm ci
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+      - name: Build (also copies the body, policies and ONNX Runtime files into public/)
+        working-directory: web
+        run: npm run build
+      - name: Check the policy files are in the build
+        run: |
+          test -f web/dist/challenge.html
+          test -f web/dist/models/policies.json
+          ls web/dist/models/policies/*.onnx
+      - name: Node behavior tests (ONNX parity, policy sim, sim2real, course limits, room safety)
+        working-directory: web
+        run: |
+          npm run test:onnx
+          npm run test:sim
+          npm run test:sim2real
+          npm run test:course
+          node tools/room_check.mjs --nav 2
+
+  python:
+    name: Python (parity, gaps, contract, ONNX smoke test)
+    runs-on: ubuntu-latest
+    env:
+      # Headless CI has no EGL/OpenGL drivers; disable MuJoCo GL loading before mjlab defaults it to egl.
+      MUJOCO_GL: disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install Python dependencies
+        run: uv sync --locked
+      - name: Course parity, gap, practice, and contract unit tests
+        run: |
+          uv run --no-sync python tests/course_parity.py
+          uv run --no-sync python tests/course_gaps.py
+          uv run --no-sync python training/check_practice.py training/practice_set.json
+          uv run --no-sync python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Smoke-test ONNX scoring on CPU
+        run: |
+          uv run --no-sync python tests/score_policy.py policies/riglab_rough_8250.onnx --test walk --n 4
+          uv run --no-sync python tests/score_terrain.py policies/riglab_rough_8250.onnx --test slope --n 4

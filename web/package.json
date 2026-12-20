@@ -10,6 +10,7 @@
     "predev": "npm run sync-body && npm run sync-policy && npm run sync-ort",
     "prebuild": "npm run sync-body && npm run sync-policy && npm run sync-ort",
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test:room": "node tools/room_check.mjs",

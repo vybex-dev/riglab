@@ -1,4 +1,4 @@
-# Builds the website in web/ and publishes it to GitHub Pages on every push to main.
+# Publishes the website in web/ to GitHub Pages on every push to main, but only after CI (ci.yml) passes.
 # One-time setting first: repo Settings > Pages > Build and deployment > Source = "GitHub Actions".
 name: Publish site
 
@@ -17,7 +17,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The same checks that run on every pull request. If any fail, nothing below runs, so a red
+  # build can never publish a demo.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,19 +40,6 @@ jobs:
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
         run: npm run build
-      - name: Check the policy files are in the build
-        run: |
-          test -f web/dist/challenge.html
-          test -f web/dist/models/policies.json
-          ls web/dist/models/policies/*.onnx
-      - name: Run Node behavior tests (ONNX parity, policy sim, sim2real, course limits, room safety)
-        working-directory: web
-        run: |
-          npm run test:onnx
-          npm run test:sim
-          npm run test:sim2real
-          npm run test:course
-          node tools/room_check.mjs --nav 2
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist
