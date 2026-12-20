@@ -3,6 +3,7 @@
 // Photos are shrunk in the browser first (longest side 768 px, JPEG). Re-drawing the picture also
 // removes its hidden data (camera, date, GPS location). Only the shrunk copy is sent.
 import type { AiAnswer } from "./aiChallenge.ts";
+import { forgetRelayToken, relayHeaders } from "./relayToken.ts";
 
 /** Where the Worker lives. Override with VITE_AI_URL when you build. */
 export const AI_URL: string = import.meta.env.VITE_AI_URL || "https://riglab-gemini.vybex.workers.dev";
@@ -87,12 +88,16 @@ export async function askAi(text: string, photo: File | null): Promise<Partial<A
   try {
     res = await fetch(AI_URL, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(await relayHeaders(AI_URL)) },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
   } catch {
     throw new AiError("Could not reach the AI service (offline or too slow).");
+  }
+  if (res.status === 401) {
+    forgetRelayToken();
+    throw new AiError("The AI service needs a fresh check. Try again.");
   }
   if (res.status === 429) throw new AiError("Too many requests. Wait a minute and try again.");
   if (res.status === 403) throw new AiError("This site is not allowed to use the AI service.");

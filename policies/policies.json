@@ -3,36 +3,42 @@
   "versions": [
     {
       "id": "v1-phase3",
+      "semver": "1.0.0",
       "label": "v1: Phase 3 (model_8250)",
       "file": "riglab_rough_8250.onnx",
       "card": "mountain 399/500, stairs 482/500, slope 490/500, walk 498/500"
     },
     {
       "id": "v0-rough-500",
+      "semver": "0.0.0-rough.500",
       "label": "Earlier: rough terrain (iteration 500)",
       "file": "riglab_rough_500.onnx",
       "card": "Earlier checkpoint, kept for comparison."
     },
     {
       "id": "v0-walk-2500",
+      "semver": "0.0.0-walk.2500",
       "label": "Earlier: flat walking (iteration 2500)",
       "file": "riglab_walk_2500.onnx",
       "card": "Earlier checkpoint, kept for comparison."
     },
     {
       "id": "v0a-rough7-7599",
+      "semver": "0.0.0-rough7.7599",
       "label": "Earlier: Rough model 7 (model_7599)",
       "file": "riglab_rough_7599.onnx",
       "card": "Checkpoint 7599 from run rough7, kept for comparison."
     },
     {
       "id": "v0b-rough6-7448",
+      "semver": "0.0.0-rough6.7448",
       "label": "Earlier: Rough model 6 (model_7448)",
       "file": "riglab_rough_7448.onnx",
       "card": " "
     },
     {
       "id": "v0c-rough5-6649",
+      "semver": "0.0.0-rough5.6649",
       "label": "Earlier: Rough model 5 (model_6649)",
       "file": "riglab_rough_6649.onnx",
       "card": " "

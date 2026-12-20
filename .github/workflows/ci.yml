@@ -110,6 +110,7 @@ jobs:
         run: |
           uv run --no-sync python tests/course_parity.py
           uv run --no-sync python tests/course_gaps.py
+          uv run --no-sync python tests/course_schema.py
           uv run --no-sync python training/check_practice.py training/practice_set.json
           uv run --no-sync python -m unittest discover -s tests -p "test_*.py" -v
       - name: Smoke-test ONNX scoring on CPU

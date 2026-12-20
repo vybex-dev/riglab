@@ -2,6 +2,7 @@
 // an older schema without 3rd-floor / per-floor / width / route fields, enrich with the built-in
 // rule-based parser in roomSpec.ts so every feature works in the browser right away.
 import { AI_URL } from "./askAi.ts";
+import { forgetRelayToken, relayHeaders } from "./relayToken.ts";
 import { parseRoomSentence, specFromAnswer, type RoomAnswer, type RoomSpec } from "./roomSpec.ts";
 
 export type RoomRead = {
@@ -43,12 +44,16 @@ async function askWorker(text: string): Promise<Partial<RoomAnswer>> {
   try {
     res = await fetch(AI_URL.replace(/\/+$/, "") + "/room", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(await relayHeaders(AI_URL)) },
       body: JSON.stringify({ text }),
       signal: AbortSignal.timeout(15_000),
     });
   } catch {
     throw new Error("could not reach the AI service");
+  }
+  if (res.status === 401) {
+    forgetRelayToken();
+    throw new Error("the AI service needs a fresh check, try again");
   }
   if (res.status === 429) throw new Error("too many requests to the AI service");
   if (res.status === 403) throw new Error("this site is not allowed to use the AI service");

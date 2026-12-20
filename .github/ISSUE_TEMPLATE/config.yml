@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/vybex-dev/riglab/security/advisories/new
+    about: Please report security problems privately, not as a public issue.
+  - name: Read the docs first
+    url: https://vybex-dev.github.io/riglab/docs/
+    about: Getting started, custom courses, training and the failure ledger.

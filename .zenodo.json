@@ -1,0 +1,12 @@
+{
+  "title": "riglab: a browser-based humanoid walking challenge",
+  "description": "A 1.2 m simulated humanoid, trained with reinforcement learning to walk over stairs, slopes, rough ground and a rocky mountain, running entirely in the browser (MuJoCo in WebAssembly, an ONNX policy, three.js). Includes fixed test sets, custom courses, crash reports that feed training, and a published failure ledger.",
+  "upload_type": "software",
+  "license": "Apache-2.0",
+  "creators": [{ "name": "Harsh" }],
+  "keywords": ["reinforcement learning", "humanoid locomotion", "MuJoCo", "mjlab", "ONNX"],
+  "related_identifiers": [
+    { "identifier": "https://github.com/vybex-dev/riglab", "relation": "isSupplementTo", "scheme": "url" },
+    { "identifier": "https://vybex-dev.github.io/riglab/docs/", "relation": "isDocumentedBy", "scheme": "url" }
+  ]
+}

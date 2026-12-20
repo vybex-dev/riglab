@@ -1,0 +1,32 @@
+name: Course crash report
+description: A custom course where the robot falls and you want it looked at
+labels: ["course", "crash-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Attach the exported crash JSON (Crash log > Export JSON). It holds the whole course, the policy and the triage label, so nothing else is needed to reproduce it.
+  - type: textarea
+    id: why
+    attributes:
+      label: Why do you think this fall is worth a look?
+      description: For example, the triage label looks wrong, or the course is inside the trained range.
+    validations:
+      required: true
+  - type: dropdown
+    id: triage
+    attributes:
+      label: Triage label shown
+      options: [needs_practice, cant_see, stretch, beyond_robot, not sure]
+    validations:
+      required: true
+  - type: input
+    id: hash
+    attributes:
+      label: Ground hash (from the crash report)
+      placeholder: 9f3a1c2e
+  - type: textarea
+    id: file
+    attributes:
+      label: Crash JSON
+      description: Drag the exported file here, or paste it.

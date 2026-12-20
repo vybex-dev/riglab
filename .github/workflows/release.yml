@@ -1,0 +1,40 @@
+# Publishes a GitHub Release when you push a tag like v0.1.0.
+#
+# Why: policies are the project's real output, so each release carries the policy files, the version
+# list with its score cards, the schemas and the changelog section, and can only go out after the
+# same CI checks pass. How to cut one: docs/release.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload files to it
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check versions and write the release notes
+        run: python3 scripts/release_notes.py "$GITHUB_REF_NAME" --out release_notes.md
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "riglab $GITHUB_REF_NAME" \
+            --notes-file release_notes.md \
+            policies/policies.json \
+            policies/*.onnx \
+            schema/course.schema.json \
+            schema/challenge.schema.json \
+            CHANGELOG.md \
+            CITATION.cff

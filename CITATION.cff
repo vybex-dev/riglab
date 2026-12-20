@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use riglab in your work, please cite it as below."
+title: "riglab: a browser-based humanoid walking challenge"
+type: software
+version: 0.1.0
+# Keep date-released and version in step with pyproject.toml and CHANGELOG.md when you cut a release.
+date-released: 2026-12-20
+license: Apache-2.0
+repository-code: "https://github.com/vybex-dev/riglab"
+url: "https://vybex-dev.github.io/riglab/"
+abstract: >-
+  A 1.2 m simulated humanoid, trained with reinforcement learning to walk over stairs, slopes,
+  rough ground and a rocky mountain, running entirely in the browser (MuJoCo in WebAssembly, an
+  ONNX policy, three.js). Includes fixed test sets, custom courses, crash reports that feed
+  training, and a published failure ledger.
+keywords:
+  - reinforcement learning
+  - humanoid locomotion
+  - MuJoCo
+  - mjlab
+  - sim-to-real
+  - ONNX
+authors:
+  - name: "Harsh"
+    alias: vybex-dev
+    website: "https://github.com/vybex-dev"
+# After the first Zenodo archive, add:  doi: 10.5281/zenodo.XXXXXXX

@@ -1,6 +1,6 @@
 # Contributing
 
-Issues and pull requests are welcome. For anything larger than a small fix, please open an issue first so we can agree on the approach. When changing the robot body, edit `body/generate_body.py` and regenerate, never `body/riglab.xml` by hand, and keep the frozen test files untouched.
+Issues and pull requests are welcome. The short version also lives in [`CONTRIBUTING.md`](https://github.com/vybex-dev/riglab/blob/main/CONTRIBUTING.md), which GitHub shows when you open an issue or pull request. See the [Code of Conduct](https://github.com/vybex-dev/riglab/blob/main/CODE_OF_CONDUCT.md) and the [security policy](https://github.com/vybex-dev/riglab/blob/main/SECURITY.md). For anything larger than a small fix, please open an issue first so we can agree on the approach. When changing the robot body, edit `body/generate_body.py` and regenerate, never `body/riglab.xml` by hand, and keep the frozen test files untouched.
 
 ## Run the checks
 
@@ -21,6 +21,7 @@ node tools/room_check.mjs --nav 2
 uv sync --locked
 uv run python tests/course_parity.py
 uv run python tests/course_gaps.py
+uv run python tests/course_schema.py
 uv run python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
@@ -34,6 +35,10 @@ npm ci
 npm run dev       # http://localhost:5173
 npm run build     # checks every link
 ```
+
+## Your first change
+
+Four guided walkthroughs: [add a course piece](/walkthrough-course-piece), [add a terrain type](/walkthrough-terrain-type), [build a course and read its crash report](/walkthrough-course), and [go from a crash report to a policy that may ship](/walkthrough-train).
 
 ## Licence
 

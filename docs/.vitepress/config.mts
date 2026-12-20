@@ -39,6 +39,7 @@ export default defineConfig({
         items: [
           { text: "Modes", link: "/modes" },
           { text: "Custom courses", link: "/custom-courses" },
+          { text: "Walkthrough: build a course", link: "/walkthrough-course" },
           { text: "Room safety", link: "/room-safety" },
           { text: "Share links", link: "/share-links" },
         ],
@@ -64,6 +65,10 @@ export default defineConfig({
         text: "Train and deploy",
         items: [
           { text: "Training and releasing", link: "/training" },
+          { text: "Walkthrough: crash to policy", link: "/walkthrough-train" },
+          { text: "Releasing", link: "/release" },
+          { text: "Walkthrough: add a course piece", link: "/walkthrough-course-piece" },
+          { text: "Walkthrough: add a terrain type", link: "/walkthrough-terrain-type" },
           { text: "AI relay", link: "/ai-relay" },
         ],
       },

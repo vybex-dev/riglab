@@ -12,6 +12,7 @@
 // real-world units with size_basis; the website scales and clamps them (steps 3 and 4).
 
 import { handleRoom } from "./room.js";
+import { issueToken, tokenRequired, turnstileRequired, verifyToken, verifyTurnstile } from "./guard.js";
 
 const MAX_TEXT_CHARS = 500;
 const MAX_IMAGE_BASE64_CHARS = 1_400_000; // about 1 MB of image after the browser shrinks it
@@ -84,7 +85,7 @@ export default {
     const origin = request.headers.get("Origin") || "";
     const ok = allowedOrigins(env).includes(origin);
     const cors = ok
-      ? { "access-control-allow-origin": origin, vary: "Origin", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type", "access-control-max-age": "600" }
+      ? { "access-control-allow-origin": origin, vary: "Origin", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type, x-riglab-token", "access-control-max-age": "600" }
       : { vary: "Origin" };
 
     if (request.method === "OPTIONS") return new Response(null, { status: ok ? 204 : 403, headers: cors });
@@ -93,11 +94,19 @@ export default {
     if (request.method !== "POST") return json(405, { error: "Use POST." }, cors);
     if (!env.GEMINI_API_KEY) return json(500, { error: "The service is not set up yet (no key)." }, cors);
 
+    // Hardening (guard.js, both parts opt-in): POST /token hands out a short-lived signed token,
+    // after a Turnstile check when TURNSTILE_SECRET is set. Everything else then needs that token.
+    const isToken = new URL(request.url).pathname === "/token";
+
     // Rate limit first, so refused requests cost almost nothing.
     const who = request.headers.get("CF-Connecting-IP") || "unknown";
     if (env.LIMITER) {
       const { success } = await env.LIMITER.limit({ key: who });
       if (!success) return json(429, { error: "Too many requests. Wait a minute and try again." }, { ...cors, "retry-after": "60" });
+    }
+
+    if (!isToken && tokenRequired(env) && !(await verifyToken(env, request.headers.get("x-riglab-token"), origin))) {
+      return json(401, { error: "Missing or expired token. Reload the page and try again.", code: "token" }, cors);
     }
 
     // Read a bounded body.
@@ -111,6 +120,13 @@ export default {
       input = JSON.parse(raw);
     } catch {
       return json(400, { error: "Send JSON." }, cors);
+    }
+    if (isToken) {
+      if (!tokenRequired(env)) return json(200, { token: null, required: false }, cors);
+      if (turnstileRequired(env) && !(await verifyTurnstile(env, input.turnstile, who))) {
+        return json(403, { error: "The human check did not pass. Reload the page and try again.", code: "turnstile" }, cors);
+      }
+      return json(200, { required: true, ...(await issueToken(env, origin)) }, cors);
     }
     // Room safety has its own route and its own fixed job (see room.js). Everything above still applies to it.
     if (new URL(request.url).pathname === "/room") return handleRoom(input, env, cors);
