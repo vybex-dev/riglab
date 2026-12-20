@@ -118,7 +118,7 @@ jobs:
           uv run --no-sync python tests/score_terrain.py policies/riglab_rough_8250.onnx --test slope --n 4
 
   og:
-    name: Share-link cards (worker-og: tests, real PNG renders, worker bundles)
+    name: "Share-link cards (worker-og: tests, real PNG renders, worker bundles)"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
