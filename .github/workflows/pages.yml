@@ -27,11 +27,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the docs show each page's last-updated date, which needs git history
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            docs/package-lock.json
       - name: Install
         working-directory: web
         run: npm ci
@@ -40,6 +44,16 @@ jobs:
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
         run: npm run build
+      - name: Install docs
+        working-directory: docs
+        run: npm ci
+      - name: Build docs (base path = /<repo name>/docs/)
+        working-directory: docs
+        env:
+          DOCS_BASE: /${{ github.event.repository.name }}/docs/
+        run: npm run build
+      - name: Publish the docs next to the app (/<repo name>/docs/)
+        run: cp -r docs/.vitepress/dist web/dist/docs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist

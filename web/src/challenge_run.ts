@@ -7,7 +7,6 @@ import type { SensorPreset } from "./sensorModel.ts";
 import {
   DEFAULT_CHALLENGE,
   PRESETS,
-  challengeFromQuery,
   challengeToQuery,
   cleanChallenge,
   type Challenge,
@@ -25,6 +24,7 @@ import { Telemetry } from "./compareCharts.ts";
 import { createScanOverlay } from "./compareStage.ts";
 import { ChallengeStage } from "./challengeStage.ts";
 import { $, initChallengeControls } from "./challengeControls.ts";
+import { parseShare, queryFor } from "./shareLink.ts";
 import { initChallengeCrashUi, type PolicyVersion, type ReplayState, type ScriptState } from "./challengeCrashUi.ts";
 import { createChallengeTelemetry } from "./challengeTelemetry.ts";
 
@@ -63,6 +63,23 @@ async function loadPolicy(v: PolicyVersion) {
   session = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
   currentPolicy = v;
   $("card").textContent = v.card ?? "";
+  syncUrl();
+}
+
+// Keep the address bar equal to a permalink for what is on screen, so reloading the page or
+// copying the URL from the browser always gives the same challenge (or course) and policy.
+let urlTimer = 0;
+function syncUrl() {
+  window.clearTimeout(urlTimer);
+  urlTimer = window.setTimeout(() => {
+    if (!challenge || !currentPolicy) return;
+    try {
+      const q = queryFor({ course: activeCourse, challenge, unclamped, policy: currentPolicy.id });
+      history.replaceState(null, "", location.pathname + q + location.hash);
+    } catch {
+      // some browsers limit how often the address bar may change; the Share buttons still work
+    }
+  }, 250);
 }
 
 let body!: PhysicsBody;
@@ -261,7 +278,9 @@ async function loadChallenge(input: unknown, extraChanges: string[] = []) {
   courseBuilder.setCourseState(null);
   controls.showChallenge([...extraChanges, ...cleaned.changes]);
   telemetry.paintScenario(goalX);
-  ($("openCompare") as HTMLAnchorElement).href = "compare.html" + challengeToQuery(challenge, unclamped);
+  ($("openCompare") as HTMLAnchorElement).href =
+    "compare.html" + challengeToQuery(challenge, unclamped, { policies: [currentPolicy.id, ""] });
+  syncUrl();
 }
 
 async function loadCourse(input: unknown) {
@@ -307,6 +326,7 @@ async function loadCourse(input: unknown) {
   controls.syncSpeed();
   $<HTMLTextAreaElement>("json").value = JSON.stringify(activeCourse, null, 2);
   telemetry.paintScenario(goalX);
+  syncUrl();
 }
 
 const courseBuilder = new CourseBuilder({
@@ -323,6 +343,7 @@ const controls = initChallengeControls({
   getBody: () => body,
   getRunner: () => runner,
   getUnclamped: () => unclamped,
+  getPolicyId: () => currentPolicy.id,
   setUnclamped: (v) => { unclamped = v; },
   getTurnRate: () => turnRate,
   setTurnRate: (v) => { turnRate = v; },
@@ -535,12 +556,27 @@ async function catchUp() {
 }
 
 warmAi();
-await loadPolicy(manifest.versions.find((v) => v.id === manifest.default) ?? manifest.versions[0]);
+const link = parseShare(location.search);
+const linkedPolicy = manifest.versions.find((v) => v.id === link?.policy);
+const startPolicy =
+  linkedPolicy ?? manifest.versions.find((v) => v.id === manifest.default) ?? manifest.versions[0];
+await loadPolicy(startPolicy);
+policySel.value = startPolicy.id;
 stage.setView("angle");
-const shared = challengeFromQuery(location.search);
-if (shared) {
-  unclamped = shared.unclamped;
-  await loadChallenge(shared.raw);
+const linkNotes =
+  link?.policy && !linkedPolicy
+    ? [`this link asks for policy "${link.policy}", which is not in this app, so ${startPolicy.label} is used`]
+    : [];
+if (link?.kind === "course") {
+  try {
+    await loadCourse(link.raw);
+  } catch {
+    await loadChallenge(PRESETS["Flat ground"], ["the course in this link could not be built, so flat ground is loaded"]);
+    controls.presetSel.value = "Flat ground";
+  }
+} else if (link) {
+  unclamped = link.unclamped;
+  await loadChallenge(link.raw, linkNotes);
 } else {
   await loadChallenge(PRESETS["Flat ground"]);
   controls.presetSel.value = "Flat ground";

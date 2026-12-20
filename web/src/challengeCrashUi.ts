@@ -22,6 +22,7 @@ import {
 } from "./courseRegression.ts";
 import { mountCloudTrain } from "./cloudTrain.ts";
 import { $ } from "./challengeControls.ts";
+import { buildQuery, copyText } from "./shareLink.ts";
 
 export type PolicyVersion = { id: string; label: string; file: string; card?: string };
 export type ReplayState = { frames: Frame[]; startedAt: number; rate: number; label: string };
@@ -122,6 +123,7 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
     $<HTMLButtonElement>("watchCrash").disabled = empty;
     $<HTMLButtonElement>("rerunCrash").disabled = empty;
     $<HTMLButtonElement>("deleteCrash").disabled = empty;
+    $<HTMLButtonElement>("copyCrashLink").disabled = empty;
     $<HTMLButtonElement>("exportCrashes").disabled = empty;
     $<HTMLButtonElement>("clearCrashes").disabled = empty;
     showCrashInfo();
@@ -177,7 +179,24 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
     deps.setRunning(true);
   }
 
+  // A link to the ground (or course) and policy of the selected fall. Shoves are not in it, so it
+  // sets up the same scene; "Re-run" replays the shoves too.
+  async function copyCrashLink() {
+    const c = selectedCrash();
+    if (!c) return;
+    const knownPolicy = deps.versions.some((v) => v.id === c.policy.id);
+    const query = c.course
+      ? buildQuery({ course: c.course, policy: knownPolicy ? c.policy.id : undefined })
+      : buildQuery({ challenge: c.challenge, unclamped: true, policy: knownPolicy ? c.policy.id : undefined });
+    const ok = await copyText(`${location.origin}${location.pathname}${query}`);
+    $("crashInfo").textContent = ok
+      ? "Link copied. It opens the same ground and policy; the shoves are not in the link."
+      : "Your browser blocked copying.";
+    window.setTimeout(showCrashInfo, 2500);
+  }
+
   crashList.onchange = showCrashInfo;
+  $("copyCrashLink").onclick = () => void copyCrashLink();
   $("watchCrash").onclick = () => void watchCrash();
   $("rerunCrash").onclick = () => void rerunCrash();
   $("rerunCourseCrashes").onclick = async () => {

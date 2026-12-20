@@ -7,6 +7,7 @@ import {
   type Challenge,
   type Ground,
 } from "./challenge.ts";
+import { copyText } from "./shareLink.ts";
 import { AiError, askAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import { VIEW_NAMES, type ViewName } from "./compareStage.ts";
@@ -305,13 +306,19 @@ export function initCompareControls(deps: CompareControlsDeps) {
   $("copyJson").onclick = () =>
     void navigator.clipboard?.writeText($<HTMLTextAreaElement>("json").value);
   $("shareLink").onclick = async () => {
-    const url = `${location.origin}${location.pathname}${challengeToQuery(deps.getChallenge(), deps.getUnclamped())}`;
-    try {
-      await navigator.clipboard?.writeText(url);
-      $("shareNote").textContent = "Share link copied.";
-    } catch {
-      $("shareNote").textContent = url;
-    }
+    // Record the two selected policies too. An uploaded model stays on this device, so it is left out.
+    const pick = (id: string) => {
+      const v = $<HTMLSelectElement>(id).value;
+      return v === "upload" ? "" : v;
+    };
+    const query = challengeToQuery(deps.getChallenge(), deps.getUnclamped(), {
+      policies: [pick("selA"), pick("selB")],
+    });
+    const url = `${location.origin}${location.pathname}${query}`;
+    const ok = await copyText(url);
+    $("shareNote").textContent = ok
+      ? "Share link copied. It includes the challenge and both selected policies."
+      : `Your browser blocked copying. Copy this link by hand: ${url}`;
   };
 
   $("run").onclick = () => deps.onRunClick();

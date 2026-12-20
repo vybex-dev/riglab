@@ -18,7 +18,8 @@
     "test:sim": "node tools/policy_sim_check.mjs",
     "test:sim2real": "node tools/sim2real_check.mjs",
     "test:course": "node ../tests/course_limits.mjs",
-    "test": "npm run build && npm run test:onnx && npm run test:sim && npm run test:sim2real && npm run test:course && node tools/room_check.mjs --nav 2"
+    "test:share": "node tools/share_check.mjs",
+    "test": "npm run build && npm run test:onnx && npm run test:sim && npm run test:sim2real && npm run test:course && npm run test:share && node tools/room_check.mjs --nav 2"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

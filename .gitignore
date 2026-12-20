@@ -38,3 +38,7 @@ web/public/models/policies.json
 
 # Local crash exports
 crashes/*.json
+
+# VitePress docs
+docs/.vitepress/cache/
+docs/.vitepress/dist/

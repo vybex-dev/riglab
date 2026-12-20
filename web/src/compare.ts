@@ -5,6 +5,7 @@
 import * as ort from "onnxruntime-web/wasm";
 import { stageTheme } from "./physicsBody.ts";
 import type { PolicySpec } from "./policyRunner.ts";
+import { parseShare } from "./shareLink.ts";
 import { PRESETS, challengeFromQuery, cleanChallenge, type Challenge } from "./challenge.ts";
 import { finishBoot, loadBinary } from "./boot.ts";
 import { describeChallenge, downloadText } from "./crashLog.ts";
@@ -138,6 +139,11 @@ sel[1].value = (
   manifest.versions.find((v) => v.id !== manifest.default) ??
   manifest.versions[0]
 ).id;
+// A shared link can say which two policies to start with (?pa=...&pb=...). Unknown ids are ignored.
+const linkedPolicies = parseShare(location.search)?.policies;
+linkedPolicies?.forEach((id, i) => {
+  if (id && versions.has(id)) sel[i].value = id;
+});
 const modelLabel = (i: number) =>
   sel[i].value === "upload"
     ? `Your model: ${uploadName[i]}`

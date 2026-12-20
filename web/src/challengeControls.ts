@@ -3,10 +3,10 @@ import {
   EXTREME_LIMITS,
   LIMITS,
   PRESETS,
-  challengeToQuery,
   type Challenge,
   type Ground,
 } from "./challenge.ts";
+import { MAX_SHARE_URL, copyText, queryFor } from "./shareLink.ts";
 import type { Course } from "./course.ts";
 import type { CourseBuilder } from "./courseBuilder.ts";
 import type { PhysicsBody } from "./physicsBody.ts";
@@ -52,6 +52,7 @@ export type ChallengeControlsDeps = {
   getBody: () => PhysicsBody | undefined;
   getRunner: () => PolicyRunner | undefined;
   getUnclamped: () => boolean;
+  getPolicyId: () => string;
   setUnclamped: (v: boolean) => void;
   getTurnRate: () => number;
   setTurnRate: (v: number) => void;
@@ -311,15 +312,32 @@ export function initChallengeControls(deps: ChallengeControlsDeps) {
     }
   };
   $("copyJson").onclick = () => void navigator.clipboard?.writeText($<HTMLTextAreaElement>("json").value);
-  $("shareLink").onclick = async () => {
-    const url = `${location.origin}${location.pathname}${challengeToQuery(deps.getChallenge(), deps.getUnclamped())}`;
-    try {
-      await navigator.clipboard?.writeText(url);
-      $("shareNote").textContent = "Share link copied.";
-    } catch {
-      $("shareNote").textContent = url;
-    }
+  // One link for everything on screen: the course if one is loaded (otherwise the challenge),
+  // plus the policy that is selected. Both "Share link" buttons use it.
+  const shareUrl = () =>
+    `${location.origin}${location.pathname}${queryFor({
+      course: deps.getActiveCourse(),
+      challenge: deps.getChallenge(),
+      unclamped: deps.getUnclamped(),
+      policy: deps.getPolicyId(),
+    })}`;
+  let flashTimer = 0;
+  const copyShareLink = async (btn: HTMLButtonElement) => {
+    const url = shareUrl();
+    const what = deps.getActiveCourse() ? "course" : "challenge";
+    const ok = await copyText(url);
+    const long = url.length > MAX_SHARE_URL ? ` It is ${url.length} characters long, so some apps may cut it off.` : "";
+    $("shareNote").textContent = ok
+      ? `Link to this ${what} and policy copied.${long}`
+      : `Your browser blocked copying. Copy this link by hand: ${url}`;
+    const label = btn.dataset.label ?? btn.textContent ?? "";
+    btn.dataset.label = label;
+    btn.textContent = ok ? "Link copied" : "Copy failed";
+    window.clearTimeout(flashTimer);
+    flashTimer = window.setTimeout(() => (btn.textContent = label), 1800);
   };
+  $("shareLink").onclick = () => void copyShareLink($<HTMLButtonElement>("shareLink"));
+  $("copyLink").onclick = () => void copyShareLink($<HTMLButtonElement>("copyLink"));
 
   $<HTMLInputElement>("showScan").onchange = () => deps.setShowScan($<HTMLInputElement>("showScan").checked);
   $<HTMLInputElement>("stopOnFail").onchange = (e) =>

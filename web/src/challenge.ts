@@ -7,6 +7,8 @@
 // Sizes are for the robot (1.2 m tall, hips at 0.40 m), not for a person: a 17 cm house step
 // is about 7.5 cm here.
 
+import { buildQuery, parseShare } from "./shareLink.ts";
+
 export type Ground = "flat" | "stairs" | "slope" | "mountain" | "rough";
 
 export type Challenge = {
@@ -135,29 +137,22 @@ export function cleanChallenge(input: unknown, opts?: { unclamped?: boolean }): 
   return { challenge: out, changes };
 }
 
-/** Encode a challenge (and optional unclamped flag) into URL query params for sharing. */
-export function challengeToQuery(c: Challenge, unclamped = false): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(c));
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  const encoded = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `?c=${encoded}${unclamped ? "&u=1" : ""}`;
+/**
+ * Encode a challenge (and the optional unclamped flag) into URL query params for sharing.
+ * `extra` can carry the policy to start with: { policy } for the Simulator, { policies } for Compare.
+ */
+export function challengeToQuery(
+  c: Challenge,
+  unclamped = false,
+  extra?: { policy?: string; policies?: readonly [string, string] },
+): string {
+  return buildQuery({ challenge: c, unclamped, ...extra });
 }
 
 /** Decode a challenge shared via ?c=...&u=1. Returns null if not present or invalid. */
 export function challengeFromQuery(search: string): { raw: unknown; unclamped: boolean } | null {
-  const params = new URLSearchParams(search);
-  const c = params.get("c");
-  if (!c) return null;
-  try {
-    const b64 = c.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((c.length + 3) % 4);
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return { raw: JSON.parse(new TextDecoder().decode(bytes)), unclamped: params.get("u") === "1" };
-  } catch {
-    return null;
-  }
+  const s = parseShare(search);
+  return s && s.kind === "challenge" ? { raw: s.raw, unclamped: s.unclamped } : null;
 }
 
 /** Ready-made challenges (also the fallback in Phase 5 when the AI call fails). */
