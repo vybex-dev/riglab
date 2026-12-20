@@ -1,5 +1,7 @@
 # Known limitations
 
+What was tried and rejected, with numbers, is in the [Failure ledger](/failure-ledger).
+
 - The policy is trained for **forward walking up to 1.0 m/s** on the ranges above. It is not expected to handle terrain outside them, and the app clamps requests accordingly.
 - The mountain climb succeeds in roughly four of five cases, not nine of ten.
 - The AI estimates sizes from text and photos; photos in particular give rough numbers. The app shows what it changed so you can judge.

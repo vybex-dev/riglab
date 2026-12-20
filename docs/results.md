@@ -11,4 +11,4 @@ The shipped policy (**v1, `riglab_rough_8250`**) was scored on fixed 500-case te
 
 Training randomises body mass (about 0.8–1.2×), motor strength (0.8–1.2×), foot friction and centre of mass, and applies random shoves.
 
-**What did not work.** A continued run (`rough9`, resumed from 8250) did not improve the mountain score (best 385 / 500). The mountain is the known weak spot, and it is documented as such rather than hidden. See [`VERSIONS.md`](https://github.com/vybex-dev/riglab/blob/main/VERSIONS.md).
+**What did not work.** A continued run (`rough9`, resumed from 8250) did not improve the mountain score (best 385 / 500, against 399 / 500 for v1). The mountain is the known weak spot, and it is documented as such rather than hidden. The run, its numbers and the other known gaps are in the [Failure ledger](/failure-ledger); the raw note is in [`VERSIONS.md`](https://github.com/vybex-dev/riglab/blob/main/VERSIONS.md).

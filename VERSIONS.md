@@ -62,4 +62,5 @@ Checkpoints: logs/rsl*rl/g1_velocity/<timestamp>/model*<n>.pt (saved every 50 it
   Phase 3 done: rough8 model_8250.pt (500-case, seed 12345)
   mountain 399/500, stairs 482/500, slope 490/500, walk 498/500
   rough9 (resumed from 8250) did not improve: best 385/500. Do not retrain mountain without a new idea.
+  Full entry with numbers: docs/failure-ledger.md (add new rejected runs there too).
 - Asymmetric Sim-to-Real task (`Riglab-Velocity-Rough-Sim2Real`): drops actor `base_lin_vel`, adds 5-step proprioceptive history + 0–40 ms delay + forward-only height scan (`x >= 0.15 m`) with +-3 cm noise, while keeping privileged critic observations.

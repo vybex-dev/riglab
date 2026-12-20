@@ -1,0 +1,35 @@
+{
+  "_about": "Bundle budget enforced in CI by tools/bundle_budget.mjs. Sizes are gzip kB of everything a page loads before it can run: its HTML (with inline CSS and JS), its module script, every chunk it statically imports or modulepreloads, and its stylesheets. Models (.onnx, .glb, .json) and .wasm binaries are excluded: they are fetched lazily and are tracked separately under 'excluded'. Lazy chunks (dynamic import) are listed but not counted.",
+  "defaults": {
+    "max_growth_pct": 10,
+    "min_growth_kb": 2
+  },
+  "routes": {
+    "index": {
+      "title": "Landing",
+      "cap_gz_kb": 250,
+      "forbid": [
+        "onnxruntime-web",
+        "three.js",
+        "MuJoCo WASM"
+      ]
+    },
+    "challenge": {
+      "title": "Simulator",
+      "cap_gz_kb": 320
+    },
+    "compare": {
+      "title": "Compare",
+      "cap_gz_kb": 300
+    },
+    "agent": {
+      "title": "Auto agent",
+      "cap_gz_kb": 300
+    }
+  },
+  "forbidden_markers": {
+    "onnxruntime-web": "InferenceSession",
+    "three.js": "WebGLRenderer",
+    "MuJoCo WASM": "INCOMING_MODULE_JS_API"
+  }
+}

@@ -15,6 +15,9 @@ hero:
     - theme: alt
       text: Results
       link: /results
+    - theme: alt
+      text: Failure ledger
+      link: /failure-ledger
 features:
   - title: Three tools
     details: A hands-on Simulator, a side-by-side Compare mode and an Auto agent that stress-tests any .onnx policy.
@@ -29,9 +32,9 @@ features:
     link: /share-links
     linkText: Share links
   - title: Honest, reproducible numbers
-    details: Fixed test sets, a fixed seed and written pass rules. Every score can be re-measured, and the weak spots are published.
-    link: /results
-    linkText: Results
+    details: Fixed test sets, a fixed seed and written pass rules. Every score can be re-measured, and every run that did not ship is in the failure ledger.
+    link: /failure-ledger
+    linkText: Failure ledger
   - title: Train your own
     details: Train in mjlab, score against the frozen sets, and pass the release gate before a policy ships.
     link: /training

@@ -23,3 +23,9 @@ dist-ssr
 *.sln
 *.sw?
 public/ort/
+# Written by CI (tools/bundle_budget.mjs --json)
+bundle-report.json
+
+# Lighthouse CI output (nightly workflow)
+.lighthouseci/
+lhci-reports/

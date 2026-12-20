@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   web:
-    name: Web (typecheck, build, Node behavior tests)
+    name: Web (typecheck, build, bundle budget, Node behavior tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +37,16 @@ jobs:
       - name: Build (also copies the body, policies and ONNX Runtime files into public/)
         working-directory: web
         run: npm run build
+      - name: Bundle budget (gzip per route; fails on a cap, a regression or a library that must not be there)
+        working-directory: web
+        run: node tools/bundle_budget.mjs --json bundle-report.json
+      - name: Keep the size report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-report
+          path: web/bundle-report.json
+          if-no-files-found: ignore
       - name: Check the policy files are in the build
         run: |
           test -f web/dist/challenge.html

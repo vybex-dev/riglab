@@ -24,6 +24,7 @@ export default defineConfig({
       { text: "Getting started", link: "/getting-started" },
       { text: "Share links", link: "/share-links" },
       { text: "Results", link: "/results" },
+      { text: "Failure ledger", link: "/failure-ledger" },
     ],
     sidebar: [
       {
@@ -55,6 +56,7 @@ export default defineConfig({
         text: "Evidence",
         items: [
           { text: "Results", link: "/results" },
+          { text: "Failure ledger", link: "/failure-ledger" },
           { text: "Known limitations", link: "/limitations" },
         ],
       },
