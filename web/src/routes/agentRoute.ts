@@ -3,16 +3,23 @@ import "../boot.css";
 import "../styles/tool-chrome.css";
 import "./agent.css";
 
-import type * as ortType from "onnxruntime-web/wasm";
 import { bootMarkup } from "../bootMarkup.ts";
 import { finishBoot, mountBoot, unmountBoot } from "../boot.ts";
-import { getBaseAssets, getOrt, getPolicyBytes, isRuntimeWarm } from "../runtime.ts";
+import { getBaseAssets, getPolicyBytes, isRuntimeWarm, markRuntimeWarm } from "../runtime.ts";
 import { renderToolBar, renderToolFooter, type RouteDispose, type Shell } from "../shell.ts";
-import type { PhysicsBody } from "../physicsBody.ts";
-import type { PolicyRunner } from "../policyRunner.ts";
 import type { CrashRecord } from "../crashLog.ts";
+import { DEFAULT_CHALLENGE } from "../challenge.ts";
 import { mountCloudTrain } from "../cloudTrain.ts";
-import { BISECT_STEPS, BOUNDARIES, buildPlan, labelOf, type Level } from "../agentPlan.ts";
+import {
+  BISECT_STEPS,
+  BOUNDARIES,
+  boundaryChallenge,
+  buildPlan,
+  labelOf,
+  type Boundary,
+  type Level,
+  type TestCase,
+} from "../agentPlan.ts";
 import {
   buildReport,
   findings,
@@ -23,19 +30,9 @@ import {
   type RunMeta,
   type RunResult,
 } from "../agentReport.ts";
-import { VIEW_NAMES, type ViewName } from "../compareStage.ts";
-import { AgentStage } from "../agentStage.ts";
-import { AgentError, runSession, validateAndCreateSession } from "../agentModel.ts";
-import {
-  executeTestCase,
-  round,
-  runBoundarySearch,
-  runDeterminismCheck,
-  runValidationChecks,
-  stamp,
-  type ExecutorDeps,
-  type Simulated,
-} from "../agentExecutor.ts";
+import { CAMERA_VIEW_NAMES, type CameraViewName } from "../orbitCamera.ts";
+import { SimClient } from "../simClient.ts";
+import type { AgentSimulated } from "../simProtocol.ts";
 import {
   $,
   exportAgentReport,
@@ -53,6 +50,10 @@ import {
   updateTelemetryDom,
   type AgentState,
 } from "../agentUi.ts";
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const round = (n: number, d = 4) => Number(n.toFixed(d));
+const stamp = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
 function agentHtml(shell: Shell): string {
   const compareHref = shell.routeHref("compare");
@@ -224,9 +225,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
   let disposed = false;
   let stopRequested = false;
   let paused = false;
-  let live: { body: PhysicsBody; runner: PolicyRunner } | null = null;
-  let stage: AgentStage | null = null;
-  let session: ortType.InferenceSession | null = null;
+  let rafId = 0;
+  let client: SimClient | null = null;
   let unregShortcuts: (() => void) | null = null;
   let cloudTrainDispose: (() => void) | null = null;
   const ac = new AbortController();
@@ -235,25 +235,22 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     disposed = true;
     stopRequested = true;
     paused = false;
+    if (rafId) cancelAnimationFrame(rafId);
     ac.abort();
     unregShortcuts?.();
     cloudTrainDispose?.();
     unmountBoot();
-    live?.body.dispose();
-    live = null;
-    stage?.dispose();
-    stage = null;
-    if (session) {
-      await session.release();
-      session = null;
-    }
+    await client?.dispose();
+    client = null;
   };
 
   try {
-    const [ort, { baseXml, spec, manifest }] = await Promise.all([getOrt(), getBaseAssets()]);
+    const { baseXml, spec, manifest } = await getBaseAssets();
     if (disposed) return cleanup;
 
     let modelInfo: ModelInfo | null = null;
+    let modelReady = false;
+    let ortVersion = "";
     let policyId = "";
     let results: RunResult[] = [];
     let crashes: CrashRecord[] = [];
@@ -266,20 +263,13 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     let currentTestId: string | null = null;
     let previewOn = true;
     let previewRate = 4;
-    let paceSim = 0;
-    let paceWall = performance.now();
     const counts = { pass: 0, fall: 0, timeout: 0, error: 0 };
     let plannedTotal = 0;
     let startedAt = 0;
     let lastSpeedup = 0;
 
     const stageEl = $("stage");
-    stage = new AgentStage(
-      stageEl,
-      matchMedia("(prefers-reduced-motion: reduce)").matches,
-      () => live,
-      () => previewOn,
-    );
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const setState = (s: AgentState) => {
       state = s;
@@ -310,10 +300,14 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       $<HTMLButtonElement>("export").disabled = true;
     }
 
-    function record(sim: Simulated) {
-      const { result, crash } = sim;
+    function record(sim: AgentSimulated) {
+      const { result, crash, error } = sim;
       results.push(result);
       if (crash) crashes.push(crash);
+      if (error) {
+        errors.push(error);
+        prependErrorRow(error);
+      }
       counts[result.outcome]++;
       lastSpeedup = result.wall_ms > 0 ? result.sim_time / (result.wall_ms / 1000) : 0;
       prependResultRow(result);
@@ -323,71 +317,201 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       if (results.length % 5 === 0) renderSummary();
     }
 
-    const executorDeps: ExecutorDeps = {
+    client = await SimClient.create({
+      stageEl,
       baseXml,
       spec,
-      stage,
-      infer: (obs) => runSession(session, obs),
-      getPolicyId: () => policyId,
-      getModelInfo: () => modelInfo,
-      isStopRequested: () => stopRequested || disposed,
-      isPaused: () => paused,
-      isPreviewOn: () => previewOn,
-      getPreviewRate: () => previewRate,
-      wantFrames: () => $<HTMLInputElement>("frames").checked,
-      setLive: (v) => {
-        live = v;
+      mode: "agent",
+      reduceMotion,
+      handlers: {
+        onEpSelected: (info) => {
+          ortVersion = info.ortVersion;
+          shell.setInferenceBadge(info);
+        },
+        onAgentProgress: (timeLabel, status) => {
+          $("t_time").textContent = timeLabel;
+          if (status) setStatus(status);
+        },
+        onAgentCheck: (ev) => {
+          setStatus(ev.status);
+          checks.push(ev.check);
+          if (ev.error) logError(ev.error);
+        },
       },
-      setCurrentTestId: (id) => {
-        currentTestId = id;
-      },
-      setStatus,
-      setTimeLabel: (t) => {
-        $("t_time").textContent = t;
-      },
-      logError,
-      record,
-      pushCheck: (c) => checks.push(c),
-      getPace: () => ({ sim: paceSim, wall: paceWall }),
-      setPace: (sim, wall) => {
-        paceSim = sim;
-        paceWall = wall;
-      },
+    });
+    if (disposed) return cleanup;
+    markRuntimeWarm();
+
+    const camLoop = (now: number) => {
+      if (disposed || !client) return;
+      client.tickCamera(now);
+      rafId = requestAnimationFrame(camLoop);
     };
+    rafId = requestAnimationFrame(camLoop);
+
+    async function executeTestCase(tc: TestCase, phase: string): Promise<AgentSimulated | null> {
+      while (paused && !stopRequested && !disposed) await sleep(100);
+      if (stopRequested || disposed || !client) return null;
+      currentTestId = tc.id;
+      setStatus(`${phase}: ${tc.label}`);
+      const sim = await client.agentRunCase(
+        tc,
+        phase,
+        $<HTMLInputElement>("frames").checked,
+        policyId,
+        modelInfo,
+      );
+      currentTestId = null;
+      if ((stopRequested || disposed) && sim.result.detail === "aborted") return null;
+      record(sim);
+      return sim;
+    }
+
+    async function runDeterminismCheck() {
+      if (!client) return;
+      const tc: TestCase = {
+        id: "determinism",
+        category: "flat",
+        label: "determinism",
+        shoves: [],
+        speedChanges: [],
+        maxSeconds: 3,
+        expect: "survive",
+        challenge: { ...DEFAULT_CHALLENGE, ground: "flat", speed_mps: 0.5, note: "agent determinism" },
+      };
+      setStatus("Software check: same input, same walk");
+      const wantFrames = $<HTMLInputElement>("frames").checked;
+      const a = await client.agentRunCase(tc, "Determinism", wantFrames, policyId, modelInfo);
+      if (stopRequested || disposed) return;
+      const b = await client.agentRunCase(tc, "Determinism", wantFrames, policyId, modelInfo);
+      if (a.error) {
+        errors.push(a.error);
+        prependErrorRow(a.error);
+      }
+      if (b.error) {
+        errors.push(b.error);
+        prependErrorRow(b.error);
+      }
+      const ok =
+        a.result.outcome !== "error" &&
+        b.result.outcome !== "error" &&
+        Math.abs(a.result.end.x - b.result.end.x) < 1e-6 &&
+        Math.abs(a.result.end.z - b.result.end.z) < 1e-6;
+      checks.push({
+        id: "determinism",
+        name: "Same input gives the same walk",
+        ok,
+        detail: ok
+          ? `both runs ended at x = ${a.result.end.x} m`
+          : `run 1 ended at x = ${a.result.end.x}, run 2 at x = ${b.result.end.x}. The model is not deterministic.`,
+      });
+    }
+
+    async function runBoundarySearch(b: Boundary, stepCount: number): Promise<BoundaryFinding> {
+      const f: BoundaryFinding = {
+        id: b.id,
+        family: b.family,
+        param: b.param,
+        unit: b.unit,
+        harder: b.harder,
+        status: "limit_found",
+        passes_up_to: null,
+        fails_from: null,
+        runs: 0,
+        note: "",
+      };
+      const integer = b.param === "steps";
+      const test = async (value: number): Promise<boolean | null> => {
+        const c = boundaryChallenge(b, value);
+        const sim = await executeTestCase(
+          {
+            id: `boundary-${b.id}-${value}`,
+            category: "flat",
+            label: `${b.id} = ${value} ${b.unit}`,
+            challenge: c,
+            shoves: [],
+            speedChanges: [],
+            maxSeconds: c.ground === "flat" || c.speed_mps < 0.2 ? 12 : 0,
+            expect: c.ground === "flat" || c.speed_mps < 0.2 ? "survive" : "finish",
+          },
+          `Boundary ${b.id}`,
+        );
+        if (!sim) return null;
+        sim.result.category = "boundary";
+        f.runs++;
+        return sim.result.outcome === "pass" ? true : sim.result.outcome === "error" ? null : false;
+      };
+      const hardOk = await test(b.hard);
+      if (hardOk === null) return { ...f, status: "error", note: "a run errored or was stopped" };
+      if (hardOk)
+        return {
+          ...f,
+          status: "passes_whole_range",
+          passes_up_to: b.hard,
+          fails_from: null,
+          note: `passes the hardest value in the trained range (${b.hard} ${b.unit})`,
+        };
+      const easyOk = await test(b.easy);
+      if (easyOk === null) return { ...f, status: "error", note: "a run errored or was stopped" };
+      if (!easyOk)
+        return {
+          ...f,
+          status: "fails_everywhere",
+          passes_up_to: null,
+          fails_from: b.easy,
+          note: `fails even at the easiest value (${b.easy} ${b.unit})`,
+        };
+      let good = b.easy;
+      let bad = b.hard;
+      for (let i = 0; i < stepCount; i++) {
+        let mid = (good + bad) / 2;
+        mid = integer ? Math.round(mid) : Number(mid.toFixed(2));
+        if (mid === good || mid === bad) break;
+        const ok = await test(mid);
+        if (ok === null)
+          return { ...f, status: "error", passes_up_to: good, fails_from: bad, note: "a run errored or was stopped" };
+        if (ok) good = mid;
+        else bad = mid;
+      }
+      return {
+        ...f,
+        passes_up_to: good,
+        fails_from: bad,
+        note: "assumes the model gets steadily worse as the slider gets harder",
+      };
+    }
 
     async function loadModel(bytes: Uint8Array, name: string): Promise<void> {
+      if (!client) return;
       clearRunData();
-      const prev = session;
-      session = null;
-      if (prev) void prev.release();
+      modelReady = false;
       modelInfo = null;
       setState("loading");
       setStatus(`Loading ${name} ...`);
       try {
-        const res = await validateAndCreateSession(bytes, name, spec);
-        if (disposed) {
-          await res.session.release();
-          return;
-        }
-        session = res.session;
-        modelInfo = res.modelInfo;
-        policyId = res.policyId;
-        checks.push({ id: "model-contract", name: "Model fits the robot", ok: true, detail: res.detail });
+        const res = await client.loadPolicy(bytes, name, true);
+        if (disposed) return;
+        modelReady = true;
+        modelInfo = res.modelInfo!;
+        policyId = res.policyId!;
+        ortVersion = res.ortVersion;
+        checks.push({ id: "model-contract", name: "Model fits the robot", ok: true, detail: res.contractDetail ?? "" });
         $("modelInfo").textContent =
-          `${name}\n${modelInfo.input_size} inputs -> ${modelInfo.output_size} outputs | ${(bytes.length / 1024).toFixed(0)} KB | sha ${modelInfo.sha256.slice(0, 10)} | ${modelInfo.inference_ms} ms per decision`;
+          `${name}\n${modelInfo.input_size} inputs -> ${modelInfo.output_size} outputs | ${(bytes.length / 1024).toFixed(0)} KB | sha ${modelInfo.sha256.slice(0, 10)} | ${modelInfo.inference_ms} ms per decision (${res.label})`;
         $("modelInfo").classList.remove("bad");
         $("stageModel").textContent = name;
         $("stageSub").textContent =
-          `${modelInfo.input_size} inputs -> ${modelInfo.output_size} outputs · ${(bytes.length / 1024).toFixed(0)} KB · ${modelInfo.inference_ms} ms/decision`;
+          `${modelInfo.input_size} inputs -> ${modelInfo.output_size} outputs · ${(bytes.length / 1024).toFixed(0)} KB · ${modelInfo.inference_ms} ms/decision · ${res.label}`;
         setState("ready");
         setStatus("Model is OK. Ready.");
         refreshPlanInfo();
         if ($<HTMLInputElement>("autostart").checked) void startAgent();
       } catch (e) {
         if (disposed) return;
-        const stageName = e instanceof AgentError ? e.stage : "model_load";
-        const message = String((e as Error)?.message ?? e);
-        logError({ stage: stageName, message, stack: (e as Error)?.stack ?? "", test_id: null, challenge: null, sim_time: null });
+        const err = e as Error & { stage?: string };
+        const stageName = err.stage ?? "model_load";
+        const message = String(err?.message ?? e);
+        logError({ stage: stageName, message, stack: err?.stack ?? "", test_id: null, challenge: null, sim_time: null });
         checks.push({ id: "model-contract", name: "Model fits the robot", ok: false, detail: message });
         $("modelInfo").textContent = `${name}\nCannot use this model: ${message}`;
         $("modelInfo").classList.add("bad");
@@ -401,7 +525,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     }
 
     async function startAgent() {
-      if (!session || !modelInfo || state === "running") return;
+      if (!client || !modelReady || !modelInfo || state === "running") return;
       const level = $<HTMLSelectElement>("level").value as Level;
       const cats = selectedCategories();
       const plan = buildPlan(level, cats);
@@ -431,7 +555,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         tests_planned: plan.length,
         stopped_early: false,
       };
-      previewOn = $<HTMLInputElement>("preview").checked && Boolean(stage?.hasWebGl);
+      previewOn = $<HTMLInputElement>("preview").checked && Boolean(client.hasWebGl);
+      client.setPreview(previewOn, previewRate);
       setState("running");
       cloudTrain.runStarted();
       updateTelemetry();
@@ -439,16 +564,16 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       saveCheckpoint(false, { model: modelInfo, meta, results, errors, checks, limits, crashCount: crashes.length });
 
       try {
-        await runValidationChecks(executorDeps);
-        if (!stopRequested && !disposed) await runDeterminismCheck(executorDeps);
+        await client.agentValidateInputs();
+        if (!stopRequested && !disposed) await runDeterminismCheck();
         for (const tc of plan) {
-          if (disposed || !(await executeTestCase(tc, `Test ${results.length + 1}/${plan.length}`, executorDeps))) break;
+          if (disposed || !(await executeTestCase(tc, `Test ${results.length + 1}/${plan.length}`))) break;
         }
         if (doBoundary && !stopRequested && !disposed) {
           const steps = BISECT_STEPS[level];
           for (const b of BOUNDARIES) {
             if (stopRequested || disposed) break;
-            const found = await runBoundarySearch(b, steps, executorDeps);
+            const found = await runBoundarySearch(b, steps);
             limits.push(found);
             plannedTotal = results.length;
             updateTelemetry();
@@ -499,34 +624,41 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     $<HTMLSelectElement>("level").onchange = refreshPlanInfo;
     $<HTMLInputElement>("boundary").onchange = refreshPlanInfo;
     $<HTMLInputElement>("preview").onchange = (e) => {
-      previewOn = (e.target as HTMLInputElement).checked && Boolean(stage?.hasWebGl);
+      previewOn = (e.target as HTMLInputElement).checked && Boolean(client?.hasWebGl);
+      client?.setPreview(previewOn, previewRate);
       document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.disabled = !previewOn));
     };
-    if (!stage.hasWebGl) {
+    if (!client.hasWebGl) {
       $<HTMLInputElement>("preview").checked = false;
       $<HTMLInputElement>("preview").disabled = true;
       $("previewNote").textContent = "(no WebGL on this device)";
       previewOn = false;
+      client.setPreview(false, previewRate);
       document.querySelectorAll<HTMLButtonElement>("#viewGrp button, #rateGrp button, #zoomIn, #zoomOut").forEach((b) => (b.disabled = true));
     }
 
     function setRate(r: number) {
       previewRate = r;
-      paceSim = live?.runner.time ?? 0;
-      paceWall = performance.now();
+      client?.setPreview(previewOn, previewRate);
       document.querySelectorAll("#rateGrp button").forEach((b) =>
         b.setAttribute("aria-pressed", String(Number((b as HTMLElement).dataset.r) === r)),
       );
     }
+    function setView(v: CameraViewName) {
+      document
+        .querySelectorAll("#viewGrp button")
+        .forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.v === v)));
+      client?.setView(v);
+    }
     document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.onclick = () => setRate(Number(b.dataset.r))));
-    document.querySelectorAll<HTMLButtonElement>("#viewGrp button").forEach((b) => (b.onclick = () => stage?.setView(b.dataset.v as ViewName)));
+    document.querySelectorAll<HTMLButtonElement>("#viewGrp button").forEach((b) => (b.onclick = () => setView(b.dataset.v as CameraViewName)));
     for (const [id, d] of [["zoomIn", -1], ["zoomOut", 1]] as const) {
       let t: number;
       const b = $(id);
       b.onpointerdown = (e) => {
         e.preventDefault();
-        stage?.zoom(d);
-        t = window.setInterval(() => stage?.zoom(d), 70);
+        client?.zoom(d);
+        t = window.setInterval(() => client?.zoom(d), 70);
       };
       ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => clearInterval(t)));
     }
@@ -536,9 +668,9 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         e.preventDefault();
         if (state === "running" || state === "paused") $("pause").click();
         else $("start").click();
-      } else if (k === "+" || k === "=") stage?.zoom(-1);
-      else if (k === "-") stage?.zoom(1);
-      else if (/^[1-5]$/.test(k)) stage?.setView(VIEW_NAMES[Number(k) - 1]);
+      } else if (k === "+" || k === "=") client?.zoom(-1);
+      else if (k === "-") client?.zoom(1);
+      else if (/^[1-5]$/.test(k)) setView(CAMERA_VIEW_NAMES[Number(k) - 1]);
     });
 
     const bundled = $<HTMLSelectElement>("bundled");
@@ -565,12 +697,14 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     $("start").onclick = () => void startAgent();
     $("pause").onclick = () => {
       paused = !paused;
+      client?.agentPause(paused);
       setState(paused ? "paused" : "running");
       if (paused) setStatus("Paused. The current run waits where it is.");
     };
     $("stop").onclick = () => {
       stopRequested = true;
       paused = false;
+      client?.agentStop();
       setStatus("Stopping ...");
     };
     $("export").onclick = () =>
@@ -583,16 +717,16 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         checks,
         limits,
         mujocoVersion: (spec as unknown as { mujoco_version?: string }).mujoco_version ?? "",
-        ortVersion: String((ort.env as unknown as { versions?: { common?: string } }).versions?.common ?? ""),
+        ortVersion,
       });
 
     setState("idle");
-    stage.setView("angle");
+    setView("angle");
     renderSummary();
     refreshPlanInfo();
     offerRecovery();
     const cloudTrain = mountCloudTrain({
-      report: () => buildReport({ model: modelInfo!, meta: meta!, results, crashes, errors, checks, limits, env: { user_agent: navigator.userAgent, mujoco: "", ort: "" } }),
+      report: () => buildReport({ model: modelInfo!, meta: meta!, results, crashes, errors, checks, limits, env: { user_agent: navigator.userAgent, mujoco: "", ort: ortVersion } }),
       onOpenCompare: () => void shell.navigate("compare"),
     });
     cloudTrainDispose = () => cloudTrain.dispose?.();
@@ -607,7 +741,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       get checks() { return checks; },
       get limits() { return limits; },
       get state() { return state; },
-      report: () => buildReport({ model: modelInfo!, meta: meta!, results, crashes, errors, checks, limits, env: { user_agent: navigator.userAgent, mujoco: "", ort: "" } }),
+      get workerInfo() { return { shared: client?.shared, offscreen: client?.offscreen, backend: client?.backend }; },
+      report: () => buildReport({ model: modelInfo!, meta: meta!, results, crashes, errors, checks, limits, env: { user_agent: navigator.userAgent, mujoco: "", ort: ortVersion } }),
       labelOf,
     };
     finishBoot();

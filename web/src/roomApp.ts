@@ -5,7 +5,7 @@
 // the policy session and every element it added.
 //
 // It never reads or writes the crash log (crashLog.ts is not imported): falls in a room are only shown here.
-import * as ort from "onnxruntime-web/wasm";
+import { ResilientPolicySession, type OrtBackend } from "./ortEp.ts";
 import type { PolicySpec } from "./policyRunner.ts";
 import { EXAMPLE_SENTENCE, describeSpec, parseRoomSentence, plural, type FurnitureKind, type RoomSpec } from "./roomSpec.ts";
 import { readRoom, type RoomRead } from "./roomAi.ts";
@@ -32,7 +32,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return e;
 }
 
-export async function startRoomApp(): Promise<RoomApp> {
+export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => void): Promise<RoomApp> {
   const mount = document.getElementById("paneRoom") as El;
   const setupRail = document.querySelector(".rail.setup") as El;
   const stageMain = document.querySelector("main.stage") as El;
@@ -52,7 +52,7 @@ export async function startRoomApp(): Promise<RoomApp> {
   let example = true; // the room shown before the person has typed anything
   let sim: RoomSim | null = null;
   let view: RoomView | null = null;
-  let session: ort.InferenceSession | null = null;
+  let session: ResilientPolicySession | null = null;
   let loaded: { baseXml: string; policySpec: PolicySpec } | null = null;
   let raf = 0;
   let last = performance.now();
@@ -270,10 +270,7 @@ export async function startRoomApp(): Promise<RoomApp> {
 
   function makeInfer() {
     const s = session!;
-    return async (obs: Float32Array) => {
-      const r = await s.run({ [s.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]) });
-      return r[s.outputNames[0]].data as Float32Array;
-    };
+    return (obs: Float32Array) => s.run(obs);
   }
 
   /** Show or hide the controls that only make sense while replaying a recorded run. */
@@ -762,19 +759,24 @@ export async function startRoomApp(): Promise<RoomApp> {
 
   void (async () => {
     try {
-      ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
-      ort.env.wasm.numThreads = 1;
       const [baseXml, policySpec, manifest] = await Promise.all([
         fetch(base + "models/riglab.xml").then((r) => r.text()),
         fetch(base + "models/policy_spec.json").then((r) => r.json() as Promise<PolicySpec>),
         fetch(base + "models/policies.json").then((r) => r.json() as Promise<{ default: string; versions: { id: string; file: string }[] }>),
       ]);
       const v = manifest.versions.find((x) => x.id === manifest.default) ?? manifest.versions[0];
-      const sess = await ort.InferenceSession.create(base + "models/policies/" + v.file, { executionProviders: ["wasm"] });
+      const modelRes = await fetch(base + "models/policies/" + v.file);
+      const modelBytes = new Uint8Array(await modelRes.arrayBuffer());
+      const sess = await ResilientPolicySession.create(
+        modelBytes,
+        { baseUrl: new URL(base, location.href).href, obsSize: policySpec.observation.total, actionSize: policySpec.action.size },
+        (res) => onEp?.({ backend: res.backend }),
+      );
       if (disposed) {
         void sess.release();
         return;
       }
+      onEp?.({ backend: sess.backend });
       session = sess;
       loaded = { baseXml, policySpec };
       await rebuild();

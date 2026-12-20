@@ -1,20 +1,12 @@
-// Per-lane MuJoCo world, policy runner, 3D scene/camera, and outcome scoring for Compare mode.
-import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import * as ort from "onnxruntime-web/wasm";
-import { PhysicsBody } from "./physicsBody.ts";
-import { PolicyRunner, type PolicySpec } from "./policyRunner.ts";
+// Per-lane worker simulation, OffscreenCanvas 3D stage, telemetry ring, and outcome scoring for Compare mode.
 import type { Challenge } from "./challenge.ts";
-import { buildWorld } from "./terrain.ts";
-import { FallDetector, type Verdict } from "./fallDetector.ts";
+import type { Verdict } from "./fallDetector.ts";
 import { REASON_TEXT } from "./crashLog.ts";
-import {
-  FOG_COLOR,
-  VIEWS,
-  addCourseMarkers,
-  createScanOverlay,
-  type ViewName,
-} from "./compareStage.ts";
+import type { CameraViewName, SphericalPose } from "./orbitCamera.ts";
+import type { OrtBackend } from "./ortEp.ts";
+import type { PolicySpec } from "./policyRunner.ts";
+import { FLAG_DONE } from "./ringBuffer.ts";
+import { SimClient } from "./simClient.ts";
 
 export const $ = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -34,7 +26,6 @@ export type Outcome = {
 export type LaneContext = {
   baseXml: string;
   spec: PolicySpec;
-  sky: THREE.Texture;
   reduceMotion: boolean;
   isRunning: () => boolean;
   getSimTime: () => number;
@@ -42,75 +33,43 @@ export type LaneContext = {
   getShowScan: () => boolean;
   getPushBanner: () => { text: string; until: number };
   onLeaderChange: (idx: number) => void;
+  onEpSelected?: (info: { backend: OrtBackend; shared: boolean; offscreen: boolean }) => void;
+  onTelemetrySample?: (laneIdx: number, t: number, x: number, upright: number) => void;
+  onTelemetryEnd?: (laneIdx: number, t: number, kind: "fell" | "done") => void;
+  onLaneDone?: (laneIdx: number) => void;
+  onError?: (laneIdx: number, msg: string) => void;
 };
 
 export class Lane {
-  readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
-  readonly renderer = new THREE.WebGLRenderer({ antialias: true });
-  readonly controls: OrbitControls;
-  readonly sun = new THREE.DirectionalLight(0xffffff, 2.1);
-  session?: ort.InferenceSession;
-  body?: PhysicsBody;
-  runner?: PolicyRunner;
-  detector?: FallDetector;
   readonly view: HTMLElement;
   readonly key: string;
   readonly idx: number;
   readonly hud: HTMLElement;
-  torso = 0;
+  client!: SimClient;
+
   goalX: number | null = null;
   verdict: Verdict | null = null;
   finishedAt: number | null = null;
-  shoveLeft = 0;
+  stoppedAtCap = false;
   lastShove = -9;
-  scanOverlay?: ReturnType<typeof createScanOverlay>;
-  tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null =
-    null;
+  time = 0;
+  x = 0;
+  vx = 0;
+  upright = 1;
+  height = 0.36;
+
   private readonly el = new Map<string, HTMLElement>();
   private readonly ctx: LaneContext;
-  private readonly ro: ResizeObserver;
+  private ended = false;
+  private policyBytes: Uint8Array | null = null;
+  private policyName = "";
 
-  constructor(view: HTMLElement, key: string, idx: number, ctx: LaneContext) {
+  private constructor(view: HTMLElement, key: string, idx: number, ctx: LaneContext) {
     this.view = view;
     this.key = key;
     this.idx = idx;
     this.ctx = ctx;
     this.hud = $(`hud${key.toUpperCase()}`);
-    this.scene.background = ctx.sky;
-    this.scene.fog = new THREE.Fog(FOG_COLOR, 9, 34);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a949e, 1.5));
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    const sc = this.sun.shadow.camera;
-    sc.left = -3.2;
-    sc.right = 3.2;
-    sc.top = 3.2;
-    sc.bottom = -3.2;
-    sc.near = 0.5;
-    sc.far = 16;
-    this.sun.shadow.intensity = 0.55;
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.02;
-    this.scene.add(this.sun, this.sun.target);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    view.prepend(this.renderer.domElement);
-    this.camera.position.copy(new THREE.Vector3(0, 0.4, 0).add(VIEWS.angle));
-    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enablePan = false;
-    this.controls.minDistance = 1.3;
-    this.controls.maxDistance = 9;
-    this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
-    this.controls.target.set(0, 0.4, 0);
-    this.controls.addEventListener("start", () => {
-      this.tween = null; // the person takes over the camera
-      this.ctx.onLeaderChange(this.idx); // and this lane leads when the cameras are linked
-    });
-    this.ro = new ResizeObserver(() => this.fit());
-    this.ro.observe(view);
-    this.fit();
     for (const id of [
       "state",
       "why",
@@ -121,111 +80,157 @@ export class Lane {
       "h",
       "prog",
       "push",
-    ])
+    ]) {
       this.el.set(id, $(`${key}-${id}`));
+    }
   }
 
-  fit() {
-    const w = this.view.clientWidth,
-      h = this.view.clientHeight;
-    if (!w || !h) return;
-    this.camera.aspect = w / h;
-    // Slide the picture to the right so the robot sits clear of the readout card.
-    this.camera.setViewOffset(w, h, -w * 0.07, 0, w, h);
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h);
-  }
-
-  infer = async (obs: Float32Array) => {
-    const s = this.session!;
-    const out = await s.run({
-      [s.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]),
+  static async create(view: HTMLElement, key: string, idx: number, ctx: LaneContext): Promise<Lane> {
+    const lane = new Lane(view, key, idx, ctx);
+    lane.client = await SimClient.create({
+      stageEl: view,
+      baseXml: ctx.baseXml,
+      spec: ctx.spec,
+      mode: "compare",
+      reduceMotion: ctx.reduceMotion,
+      handlers: {
+        onCameraInteract: () => ctx.onLeaderChange(idx),
+        onEpSelected: (info) => ctx.onEpSelected?.(info),
+        onVerdict: (ev) => {
+          lane.drain();
+          lane.verdict = ev.verdict;
+          lane.time = ev.verdict.time;
+          lane.x = ev.verdict.x;
+          if (!lane.ended) {
+            lane.ended = true;
+            ctx.onTelemetrySample?.(idx, ev.verdict.time, Math.max(0, ev.verdict.x), lane.upright);
+            ctx.onTelemetryEnd?.(idx, ev.verdict.time, "fell");
+          }
+          ctx.onLaneDone?.(idx);
+        },
+        onFinished: (ev) => {
+          lane.drain();
+          if (lane.finishedAt === null) {
+            lane.finishedAt = ev.time;
+            lane.time = ev.time;
+          }
+          if (!lane.ended) {
+            lane.ended = true;
+            ctx.onTelemetrySample?.(idx, ev.time, Math.max(0, lane.x), lane.upright);
+            ctx.onTelemetryEnd?.(idx, ev.time, "done");
+          }
+          ctx.onLaneDone?.(idx);
+        },
+        onStopped: () => {
+          lane.drain();
+          lane.stoppedAtCap = true;
+          ctx.onLaneDone?.(idx);
+        },
+        onError: (msg) => ctx.onError?.(idx, msg),
+      },
     });
-    return out[s.outputNames[0]].data as Float32Array;
-  };
+    return lane;
+  }
 
-  get done() {
-    return !!this.verdict || this.finishedAt !== null;
+  /** Compatibility accessor for compareBench/resOf. */
+  get runner(): { time: number } {
+    return { time: this.time };
+  }
+
+  get done(): boolean {
+    return !!this.verdict || this.finishedAt !== null || this.stoppedAtCap;
+  }
+
+  async loadPolicy(bytes: Uint8Array, name: string, validate = false) {
+    this.policyBytes = bytes;
+    this.policyName = name;
+    return this.client.loadPolicy(bytes, name, validate);
   }
 
   async build(c: Challenge, spd: number) {
-    const world = buildWorld(this.ctx.baseXml, c);
-    const next = await PhysicsBody.fromXml(world.xml, world.finish);
-    this.body?.dispose();
-    this.body = next;
-    // Tidy the scene: no debug axes, shadows on, a start line and a finish gantry.
-    next.root.children
-      .filter((o) => o instanceof THREE.AxesHelper)
-      .forEach((o) => o.removeFromParent());
-    addCourseMarkers(next.root, c, world.goalX, world.spawnLift);
-    next.root.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      m.receiveShadow = true;
-      m.castShadow = !(m.geometry instanceof THREE.PlaneGeometry);
-    });
-    this.scanOverlay = createScanOverlay(next.root);
-    this.scene.add(next.root);
-    this.runner = new PolicyRunner(
-      next.mujoco,
-      next.model,
-      next.data,
-      this.ctx.spec,
-      this.infer,
-    );
-    this.runner.lift = world.spawnLift;
-    this.goalX = world.goalX;
-    this.detector = new FallDetector(next.mujoco, next.model, next.data);
-    this.torso = next.bodyId("torso");
+    if (this.policyBytes && !this.client.backend) {
+      await this.client.loadPolicy(this.policyBytes, this.policyName, false);
+    }
+    const res = await this.client.loadChallenge(c, { showScan: this.ctx.getShowScan() });
+    this.goalX = res.goalX;
     this.reset(spd);
   }
 
-  syncScan() {
-    if (this.scanOverlay && this.runner)
-      this.scanOverlay.sync(
-        this.runner.scanStarts,
-        this.runner.scanHits,
-        this.ctx.getShowScan(),
-      );
-  }
-
   reset(spd: number) {
-    if (!this.body || !this.runner) return;
     this.verdict = null;
     this.finishedAt = null;
-    this.shoveLeft = 0;
+    this.stoppedAtCap = false;
+    this.ended = false;
     this.lastShove = -9;
-    this.detector!.reset();
-    this.body.data.xfrc_applied.fill(0);
-    this.runner.reset();
-    this.runner.command[0] = spd;
-    this.body.redraw();
-    this.syncScan();
+    this.time = 0;
+    this.x = 0;
+    this.vx = 0;
+    this.upright = 1;
+    this.height = 0.36;
+    this.client.reset(spd);
+    this.client.setCommand({ speed: spd });
+    this.client.setShowScan(this.ctx.getShowScan());
   }
 
-  /** One 20 ms decision. Returns the status after it, or null if this robot is already done. */
-  async decide(spd: number) {
-    if (!this.runner || !this.body || this.done) return null;
-    this.body.data.xfrc_applied[6 * this.torso] =
-      this.shoveLeft > 0 ? this.ctx.getShoveN() : 0;
-    if (this.shoveLeft > 0) this.shoveLeft--;
-    await this.runner.decide();
-    this.syncScan();
-    const s = this.runner.status();
-    this.verdict = this.detector!.check(
-      this.runner.time,
-      s.upright,
-      s.height,
-      spd,
-    );
-    if (this.goalX !== null && this.body.data.qpos[0] >= this.goalX)
-      this.finishedAt = this.runner.time;
-    if (this.done) this.body.data.xfrc_applied.fill(0);
-    return s;
+  setRunning(on: boolean) {
+    if (on && this.done) return;
+    this.client.setRunning(on);
   }
 
-  get x() {
-    return this.body?.data.qpos[0] ?? 0;
+  setSpeed(spd: number) {
+    this.client.setCommand({ speed: spd });
+  }
+
+  setRate(rate: number) {
+    this.client.setRate(rate);
+  }
+
+  setMaxSim(maxSim: number | null) {
+    this.client.setMaxSim(maxSim);
+  }
+
+  setAutoShove(everyS: number, forceN: number) {
+    this.client.setAutoShove(everyS, forceN);
+  }
+
+  shove(forceN: number, decisions = 5) {
+    if (this.done) return;
+    this.lastShove = this.time;
+    this.client.shove(forceN, decisions);
+  }
+
+  setShowScan(show: boolean) {
+    this.client.setShowScan(show);
+  }
+
+  setView(name: CameraViewName) {
+    this.client.setView(name);
+  }
+
+  zoom(d: number) {
+    this.client.zoom(d);
+  }
+
+  getCameraPose(): SphericalPose {
+    return this.client.getCameraPose();
+  }
+
+  setCameraPose(pose: SphericalPose) {
+    this.client.setCameraPose(pose);
+  }
+
+  drain() {
+    this.client.drainRing((f) => {
+      this.time = f.time;
+      this.x = f.x;
+      this.vx = f.vx;
+      this.upright = f.upright;
+      this.height = f.height;
+      const isDone = (f.flags & FLAG_DONE) !== 0;
+      if (f.steps > 0 && (f.steps % 5 === 0 || isDone)) {
+        this.ctx.onTelemetrySample?.(this.idx, f.time, Math.max(0, f.x), f.upright);
+      }
+    });
   }
 
   get tone(): "idle" | "run" | "fell" | "done" {
@@ -238,111 +243,67 @@ export class Lane {
           : "idle";
   }
 
-  offset() {
-    return this.camera.position.clone().sub(this.controls.target);
-  }
-
-  setView(name: ViewName) {
-    const to = new THREE.Spherical().setFromVector3(VIEWS[name]);
-    if (this.ctx.reduceMotion) {
-      this.tween = null;
-      this.camera.position
-        .copy(this.controls.target)
-        .add(new THREE.Vector3().setFromSpherical(to));
-      return;
-    }
-    this.tween = {
-      from: new THREE.Spherical().setFromVector3(this.offset()),
-      to,
-      t0: performance.now(),
-    };
-  }
-
   private text(id: string, v: string) {
     const e = this.el.get(id)!;
     if (e.textContent !== v) e.textContent = v;
   }
 
-  /** Draw one frame. A linked follower passes the leader's camera offset. Returns this lane's offset. */
-  frame(now: number, shared: THREE.Vector3 | null): THREE.Vector3 | null {
-    if (!this.body || !this.runner) return null;
-    const s = this.runner.status(),
-      q = this.body.data.qpos;
-    const simTime = this.ctx.getSimTime();
+  /** Update lane HUD and advance camera tween; returns current camera pose for camera linking. */
+  frame(now: number, sharedPose: SphericalPose | null): SphericalPose {
+    if (sharedPose) {
+      this.client.setCameraPose(sharedPose);
+    } else {
+      this.client.tickCamera(now);
+    }
+    this.drain();
 
+    const simTime = this.ctx.getSimTime();
     const tone = this.tone;
     if (this.hud.dataset.tone !== tone) this.hud.dataset.tone = tone;
     let label = "Ready";
     if (this.verdict) label = `Fell at ${this.verdict.time.toFixed(1)} s`;
-    else if (this.finishedAt !== null)
-      label = `Finished in ${this.finishedAt.toFixed(1)} s`;
+    else if (this.finishedAt !== null) label = `Finished in ${this.finishedAt.toFixed(1)} s`;
     else if (tone === "run") label = "Walking";
     else if (simTime > 0) label = "Paused";
     this.text("state", label);
+
     const why = this.el.get("why")!;
     why.hidden = !this.verdict;
     if (this.verdict) {
       this.text("why", cap1(REASON_TEXT[this.verdict.reason]));
       why.title = this.verdict.detail;
     }
-    this.text("time", this.runner.time.toFixed(1));
-    this.text("dist", Math.max(0, q[0]).toFixed(2));
-    this.text("speed", Math.max(0, this.body.data.qvel[0]).toFixed(2));
-    this.text("up", s.upright.toFixed(2));
-    this.text("h", Math.max(0, s.height).toFixed(2));
+
+    this.text("time", this.time.toFixed(1));
+    this.text("dist", Math.max(0, this.x).toFixed(2));
+    this.text("speed", Math.max(0, this.vx).toFixed(2));
+    this.text("up", this.upright.toFixed(2));
+    this.text("h", Math.max(0, this.height).toFixed(2));
     this.el.get("prog")!.style.width = this.goalX
-      ? `${Math.max(0, Math.min(1, q[0] / this.goalX)) * 100}%`
+      ? `${Math.max(0, Math.min(1, this.x / this.goalX)) * 100}%`
       : "0%";
+
     const pushEl = this.el.get("push")!;
     const banner = this.ctx.getPushBanner();
     const showPush =
-      (!this.done && simTime - this.lastShove < 0.5) ||
+      (!this.done && this.time - this.lastShove < 0.5 && this.lastShove >= 0) ||
       performance.now() < banner.until;
-    if (showPush)
-      pushEl.textContent =
-        performance.now() < banner.until ? banner.text : "Shoved";
+    if (showPush) {
+      pushEl.textContent = performance.now() < banner.until ? banner.text : "Shoved";
+    }
     pushEl.classList.toggle("on", showPush);
 
-    const target = new THREE.Vector3(q[1], Math.max(q[2], 0.2), q[0]);
-    let off: THREE.Vector3;
-    if (shared) off = shared;
-    else if (this.tween) {
-      const k = Math.min(1, (now - this.tween.t0) / 480),
-        e = 1 - Math.pow(1 - k, 3),
-        { from, to } = this.tween;
-      let dTheta = to.theta - from.theta;
-      dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));
-      off = new THREE.Vector3().setFromSpherical(
-        new THREE.Spherical(
-          from.radius + (to.radius - from.radius) * e,
-          from.phi + (to.phi - from.phi) * e,
-          from.theta + dTheta * e,
-        ),
-      );
-      if (k >= 1) this.tween = null;
-    } else off = this.offset();
-    this.controls.target.copy(target);
-    this.camera.position.copy(target).add(off);
-    this.controls.update();
-    this.sun.target.position.copy(target);
-    this.sun.position.copy(target).add(new THREE.Vector3(2.4, 5, 3));
-    this.renderer.render(this.scene, this.camera);
-    return this.offset();
+    return this.client.getCameraPose();
   }
 
-  dispose() {
-    this.ro.disconnect();
-    this.body?.dispose();
-    this.body = undefined;
-    this.controls.dispose();
-    this.renderer.dispose();
-    this.renderer.domElement.remove();
+  async dispose() {
+    await this.client.dispose();
   }
 }
 
 export const resOf = (l: Lane): Res => ({
   kind: l.verdict ? "fell" : l.finishedAt !== null ? "finished" : "survived",
-  time: l.verdict ? l.verdict.time : (l.finishedAt ?? l.runner?.time ?? 0),
+  time: l.verdict ? l.verdict.time : (l.finishedAt ?? l.time),
   dist: Math.max(0, l.x),
   reason: l.verdict ? REASON_TEXT[l.verdict.reason] : undefined,
 });

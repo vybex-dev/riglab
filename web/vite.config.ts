@@ -10,9 +10,23 @@ import { defineConfig } from "vite";
 //
 // GitHub Pages serves a project site from /<repo name>/, so build it with that base:
 //   VITE_BASE=/riglab/ npm run build
+const crossOriginIsolationHeaders = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "credentialless",
+};
+
 export default defineConfig({
   base: process.env.VITE_BASE ?? "/",
   optimizeDeps: { exclude: ["@mujoco/mujoco", "onnxruntime-web"] },
+  worker: {
+    format: "es",
+  },
+  server: {
+    headers: crossOriginIsolationHeaders,
+  },
+  preview: {
+    headers: crossOriginIsolationHeaders,
+  },
   build: {
     rollupOptions: {
       input: {

@@ -6,7 +6,7 @@
   "scripts": {
     "sync-body": "cp ../body/riglab.xml public/models/riglab.xml",
     "sync-policy": "mkdir -p public/models/policies && cp ../policies/*.onnx public/models/policies/ && cp ../policies/policies.json public/models/policies.json",
-    "sync-ort": "mkdir -p public/ort && cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs public/ort/",
+    "sync-ort": "mkdir -p public/ort && cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.mjs public/ort/",
     "predev": "npm run sync-body && npm run sync-policy && npm run sync-ort",
     "prebuild": "npm run sync-body && npm run sync-policy && npm run sync-ort",
     "dev": "vite",
@@ -20,9 +20,10 @@
     "test:course": "node ../tests/course_limits.mjs",
     "test:share": "node tools/share_check.mjs",
     "test:shell": "node tools/shell_check.mjs",
+    "test:worker": "node tools/worker_ep_check.mjs",
     "test:budget": "node tools/bundle_budget.mjs",
     "budget:baseline": "node tools/bundle_budget.mjs --write-baseline",
-    "test": "npm run build && npm run test:onnx && npm run test:sim && npm run test:sim2real && npm run test:course && npm run test:share && npm run test:shell && npm run test:budget && node tools/room_check.mjs --nav 2"
+    "test": "npm run build && npm run test:onnx && npm run test:sim && npm run test:sim2real && npm run test:course && npm run test:share && npm run test:shell && npm run test:worker && npm run test:budget && node tools/room_check.mjs --nav 2"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

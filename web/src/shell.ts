@@ -47,6 +47,11 @@ export type Shell = {
   navigate: (route: RouteName, opts?: { search?: string; replace?: boolean }) => Promise<void>;
   registerShortcuts: (handler: (e: KeyboardEvent) => void, opts?: ShortcutOptions) => () => void;
   setDocumentMeta: (title: string, description?: string) => void;
+  setInferenceBadge: (info: {
+    backend: "webgpu" | "webgl" | "wasm";
+    shared?: boolean;
+    offscreen?: boolean;
+  }) => void;
 };
 
 export const LOGO_SVG = `<svg
@@ -132,6 +137,7 @@ export function renderToolBar(active: Exclude<RouteName, "landing">, shell: Shel
   return `<header class="bar">
       <a class="brand" href="${shell.routeHref("landing")}" data-route="landing" aria-label="riglab home">${LOGO_SVG}</a>
       <span class="tool">${TOOL_META[active].label}</span>
+      <span class="ep-badge" id="epBadge" hidden aria-live="polite"></span>
       <span class="sp"></span>
       ${links}
     </header>`;
@@ -282,6 +288,20 @@ export function startAppShell(root: HTMLElement): Shell {
       };
     },
     setDocumentMeta,
+    setInferenceBadge: ({ backend, shared, offscreen }) => {
+      const el = document.getElementById("epBadge");
+      if (!el) return;
+      const labels = { webgpu: "WebGPU", webgl: "WebGL", wasm: "WASM" } as const;
+      const parts: string[] = [labels[backend]];
+      if (shared !== undefined) parts.push(shared ? "Worker·SAB" : "Worker");
+      el.textContent = parts.join(" · ");
+      el.dataset.ep = backend;
+      el.title =
+        `ONNX Runtime: ${labels[backend]} execution provider` +
+        (shared !== undefined ? ` | Physics & inference: Web Worker (${shared ? "SharedArrayBuffer ring" : "non-shared fallback"})` : "") +
+        (offscreen !== undefined ? ` | Render: ${offscreen ? "OffscreenCanvas" : "Main canvas fallback"}` : "");
+      el.hidden = false;
+    },
   };
 
   // Intercept internal route links so mode switches stay in the single-page shell.

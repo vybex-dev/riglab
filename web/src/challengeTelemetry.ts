@@ -5,8 +5,6 @@ import type { CourseBuilder } from "./courseBuilder.ts";
 import type { CourseWorld } from "./courseWorld.ts";
 import { REASON_TEXT, describeChallenge } from "./crashLog.ts";
 import type { Verdict } from "./fallDetector.ts";
-import type { PhysicsBody } from "./physicsBody.ts";
-import type { PolicyRunner } from "./policyRunner.ts";
 import { $ } from "./challengeControls.ts";
 import type { ReplayState, ScriptState } from "./challengeCrashUi.ts";
 
@@ -14,9 +12,20 @@ const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const pieceShortLabel = (p: Piece) =>
   p.type === "stairs" || p.type === "slope" ? `${p.type} ${p.direction}` : p.type;
 
+export type SimSnapshot = {
+  time: number;
+  x: number;
+  vx: number;
+  upright: number;
+  height: number;
+  leftEffort: number;
+  rightEffort: number;
+  leftSlip: boolean;
+  rightSlip: boolean;
+};
+
 export type UiState = {
-  body: PhysicsBody;
-  runner: PolicyRunner;
+  sim: SimSnapshot;
   challenge: Challenge;
   activeCourse: Course | null;
   activeCourseWorld: CourseWorld | null;
@@ -54,20 +63,18 @@ export function createChallengeTelemetry() {
   }
 
   function paintUi(st: UiState) {
-    const { body, runner, challenge, activeCourse, activeCourseWorld } = st;
-    const s = runner.status();
-    const q = body.data.qpos;
-    const dist = Math.max(0, q[0]);
+    const { sim, challenge, activeCourse, activeCourseWorld } = st;
+    const dist = Math.max(0, sim.x);
     const hud = $("hud");
     const why = $("why");
     const pill = $("pillState");
 
     let tone: "idle" | "run" | "fell" | "done" = "idle";
-    let label = runner.time > 0 ? "Paused" : "Ready";
+    let label = sim.time > 0 ? "Paused" : "Ready";
     let whyText = "";
-    let head = runner.time > 0 ? "Paused" : "Ready to walk";
+    let head = sim.time > 0 ? "Paused" : "Ready to walk";
     let sub =
-      runner.time > 0
+      sim.time > 0
         ? `Reached ${dist.toFixed(2)} m so far.`
         : "Pick a scenario or describe the ground, then press Run policy.";
     let headTone: "idle" | "win" | "loss" = "idle";
@@ -156,28 +163,27 @@ export function createChallengeTelemetry() {
       put("pillState", pillText);
       pill.dataset.tone = pillTone;
     }
-    put("t_time", runner.time.toFixed(1));
+    put("t_time", sim.time.toFixed(1));
     const tLeftEl = $("t_left");
     if (st.timeLimit !== null) {
-      const left = Math.max(0, st.timeLimit - runner.time);
+      const left = Math.max(0, st.timeLimit - sim.time);
       tLeftEl.hidden = false;
       put("t_left", ` \u00b7 ${left.toFixed(1)} s left`);
     } else {
       tLeftEl.hidden = true;
     }
     put("t_x", dist.toFixed(2));
-    put("t_speed", Math.max(0, body.data.qvel[0]).toFixed(2));
-    put("t_upright", s.upright.toFixed(2));
-    put("t_height", Math.max(0, s.height).toFixed(2));
-    const feel = runner.feel();
-    $("effL").style.width = `${Math.round(feel.leftEffort * 100)}%`;
-    $("effR").style.width = `${Math.round(feel.rightEffort * 100)}%`;
-    $("slipL").classList.toggle("on", feel.leftSlip);
-    $("slipR").classList.toggle("on", feel.rightSlip);
+    put("t_speed", Math.max(0, sim.vx).toFixed(2));
+    put("t_upright", sim.upright.toFixed(2));
+    put("t_height", Math.max(0, sim.height).toFixed(2));
+    $("effL").style.width = `${Math.round(sim.leftEffort * 100)}%`;
+    $("effR").style.width = `${Math.round(sim.rightEffort * 100)}%`;
+    $("slipL").classList.toggle("on", sim.leftSlip);
+    $("slipR").classList.toggle("on", sim.rightSlip);
     $("prog").style.width = st.goalX ? `${Math.max(0, Math.min(1, dist / st.goalX)) * 100}%` : "0%";
     const pushEl = $("push");
     const showPush =
-      (!st.replay && !(st.verdict && st.stopOnFail) && st.finishedAt === null && runner.time - st.lastShove < 0.5) ||
+      (!st.replay && !(st.verdict && st.stopOnFail) && st.finishedAt === null && sim.time - st.lastShove < 0.5) ||
       performance.now() < st.pushBannerUntil;
     if (showPush) put("push", performance.now() < st.pushBannerUntil ? st.pushBannerText : "Shoved");
     pushEl.classList.toggle("on", showPush);
@@ -189,7 +195,7 @@ export function createChallengeTelemetry() {
 
     const ctEl = $("courseTelemetry");
     if (activeCourse && activeCourseWorld) {
-      const x = body.data.qpos[0];
+      const x = sim.x;
       const pInfo = activeCourseWorld.pieceAt(x);
       const gInfo = activeCourseWorld.gripAt(x);
       const pieceText = pInfo

@@ -90,6 +90,50 @@ body.route-tool textarea {
   font-weight: 500;
 }
 
+.route-tool .bar .ep-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--raise);
+  color: var(--ink2);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.route-tool .bar .ep-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--steel);
+  flex: none;
+}
+
+.route-tool .bar .ep-badge[data-ep="webgpu"] {
+  border-color: rgba(20, 128, 74, 0.3);
+  background: rgba(20, 128, 74, 0.08);
+  color: var(--ok);
+}
+
+.route-tool .bar .ep-badge[data-ep="webgpu"]::before {
+  background: var(--ok);
+}
+
+.route-tool .bar .ep-badge[data-ep="webgl"] {
+  border-color: rgba(47, 111, 228, 0.3);
+  background: rgba(47, 111, 228, 0.08);
+  color: var(--b);
+}
+
+.route-tool .bar .ep-badge[data-ep="webgl"]::before {
+  background: var(--b);
+}
+
 .route-tool .bar .sp {
   flex: 1;
 }

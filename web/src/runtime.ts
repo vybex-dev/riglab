@@ -1,7 +1,7 @@
-// Shared runtime and asset cache across Simulator, Compare, and Auto agent routes.
-// Moving between tools reuses the already-downloaded MuJoCo WASM, ONNX Runtime WASM,
-// body XML, policy spec, manifest, and .onnx policy bytes instead of paying a cold start.
-import * as ort from "onnxruntime-web/wasm";
+// Shared asset cache across Simulator, Compare, and Auto agent routes.
+// Moving between tools reuses the already-fetched body XML, policy spec, manifest,
+// and .onnx policy bytes instead of paying a cold start.
+// Heavy runtimes (MuJoCo WASM, ONNX Runtime Web, Three.js) run inside simWorker.ts.
 import { loadBinary, markPartCached } from "./boot.ts";
 import type { PolicySpec } from "./policyRunner.ts";
 
@@ -23,31 +23,16 @@ export type BaseAssets = {
   manifest: PolicyManifest;
 };
 
-let ortReady: Promise<typeof ort> | null = null;
 let assetsPromise: Promise<BaseAssets> | null = null;
 const policyCache = new Map<string, Promise<Uint8Array>>();
+let workerWarmed = false;
 
-export function isRuntimeWarm(): boolean {
-  return ortReady !== null && assetsPromise !== null && policyCache.size > 0;
+export function markRuntimeWarm() {
+  workerWarmed = true;
 }
 
-/** Initialise ONNX Runtime Web (WASM) once and reuse across tool route switches. */
-export async function getOrt(): Promise<typeof ort> {
-  if (ortReady) {
-    markPartCached("ort");
-    return ortReady;
-  }
-  const base = import.meta.env.BASE_URL;
-  ortReady = (async () => {
-    ort.env.wasm.wasmPaths = { wasm: base + "ort/ort-wasm-simd-threaded.wasm" };
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.wasmBinary = await loadBinary("ort", base + "ort/ort-wasm-simd-threaded.wasm");
-    return ort;
-  })().catch((err) => {
-    ortReady = null;
-    throw err;
-  });
-  return ortReady;
+export function isRuntimeWarm(): boolean {
+  return workerWarmed && assetsPromise !== null && policyCache.size > 0;
 }
 
 /** Fetch body XML, policy_spec.json, and policies.json once and share across tool routes. */

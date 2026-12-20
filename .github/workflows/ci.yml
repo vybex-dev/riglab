@@ -65,6 +65,7 @@ jobs:
           npm run test:course
           npm run test:share
           npm run test:shell
+          npm run test:worker
           node tools/room_check.mjs --nav 2
 
   docs:

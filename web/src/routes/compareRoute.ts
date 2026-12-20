@@ -3,19 +3,16 @@ import "../boot.css";
 import "../styles/tool-chrome.css";
 import "./compare.css";
 
-import type * as ortType from "onnxruntime-web/wasm";
 import { bootMarkup } from "../bootMarkup.ts";
 import { finishBoot, mountBoot, unmountBoot } from "../boot.ts";
-import { getBaseAssets, getOrt, getPolicyBytes, isRuntimeWarm, type PolicyVersion } from "../runtime.ts";
+import { getBaseAssets, getPolicyBytes, isRuntimeWarm, markRuntimeWarm, type PolicyVersion } from "../runtime.ts";
 import { renderToolBar, renderToolFooter, type RouteDispose, type Shell } from "../shell.ts";
-import { stageTheme } from "../physicsBody.ts";
 import { parseShare } from "../shareLink.ts";
 import { PRESETS, challengeFromQuery, cleanChallenge, type Challenge } from "../challenge.ts";
 import { describeChallenge, downloadText } from "../crashLog.ts";
 import { warmAi } from "../askAi.ts";
 import { Telemetry } from "../compareCharts.ts";
 import { feedPendingModel } from "../cloudModel.ts";
-import { skyTexture } from "../compareStage.ts";
 import { $, Lane, SLOT, cap1, computeOutcome, resOf } from "../compareLane.ts";
 import { initCompareBench } from "../compareBench.ts";
 import { initCompareControls } from "../compareControls.ts";
@@ -254,41 +251,24 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
   let rafId = 0;
   let unregShortcuts: (() => void) | null = null;
   let lanes: Lane[] = [];
-  const uploaded: (ortType.InferenceSession | undefined)[] = [undefined, undefined];
+  const uploaded: ({ bytes: Uint8Array; name: string } | undefined)[] = [undefined, undefined];
 
   const cleanup = async () => {
     disposed = true;
     if (rafId) cancelAnimationFrame(rafId);
     unregShortcuts?.();
     unmountBoot();
-    for (const l of lanes) {
-      const s = l.session;
-      l.session = undefined;
-      l.dispose();
-      if (s && s !== uploaded[0] && s !== uploaded[1]) {
-        await s.release();
-      }
-    }
-    for (const u of uploaded) {
-      if (u) await u.release();
-    }
+    await Promise.all(lanes.map((l) => l.dispose()));
   };
 
   try {
-    const [ort, { baseXml, spec, manifest }] = await Promise.all([getOrt(), getBaseAssets()]);
+    const { baseXml, spec, manifest } = await getBaseAssets();
     if (disposed) return cleanup;
 
-    const DT = 0.02,
-      SHOVE_STEPS = 5,
+    const SHOVE_STEPS = 5,
       COOLDOWN_S = 1,
-      SAMPLE_EVERY = 5,
       SUITE_RATE = 8;
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    stageTheme.floor = 0xd5dbe1;
-    stageTheme.gridMajor = 0xb4bdc6;
-    stageTheme.gridMinor = 0xc9d0d7;
-    const sky = skyTexture();
 
     let challenge: Challenge = cleanChallenge(PRESETS["Flat ground"]).challenge;
     let unclamped = false;
@@ -300,34 +280,74 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       autoEvery = 0,
       rate = 1,
       running = false,
-      busy = false,
-      owed = 0,
-      simTime = 0,
-      steps = 0,
       nextShove = 0,
-      nextAuto = 0,
       linked = true,
       leader = 0,
       maxSim: number | null = null;
 
+    const tele = new Telemetry($("cvDist"), $("cvUp"));
+    const getSimTime = () => Math.max(0, ...lanes.map((l) => l.time));
+
+    const cache = new Map<string, string>();
+    const put = (id: string, v: string) => {
+      if (cache.get(id) !== v) {
+        cache.set(id, v);
+        $(id).textContent = v;
+      }
+    };
+
+    const runLabel = () => (lanes.every((l) => l.done) ? "Run again" : getSimTime() > 0 ? "Resume" : "Run both");
+    function setRunning(on: boolean) {
+      running = on;
+      const effectiveRate = bench.isActive() ? SUITE_RATE : rate;
+      for (const l of lanes) {
+        l.setRate(effectiveRate);
+        l.setRunning(on);
+      }
+      const b = $("run");
+      b.textContent = on ? "Pause" : runLabel();
+      b.dataset.on = String(on);
+    }
+
     const laneCtx = {
       baseXml,
       spec,
-      sky,
       reduceMotion,
       isRunning: () => running,
-      getSimTime: () => simTime,
+      getSimTime,
       getShoveN: () => shoveN,
       getShowScan: () => showScan,
       getPushBanner: () => ({ text: pushBannerText, until: pushBannerUntil }),
       onLeaderChange: (idx: number) => {
         leader = idx;
       },
+      onEpSelected: (info: { backend: "webgpu" | "webgl" | "wasm"; shared: boolean; offscreen: boolean }) => {
+        shell.setInferenceBadge(info);
+      },
+      onTelemetrySample: (laneIdx: number, t: number, x: number, upright: number) => {
+        tele.push(laneIdx, t, x, upright);
+      },
+      onTelemetryEnd: (laneIdx: number, t: number, kind: "fell" | "done") => {
+        tele.end(laneIdx, t, kind);
+      },
+      onLaneDone: () => {
+        if (lanes.length && lanes.every((l) => l.done) && running) setRunning(false);
+      },
+      onError: (_idx: number, msg: string) => {
+        setRunning(false);
+        put("headline", "Something stopped the run");
+        put("subline", msg);
+      },
     };
-    lanes = [new Lane($("viewA"), "a", 0, laneCtx), new Lane($("viewB"), "b", 1, laneCtx)];
-    const tele = new Telemetry($("cvDist"), $("cvUp"));
+    lanes = await Promise.all([
+      Lane.create($("viewA"), "a", 0, laneCtx),
+      Lane.create($("viewB"), "b", 1, laneCtx),
+    ]);
+    if (disposed) return cleanup;
+    markRuntimeWarm();
+
     const idle = async () => {
-      while (busy) await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => setTimeout(r, 0));
     };
 
     let locks = 0;
@@ -345,14 +365,6 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       applyLock();
     };
 
-    const runLabel = () => (lanes.every((l) => l.done) ? "Run again" : simTime > 0 ? "Resume" : "Run both");
-    function setRunning(on: boolean) {
-      running = on;
-      const b = $("run");
-      b.textContent = on ? "Pause" : runLabel();
-      b.dataset.on = String(on);
-    }
-
     const uploadName = ["", ""];
     const versions = new Map<string, PolicyVersion>(manifest.versions.map((v) => [v.id, v]));
     const sel = [$<HTMLSelectElement>("selA"), $<HTMLSelectElement>("selB")];
@@ -369,30 +381,28 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
 
     async function assignModel(i: number) {
       if (sel[i].value === "upload") {
-        lanes[i].session = uploaded[i];
+        const up = uploaded[i];
+        if (up) await lanes[i].loadPolicy(up.bytes, up.name, false);
         $(`card${SLOT[i]}`).textContent = "Runs on your device only. Nothing is uploaded.";
         return;
       }
       const v = versions.get(sel[i].value)!;
       const bytes = await getPolicyBytes(v.file);
       if (disposed) return;
-      const prev = lanes[i].session;
-      lanes[i].session = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
-      if (prev && prev !== uploaded[0] && prev !== uploaded[1]) void prev.release();
+      await lanes[i].loadPolicy(bytes, v.file, false);
+      if (disposed) return;
       $(`card${SLOT[i]}`).textContent = v.card ?? "";
     }
 
     function resetAll() {
-      owed = 0;
-      simTime = 0;
-      steps = 0;
       nextShove = 0;
-      nextAuto = autoEvery;
       tele.reset();
       tele.setGoal(lanes[0].goalX);
       lanes.forEach((l, i) => {
         l.reset(speed);
-        if (l.body) tele.push(i, 0, l.x, l.runner!.status().upright);
+        l.setAutoShove(autoEvery, shoveN);
+        l.setMaxSim(maxSim);
+        tele.push(i, 0, 0, 1);
       });
       setRunning(false);
       $("announce").textContent = "";
@@ -404,7 +414,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       if (disposed) return;
       lock(true);
       try {
-        for (const i of which) await assignModel(i);
+        await Promise.all(which.map((i) => assignModel(i)));
         if (disposed) return;
         await Promise.all(which.map((i) => lanes[i].build(challenge, speed)));
         if (disposed) return;
@@ -424,17 +434,9 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         note.className = "note";
         note.textContent = "Checking the model...";
         try {
-          const s = await ort.InferenceSession.create(new Uint8Array(await f.arrayBuffer()), {
-            executionProviders: ["wasm"],
-          });
-          const n = spec.observation.total;
-          const out = await s.run({
-            [s.inputNames[0]]: new ort.Tensor("float32", new Float32Array(n), [1, n]),
-          });
-          if (out[s.outputNames[0]].data.length !== 12) throw new Error("output");
-          const prevUpload = uploaded[i];
-          uploaded[i] = s;
-          if (prevUpload && prevUpload !== s) void prevUpload.release();
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          await lanes[i].loadPolicy(bytes, f.name, true);
+          uploaded[i] = { bytes, name: f.name };
           uploadName[i] = f.name;
           let opt = [...sel[i].options].find((o) => o.value === "upload");
           if (!opt) sel[i].add((opt = new Option("", "upload")));
@@ -467,13 +469,6 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       await rebuild();
     };
 
-    const cache = new Map<string, string>();
-    const put = (id: string, v: string) => {
-      if (cache.get(id) !== v) {
-        cache.set(id, v);
-        $(id).textContent = v;
-      }
-    };
     const scenarioLine = () =>
       `${cap1(describeChallenge(challenge))}, grip ${challenge.grip.toFixed(2)}, asked ${speed.toFixed(1)} m/s`;
     function paintScenario() {
@@ -482,6 +477,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       put("endLbl", g === null ? "Open ground" : `Finish, ${g.toFixed(1)} m`);
     }
     function paintStrip() {
+      const simTime = getSimTime();
       const o = computeOutcome(lanes, simTime, running, shortName);
       put("headline", o.head);
       put("subline", o.sub);
@@ -529,6 +525,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       tele.draw();
     };
     $("export").onclick = () => {
+      const simTime = getSimTime();
       const res = lanes.map(resOf);
       const o = computeOutcome(lanes, simTime, running, shortName);
       const report = {
@@ -558,16 +555,13 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         pushBannerUntil = performance.now() + 850;
         return;
       }
+      const simTime = getSimTime();
       if (simTime < nextShove) {
         pushBannerText = `Cooldown ${(nextShove - simTime).toFixed(1)} s`;
         pushBannerUntil = performance.now() + 650;
         return;
       }
-      lanes.forEach((l) => {
-        if (l.done) return;
-        l.shoveLeft = SHOVE_STEPS;
-        l.lastShove = simTime;
-      });
+      lanes.forEach((l) => l.shove(shoveN, SHOVE_STEPS));
       nextShove = simTime + COOLDOWN_S;
       pushBannerText = "Shoved";
       pushBannerUntil = performance.now() + 550;
@@ -575,6 +569,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
 
     function setRate(r: number) {
       rate = r;
+      const effective = bench.isActive() ? SUITE_RATE : r;
+      lanes.forEach((l) => l.setRate(effective));
       document
         .querySelectorAll("#rateGrp button")
         .forEach((x) => x.setAttribute("aria-pressed", String(Number((x as HTMLElement).dataset.r) === r)));
@@ -583,37 +579,6 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     function setLinked(on: boolean) {
       linked = on;
       $("link").setAttribute("aria-pressed", String(on));
-    }
-
-    async function catchUp() {
-      busy = true;
-      try {
-        while (running && !disposed && owed >= DT) {
-          owed -= DT;
-          simTime += DT;
-          steps++;
-          if (autoEvery > 0 && simTime >= nextAuto) {
-            shove();
-            nextAuto += autoEvery;
-          }
-          const status = await Promise.all(lanes.map((l) => l.decide(speed)));
-          if (disposed) return;
-          status.forEach((s, i) => {
-            if (!s) return;
-            const l = lanes[i];
-            if (steps % SAMPLE_EVERY === 0 || l.done) tele.push(i, l.runner!.time, l.x, s.upright);
-            if (l.done) tele.end(i, l.runner!.time, l.verdict ? "fell" : "done");
-          });
-          if (lanes.every((l) => l.done) || (maxSim !== null && simTime >= maxSim)) setRunning(false);
-        }
-        lanes.forEach((l) => l.body?.redraw());
-      } catch (err) {
-        setRunning(false);
-        put("headline", "Something stopped the run");
-        put("subline", String(err));
-      } finally {
-        busy = false;
-      }
     }
 
     let showChallengeFn: (changes?: string[]) => void = () => {};
@@ -637,6 +602,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       setRunning,
       setMaxSim: (t) => {
         maxSim = t;
+        lanes.forEach((l) => l.setMaxSim(t));
       },
       setChallenge,
       idle,
@@ -661,10 +627,11 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       getShoveN: () => shoveN,
       setShoveN: (v) => {
         shoveN = v;
+        lanes.forEach((l) => l.setAutoShove(autoEvery, shoveN));
       },
       setAutoEvery: (v) => {
         autoEvery = v;
-        nextAuto = v > 0 ? Math.ceil((simTime + 0.01) / v) * v : 0;
+        lanes.forEach((l) => l.setAutoShove(autoEvery, shoveN));
       },
       getShowScan: () => showScan,
       setShowScan: (v) => {
@@ -691,13 +658,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     });
     showChallengeFn = controls.showChallenge;
 
-    let last = performance.now();
     function loop(now: number) {
       if (disposed) return;
-      const k = bench.isActive() ? SUITE_RATE : rate;
-      owed = running && !busy ? Math.min(owed + ((now - last) / 1000) * k, 0.1 * k) : owed;
-      last = now;
-      if (running && !busy) void catchUp();
       const lead = lanes[leader].frame(now, null);
       lanes.forEach((l, i) => i !== leader && l.frame(now, linked ? lead : null));
       paintStrip();

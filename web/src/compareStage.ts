@@ -18,18 +18,24 @@ export const VIEWS = {
 export type ViewName = keyof typeof VIEWS;
 export const VIEW_NAMES = Object.keys(VIEWS) as ViewName[];
 
+function make2dCanvas(width: number, height: number): HTMLCanvasElement | OffscreenCanvas {
+  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height);
+  const c = document.createElement("canvas");
+  c.width = width;
+  c.height = height;
+  return c;
+}
+
 /** A very soft vertical gradient: the sky behind the horizon. */
 export function skyTexture(): THREE.Texture {
-  const c = document.createElement("canvas");
-  c.width = 2;
-  c.height = 256;
-  const g = c.getContext("2d")!;
+  const c = make2dCanvas(2, 256);
+  const g = c.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   const grad = g.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0, SKY_TOP);
   grad.addColorStop(1, "#e1e7ec");
   g.fillStyle = grad;
   g.fillRect(0, 0, 2, 256);
-  const t = new THREE.CanvasTexture(c);
+  const t = new THREE.CanvasTexture(c as HTMLCanvasElement);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -37,19 +43,18 @@ export function skyTexture(): THREE.Texture {
 let checker: THREE.CanvasTexture | null = null;
 function checkerTexture(): THREE.CanvasTexture {
   if (checker) return checker;
-  const c = document.createElement("canvas");
-  c.width = 32; // 2 squares along the walking direction
-  c.height = 256; // 16 squares across the lane
-  const g = c.getContext("2d")!;
+  const c = make2dCanvas(32, 256);
+  const g = c.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   for (let r = 0; r < 16; r++)
     for (let k = 0; k < 2; k++) {
       g.fillStyle = (r + k) % 2 ? "#0b1117" : "#ffffff";
       g.fillRect(k * 16, r * 16, 16, 16);
     }
-  checker = new THREE.CanvasTexture(c);
-  checker.colorSpace = THREE.SRGBColorSpace;
-  checker.magFilter = THREE.NearestFilter;
-  return checker;
+  const tex = new THREE.CanvasTexture(c as HTMLCanvasElement);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  checker = tex;
+  return tex;
 }
 
 /** Height of the ground at the finish line (m). Mirrors the shapes built in terrain.ts. */

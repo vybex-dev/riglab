@@ -3,32 +3,30 @@ import "../boot.css";
 import "../styles/tool-chrome.css";
 import "./challenge.css";
 
-import type * as ortType from "onnxruntime-web/wasm";
 import { bootMarkup } from "../bootMarkup.ts";
 import { finishBoot, mountBoot, unmountBoot } from "../boot.ts";
-import { getBaseAssets, getOrt, getPolicyBytes, isRuntimeWarm, type PolicyVersion } from "../runtime.ts";
+import { getBaseAssets, getPolicyBytes, isRuntimeWarm, markRuntimeWarm, type PolicyVersion } from "../runtime.ts";
 import { renderToolBar, renderToolFooter, type RouteDispose, type Shell } from "../shell.ts";
-import { PhysicsBody } from "../physicsBody.ts";
-import { PolicyRunner } from "../policyRunner.ts";
 import type { SensorPreset } from "../sensorModel.ts";
 import { DEFAULT_CHALLENGE, PRESETS, challengeToQuery, cleanChallenge, type Challenge } from "../challenge.ts";
 import { cleanCourse, proxyChallenge, type Course } from "../course.ts";
 import { buildCourseWorld, type CourseWorld } from "../courseWorld.ts";
-import { FootSlipTracker, buildCourseReport } from "../courseReport.ts";
+import { buildCourseReport } from "../courseReport.ts";
 import { REGRESSION_RATE } from "../courseRegression.ts";
 import { CourseBuilder } from "../courseBuilder.ts";
 import { buildWorld } from "../terrain.ts";
-import { FallDetector, type Verdict } from "../fallDetector.ts";
+import type { Verdict } from "../fallDetector.ts";
 import { warmAi } from "../askAi.ts";
 import { type CrashRecord, type Frame } from "../crashLog.ts";
 import { Telemetry } from "../compareCharts.ts";
-import { createScanOverlay } from "../compareStage.ts";
-import { ChallengeStage } from "../challengeStage.ts";
 import { $, initChallengeControls } from "../challengeControls.ts";
 import { parseShare, queryFor } from "../shareLink.ts";
 import { initChallengeCrashUi, type ReplayState, type ScriptState } from "../challengeCrashUi.ts";
-import { createChallengeTelemetry } from "../challengeTelemetry.ts";
+import { createChallengeTelemetry, type SimSnapshot } from "../challengeTelemetry.ts";
 import { mountRoomTab } from "../roomRun.ts";
+import { FLAG_DONE } from "../ringBuffer.ts";
+import type { CameraViewName } from "../orbitCamera.ts";
+import { SimClient } from "../simClient.ts";
 
 function challengeHtml(shell: Shell): string {
   const compareHref = shell.routeHref("compare");
@@ -388,15 +386,14 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
 
   let disposed = false;
   let urlTimer = 0;
-  let body: PhysicsBody | undefined;
-  let activeGhost: ReturnType<PhysicsBody["createGhost"]> | null = null;
-  let session: ortType.InferenceSession | null = null;
+  let rafId = 0;
+  let client: SimClient | null = null;
   const ac = new AbortController();
 
-  const stage = new ChallengeStage($("stage"), matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const telemetry = createChallengeTelemetry();
   const tele = new Telemetry($("cvDist"), $("cvUp"));
-  const disposeRoomTab = mountRoomTab();
+  const disposeRoomTab = mountRoomTab((ep) => shell.setInferenceBadge(ep));
 
   // Wire left-panel mode tabs ("Single challenge" / "Custom course" / "Room safety")
   const tabs = { single: $("modeSingle"), course: $("modeCourse"), room: $("modeRoom") };
@@ -441,6 +438,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
 
   const cleanup = async () => {
     disposed = true;
+    if (rafId) cancelAnimationFrame(rafId);
     window.clearTimeout(urlTimer);
     ac.abort();
     tabObserver.disconnect();
@@ -448,52 +446,21 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     crashUiDispose?.();
     await disposeRoomTab();
     unmountBoot();
-    if (activeGhost) {
-      activeGhost.dispose();
-      activeGhost = null;
-    }
-    stage.dispose();
-    body?.dispose();
-    body = undefined;
-    if (session) {
-      await session.release();
-      session = null;
-    }
+    await client?.dispose();
+    client = null;
   };
 
   try {
-    const [ort, { baseXml, spec, manifest }] = await Promise.all([getOrt(), getBaseAssets()]);
+    const { baseXml, spec, manifest } = await getBaseAssets();
     if (disposed) return cleanup;
 
-    const POLICY_DT = 0.02;
     const SHOVE_DECISIONS = 5;
     const SHOVE_FORCE_N = 120;
     const SHOVE_COOLDOWN_S = 1.0;
     const SAMPLE_EVERY = 5;
-    const TRACE_SECONDS = 2;
 
     type Shove = { t: number; force_n: number };
     let currentPolicy!: PolicyVersion;
-    const infer = async (obs: Float32Array) => {
-      const s = session!;
-      const result = await s.run({ [s.inputNames[0]]: new ort.Tensor("float32", obs, [1, obs.length]) });
-      return result[s.outputNames[0]].data as Float32Array;
-    };
-    async function loadPolicy(v: PolicyVersion) {
-      const bytes = await getPolicyBytes(v.file);
-      if (disposed) return;
-      const next = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
-      if (disposed) {
-        await next.release();
-        return;
-      }
-      const prev = session;
-      session = next;
-      if (prev) void prev.release();
-      currentPolicy = v;
-      $("card").textContent = v.card ?? "";
-      syncUrl();
-    }
 
     function syncUrl() {
       window.clearTimeout(urlTimer);
@@ -508,8 +475,6 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       }, 250);
     }
 
-    let runner!: PolicyRunner;
-    let torsoId = 0;
     let challenge!: Challenge;
     let running = false;
     let rate = 1;
@@ -521,12 +486,6 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     let activeCourseWorld: CourseWorld | null = null;
     let timeLimit: number | null = null;
     let timedOutAt: number | null = null;
-    let slipTracker: FootSlipTracker | null = null;
-    let detector!: FallDetector;
-    let busy = false;
-    let owed = 0;
-    let steps = 0;
-    let shoveLeft = 0;
     let lastShove = -9;
     let nextShoveAllowed = 0;
     let shoves: Shove[] = [];
@@ -542,32 +501,42 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     let pushBannerText = "Shoved";
     let pushBannerUntil = 0;
     let speedChanges: { t: number; speed_mps: number }[] = [];
-    let trace: Frame[] = [];
-    let fullTrace: Frame[] = [];
     let pinnedGhost: { label: string; challengeKey: string; frames: Frame[] } | null = null;
-    let scanOverlay: ReturnType<typeof createScanOverlay> | null = null;
 
     let replay: ReplayState | null = null;
     let script: ScriptState | null = null;
     let regressionRunning = false;
     let roomActive = false;
 
+    let snap: SimSnapshot = {
+      time: 0,
+      x: 0,
+      vx: 0,
+      upright: 1,
+      height: 0.36,
+      leftEffort: 0,
+      rightEffort: 0,
+      leftSlip: false,
+      rightSlip: false,
+    };
+    let latestSteps = 0;
+    let latestQpos: number[] = [0, 0, 0.36, 1, 0, 0, 0];
+
     const idle = async () => {
-      while (busy) await new Promise((r) => setTimeout(r, 5));
+      // Worker processes commands sequentially; yield one microtask/tick for pending events.
+      await new Promise((r) => setTimeout(r, 0));
     };
     const runLabel = () => {
       if (script && script.matched !== null) return "Done";
       if ((verdict && stopOnFail) || finishedAt !== null || timedOutAt !== null) return "Run again";
-      return runner?.time > 0 ? "Resume" : "Run policy";
+      return snap.time > 0 ? "Resume" : "Run policy";
     };
     function setRunning(on: boolean) {
       running = on;
+      client?.setRunning(on);
       const b = $<HTMLButtonElement>("run");
       b.textContent = on ? "Pause" : runLabel();
       b.dataset.on = String(on);
-    }
-    function syncScan() {
-      if (scanOverlay && runner) scanOverlay.sync(runner.scanStarts, runner.scanHits, showScan);
     }
     const challengeKey = (c: Challenge) => JSON.stringify({ ...c, speed_mps: 0, note: "" });
     function updateGhostBtn() {
@@ -577,51 +546,13 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         b.disabled = false;
         b.textContent = `Clear ghost (${pinnedGhost!.label})`;
       } else {
-        b.disabled = fullTrace.length < 2;
+        b.disabled = latestSteps < 4;
         b.textContent = "Pin ghost";
       }
     }
 
-    function resetRobot() {
-      if (!body || !runner) return;
-      setRunning(false);
-      verdict = null;
-      finishedAt = null;
-      timedOutAt = null;
-      detector.reset();
-      owed = 0;
-      steps = 0;
-      shoveLeft = 0;
-      lastShove = -9;
-      nextShoveAllowed = 0;
-      pushBannerUntil = 0;
-      shoves = [];
-      trace = [];
-      fullTrace = [];
-      speedChanges = [];
-      initialSpeed = challenge.speed_mps;
-      timeLimit = activeCourse && goalX !== null && initialSpeed >= 0.2 ? goalX / (0.5 * initialSpeed) + 3 : null;
-      body.data.xfrc_applied.fill(0);
-      runner.reset();
-      slipTracker?.reset(body.data);
-      runner.command[0] = challenge.speed_mps;
-      runner.command[2] = turnRate;
-      runner.sensorDelaySteps = sensorDelaySteps;
-      runner.setSensorPreset(sensorPreset);
-      body.redraw();
-      syncScan();
-      if (activeGhost && pinnedGhost?.frames.length) activeGhost.setPose(pinnedGhost.frames[0].q);
-      updateGhostBtn();
-      tele.reset();
-      tele.setGoal(goalX);
-      tele.push(0, 0, Math.max(0, body.data.qpos[0]), runner.status().upright);
-      $("announce").textContent = "";
-      telemetry.clearAnnounced();
-    }
-
-    function addCrash(v: Verdict) {
+    function addCrash(v: Verdict, last2s: Frame[], lastScan: number[], slipMaxMps: number | null) {
       if (!activeCourseWorld && !challenge) return;
-      const round = (n: number) => Number(n.toFixed(4));
       const id = "crash-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       const baseRecord = {
         schema: 1 as const,
@@ -634,7 +565,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         detail: v.detail,
         time: v.time,
         position: { x: v.x, y: v.y, z: v.z },
-        last2s: trace.map((f) => ({ t: round(f.t), q: f.q.map(round) })),
+        last2s,
       };
       let record: CrashRecord;
       if (activeCourse && activeCourseWorld) {
@@ -650,8 +581,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
           course: courseForRecord,
           world: activeCourseWorld,
           verdict: v,
-          scan: runner.lastScan(),
-          slipMaxMps: slipTracker?.maxInLast2s(v.time) ?? null,
+          scan: lastScan,
+          slipMaxMps,
         });
         record = { ...baseRecord, challenge: challengeProxy, course: courseForRecord, course_report: courseReport };
       } else {
@@ -659,6 +590,144 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       }
       shell.crashes.add(record);
       crashUi.renderCrashList(record.id);
+    }
+
+    function drainWorkerRing() {
+      if (!client) return;
+      client.drainRing((f) => {
+        snap = {
+          time: f.time,
+          x: f.x,
+          vx: f.vx,
+          upright: f.upright,
+          height: f.height,
+          leftEffort: f.leftEffort,
+          rightEffort: f.rightEffort,
+          leftSlip: f.leftSlip,
+          rightSlip: f.rightSlip,
+        };
+        latestSteps = f.steps;
+        if (f.qpos.length > 0) latestQpos = Array.from(f.qpos);
+        const isDone = (f.flags & FLAG_DONE) !== 0;
+        if (f.steps > 0 && (f.steps % SAMPLE_EVERY === 0 || isDone)) {
+          tele.push(0, f.time, Math.max(0, f.x), f.upright);
+        }
+      });
+    }
+
+    client = await SimClient.create({
+      stageEl: $("stage"),
+      baseXml,
+      spec,
+      mode: "challenge",
+      reduceMotion,
+      handlers: {
+        onEpSelected: (info) => {
+          shell.setInferenceBadge(info);
+        },
+        onVerdict: (ev) => {
+          drainWorkerRing();
+          const hadVerdict = verdict !== null;
+          verdict = ev.verdict;
+          if (!hadVerdict && !script) {
+            addCrash(ev.verdict, ev.last2s, ev.lastScan, ev.slipMaxMps);
+          }
+          tele.push(0, ev.verdict.time, Math.max(0, ev.verdict.x), snap.upright);
+          tele.end(0, ev.verdict.time, "fell");
+          if (script && ev.scriptMatched !== null) script.matched = ev.scriptMatched;
+          if (stopOnFail || script) setRunning(false);
+          updateGhostBtn();
+        },
+        onFinished: (ev) => {
+          drainWorkerRing();
+          if (finishedAt === null) {
+            finishedAt = ev.time;
+            tele.push(0, ev.time, Math.max(0, snap.x), snap.upright);
+            if (!verdict) tele.end(0, ev.time, "done");
+          }
+          if (script && ev.scriptMatched !== null) script.matched = ev.scriptMatched;
+          setRunning(false);
+          updateGhostBtn();
+        },
+        onTimedOut: (ev) => {
+          drainWorkerRing();
+          if (timedOutAt === null) {
+            timedOutAt = ev.time;
+            tele.push(0, ev.time, Math.max(0, snap.x), snap.upright);
+            tele.end(0, ev.time, "fell");
+          }
+          setRunning(false);
+          updateGhostBtn();
+        },
+        onScriptMatched: (matched) => {
+          if (script) script.matched = matched;
+          setRunning(false);
+        },
+        onScriptSpeed: (v) => {
+          challenge.speed_mps = v;
+          if (activeCourse) {
+            activeCourse.speed_mps = v;
+            courseBuilder.setSpeed(v);
+          }
+          controls.syncSpeed();
+        },
+        onError: (msg) => {
+          setRunning(false);
+          $("status").textContent = `ERROR: ${msg}`;
+          document.title = "ERROR";
+        },
+      },
+    });
+    if (disposed) return cleanup;
+    markRuntimeWarm();
+
+    async function loadPolicy(v: PolicyVersion) {
+      const bytes = await getPolicyBytes(v.file);
+      if (disposed || !client) return;
+      await client.loadPolicy(bytes, v.file, false);
+      if (disposed) return;
+      currentPolicy = v;
+      $("card").textContent = v.card ?? "";
+      syncUrl();
+    }
+
+    function resetRobot() {
+      if (!client) return;
+      setRunning(false);
+      verdict = null;
+      finishedAt = null;
+      timedOutAt = null;
+      lastShove = -9;
+      nextShoveAllowed = 0;
+      pushBannerUntil = 0;
+      shoves = [];
+      speedChanges = [];
+      initialSpeed = challenge.speed_mps;
+      timeLimit = activeCourse && goalX !== null && initialSpeed >= 0.2 ? goalX / (0.5 * initialSpeed) + 3 : null;
+      client.reset(challenge.speed_mps);
+      client.setCommand({ speed: challenge.speed_mps, turnRate });
+      client.setSensorDelay(sensorDelaySteps);
+      client.setSensorPreset(sensorPreset);
+      client.setStopOnFail(stopOnFail);
+      client.setRate(regressionRunning ? REGRESSION_RATE : rate);
+      latestSteps = 0;
+      snap = {
+        time: 0,
+        x: 0,
+        vx: 0,
+        upright: 1,
+        height: 0.36,
+        leftEffort: 0,
+        rightEffort: 0,
+        leftSlip: false,
+        rightSlip: false,
+      };
+      updateGhostBtn();
+      tele.reset();
+      tele.setGoal(goalX);
+      tele.push(0, 0, 0, 1);
+      $("announce").textContent = "";
+      telemetry.clearAnnounced();
     }
 
     function lockControls() {
@@ -670,38 +739,31 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     }
 
     async function loadChallenge(input: unknown, extraChanges: string[] = []) {
+      if (!client) return;
       setRunning(false);
       activeCourse = null;
       activeCourseWorld = null;
       script = null;
       replay = null;
+      client.setScript(null);
+      client.setReplay(null);
       lockControls();
       const cleaned = cleanChallenge(input, { unclamped });
       challenge = cleaned.challenge;
       const world = buildWorld(baseXml, challenge);
-      const next = await PhysicsBody.fromXml(world.xml, world.finish);
-      if (disposed) {
-        next.dispose();
-        return;
-      }
-      await idle();
-      if (activeGhost) {
-        activeGhost.dispose();
-        activeGhost = null;
-      }
-      if (body) body.dispose();
-      body = next;
-      body.setSimParams(massScale, motorScale);
-      stage.decorateBody(next, challenge, world.goalX, world.spawnLift);
-      scanOverlay = createScanOverlay(next.root);
-      if (pinnedGhost && pinnedGhost.challengeKey === challengeKey(challenge)) activeGhost = next.createGhost();
-
-      runner = new PolicyRunner(body.mujoco, body.model, body.data, spec, infer);
-      runner.lift = world.spawnLift;
-      goalX = world.goalX;
-      slipTracker = null;
-      detector = new FallDetector(body.mujoco, body.model, body.data);
-      torsoId = body.bodyId("torso");
+      const sameGhost = pinnedGhost && pinnedGhost.challengeKey === challengeKey(challenge);
+      client.setGhostFrames(sameGhost ? pinnedGhost!.frames : null);
+      const res = await client.loadChallenge(challenge, {
+        massScale,
+        motorScale,
+        turnRate,
+        sensorDelaySteps,
+        sensorPreset,
+        showScan,
+      });
+      if (disposed) return;
+      goalX = res.goalX ?? world.goalX;
+      latestQpos = res.qpos;
       resetRobot();
       controls.setCourseModeUi(false);
       courseBuilder.setCourseState(null);
@@ -715,18 +777,16 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     }
 
     async function loadCourse(input: unknown) {
+      if (!client) return;
       setRunning(false);
       script = null;
       replay = null;
+      client.setScript(null);
+      client.setReplay(null);
       lockControls();
       const cleaned = cleanCourse(input);
       const nextCourse = cleaned.course;
       const world = buildCourseWorld(baseXml, nextCourse);
-      const next = await PhysicsBody.fromXml(world.xml, world.finish);
-      if (disposed) {
-        next.dispose();
-        return;
-      }
       activeCourse = nextCourse;
       activeCourseWorld = world;
       challenge = {
@@ -737,24 +797,18 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         seed: activeCourse.seed,
         note: activeCourse.name,
       };
-      await idle();
-      if (activeGhost) {
-        activeGhost.dispose();
-        activeGhost = null;
-      }
-      if (body) body.dispose();
-      body = next;
-      body.setSimParams(massScale, motorScale);
-      const finishZ = world.pieces[world.pieces.length - 1]?.z1 ?? 0;
-      stage.decorateBody(next, challenge, world.goalX, world.spawnLift, finishZ);
-      scanOverlay = createScanOverlay(next.root);
-
-      runner = new PolicyRunner(body.mujoco, body.model, body.data, spec, infer);
-      runner.lift = world.spawnLift;
-      goalX = world.goalX;
-      slipTracker = new FootSlipTracker(body.mujoco, body.model);
-      detector = new FallDetector(body.mujoco, body.model, body.data);
-      torsoId = body.bodyId("torso");
+      client.setGhostFrames(null);
+      const res = await client.loadCourse(nextCourse, {
+        massScale,
+        motorScale,
+        turnRate,
+        sensorDelaySteps,
+        sensorPreset,
+        showScan,
+      });
+      if (disposed) return;
+      goalX = res.goalX ?? world.goalX;
+      latestQpos = res.qpos;
       resetRobot();
       controls.setCourseModeUi(true);
       courseBuilder.setCourseState(activeCourse, cleaned.changes, cleaned.outside);
@@ -771,12 +825,19 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     });
 
     const controls = initChallengeControls({
-      stage,
+      setView: (name: CameraViewName) => {
+        document
+          .querySelectorAll("#viewGrp button")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.v === name)),
+          );
+        client?.setView(name);
+      },
+      zoom: (d: number) => client?.zoom(d),
+      setCommand: (cmd) => client?.setCommand(cmd),
       courseBuilder,
       getChallenge: () => challenge,
       getActiveCourse: () => activeCourse,
-      getBody: () => body,
-      getRunner: () => runner,
       getUnclamped: () => unclamped,
       getPolicyId: () => currentPolicy.id,
       setUnclamped: (v) => {
@@ -789,31 +850,33 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       setSimParams: (m, mo) => {
         massScale = m;
         motorScale = mo;
-        body?.setSimParams(m, mo);
+        client?.setSimParams(m, mo);
       },
       setSensorDelaySteps: (s) => {
         sensorDelaySteps = s;
-        if (runner) runner.sensorDelaySteps = s;
+        client?.setSensorDelay(s);
       },
       setSensorPreset: (preset) => {
         sensorPreset = preset;
-        if (runner) runner.setSensorPreset(preset);
+        client?.setSensorPreset(preset);
       },
       setShowScan: (on) => {
         showScan = on;
-        syncScan();
+        client?.setShowScan(on);
       },
       setStopOnFail: (on) => {
         stopOnFail = on;
+        client?.setStopOnFail(on);
       },
       setRate: (r) => {
         rate = r;
+        client?.setRate(regressionRunning ? REGRESSION_RATE : r);
         document.querySelectorAll("#rateGrp button").forEach((b) =>
           b.setAttribute("aria-pressed", String(Number((b as HTMLElement).dataset.r) === r)),
         );
       },
       onSpeedChanged: (v) => {
-        const t = Number(runner.time.toFixed(2));
+        const t = Number(snap.time.toFixed(2));
         if (speedChanges.length && speedChanges[speedChanges.length - 1].t === t)
           speedChanges[speedChanges.length - 1].speed_mps = v;
         else speedChanges.push({ t, speed_mps: v });
@@ -822,24 +885,30 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       isRoomActive: () => roomActive,
       isRunning: () => running,
       toggleGhost: () => {
-        if (!body) return;
+        if (!client) return;
         const key = challengeKey(challenge);
         if (pinnedGhost && pinnedGhost.challengeKey === key) {
           pinnedGhost = null;
-          if (activeGhost) {
-            activeGhost.dispose();
-            activeGhost = null;
-          }
+          client.setGhostFrames(null);
           updateGhostBtn();
           return;
         }
-        if (fullTrace.length < 2) return;
-        const tag = verdict ? `fell ${verdict.time.toFixed(1)}s` : finishedAt !== null ? `done ${finishedAt.toFixed(1)}s` : `${runner.time.toFixed(1)}s`;
-        pinnedGhost = { label: `${currentPolicy.id.split("-")[0]} ${tag}`, challengeKey: key, frames: fullTrace.map((f) => ({ t: f.t, q: [...f.q] })) };
-        if (activeGhost) activeGhost.dispose();
-        activeGhost = body.createGhost();
-        activeGhost.setPose(pinnedGhost.frames[0].q);
-        updateGhostBtn();
+        if (latestSteps < 4) return;
+        void client.getFullTrace().then((frames) => {
+          if (disposed || !client || frames.length < 2) return;
+          const tag = verdict
+            ? `fell ${verdict.time.toFixed(1)}s`
+            : finishedAt !== null
+              ? `done ${finishedAt.toFixed(1)}s`
+              : `${snap.time.toFixed(1)}s`;
+          pinnedGhost = {
+            label: `${currentPolicy.id.split("-")[0]} ${tag}`,
+            challengeKey: challengeKey(challenge),
+            frames,
+          };
+          client.setGhostFrames(frames);
+          updateGhostBtn();
+        });
       },
       routeHref: (search) => shell.routeHref("challenge", search),
       registerShortcuts: (handler, opts) => {
@@ -856,6 +925,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       const wasRunning = running;
       script = null;
       replay = null;
+      client?.setScript(null);
+      client?.setReplay(null);
       lockControls();
       setRunning(false);
       await idle();
@@ -882,18 +953,31 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       lockControls,
       setScript: (s) => {
         script = s;
+        client?.setScript(
+          s
+            ? {
+                speedChanges: s.record.speed_changes,
+                shoves: s.record.shoves,
+                recordTime: s.record.time,
+                recordReason: s.record.reason,
+                regression: s.regression,
+              }
+            : null,
+        );
       },
       setReplay: (r) => {
         replay = r;
+        client?.setReplay(r ? r.frames : null, r?.rate ?? 1);
       },
       clearVerdictState: () => {
         verdict = null;
         finishedAt = null;
         timedOutAt = null;
       },
-      getRunSnapshot: () => ({ verdict, finishedAt, timedOutAt, x: body!.data.qpos[0], time: runner.time }),
+      getRunSnapshot: () => ({ verdict, finishedAt, timedOutAt, x: snap.x, time: snap.time }),
       setRegressionRunning: (on) => {
         regressionRunning = on;
+        client?.setRate(on ? REGRESSION_RATE : rate);
       },
       isRegressionRunning: () => regressionRunning,
     });
@@ -908,6 +992,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     $("reset").onclick = () => {
       script = null;
       replay = null;
+      client?.setScript(null);
+      client?.setReplay(null);
       lockControls();
       resetRobot();
     };
@@ -918,15 +1004,15 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         pushBannerUntil = performance.now() + 900;
         return;
       }
-      if (shoveLeft > 0 || runner.time < nextShoveAllowed) {
-        pushBannerText = `Cooldown ${Math.max(0.1, nextShoveAllowed - runner.time).toFixed(1)} s`;
+      if (snap.time < nextShoveAllowed) {
+        pushBannerText = `Cooldown ${Math.max(0.1, nextShoveAllowed - snap.time).toFixed(1)} s`;
         pushBannerUntil = performance.now() + 650;
         return;
       }
-      shoveLeft = SHOVE_DECISIONS;
-      lastShove = runner.time;
-      nextShoveAllowed = runner.time + SHOVE_COOLDOWN_S;
-      shoves.push({ t: Number(runner.time.toFixed(2)), force_n: SHOVE_FORCE_N });
+      client?.shove(SHOVE_FORCE_N, SHOVE_DECISIONS);
+      lastShove = snap.time;
+      nextShoveAllowed = snap.time + SHOVE_COOLDOWN_S;
+      shoves.push({ t: Number(snap.time.toFixed(2)), force_n: SHOVE_FORCE_N });
       pushBannerText = "Shoved";
       pushBannerUntil = performance.now() + 550;
     };
@@ -938,85 +1024,6 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       tele.draw();
     };
 
-    function applyScript() {
-      if (!script) return;
-      const rec = script.record;
-      const t = runner.time + 1e-6;
-      while (script.speedIdx < rec.speed_changes.length && rec.speed_changes[script.speedIdx].t <= t) {
-        const v = rec.speed_changes[script.speedIdx++].speed_mps;
-        challenge.speed_mps = v;
-        if (activeCourse) {
-          activeCourse.speed_mps = v;
-          courseBuilder.setSpeed(v);
-        }
-        runner.command[0] = v;
-        controls.syncSpeed();
-      }
-      while (script.shoveIdx < rec.shoves.length && rec.shoves[script.shoveIdx].t <= t) {
-        const sh = rec.shoves[script.shoveIdx++];
-        shoveLeft = SHOVE_DECISIONS;
-        lastShove = runner.time;
-        shoves.push({ ...sh });
-      }
-    }
-
-    async function catchUp() {
-      if (!body) return;
-      busy = true;
-      try {
-        while (running && !disposed && owed >= POLICY_DT) {
-          owed -= POLICY_DT;
-          if (script) applyScript();
-          body.data.xfrc_applied[6 * torsoId] = shoveLeft > 0 ? SHOVE_FORCE_N : 0;
-          if (shoveLeft > 0) shoveLeft--;
-          slipTracker?.capturePrev(body.data);
-          await runner.decide();
-          if (disposed) return;
-          slipTracker?.recordStep(body.model, body.data, runner.time, POLICY_DT);
-          steps++;
-          const qSnap = Array.from<number>(body.data.qpos.slice(0, body.model.nq));
-          trace.push({ t: runner.time, q: qSnap });
-          if (steps % 2 === 0 && fullTrace.length < 3000) fullTrace.push({ t: runner.time, q: qSnap });
-          while (trace.length > 1 && trace[0].t < runner.time - TRACE_SECONDS - 1e-6) trace.shift();
-          const s = runner.status();
-          const hadVerdict = verdict !== null;
-          const hadFinish = finishedAt !== null;
-          if (!verdict) {
-            verdict = detector.check(runner.time, s.upright, s.height, challenge.speed_mps);
-            if (verdict && !script) addCrash(verdict);
-          }
-          if (goalX !== null && finishedAt === null && body.data.qpos[0] >= goalX) finishedAt = runner.time;
-          const hadTimeout = timedOutAt !== null;
-          if (activeCourse && !verdict && finishedAt === null && timedOutAt === null && timeLimit !== null && runner.time >= timeLimit) {
-            timedOutAt = runner.time;
-          }
-          if (steps % SAMPLE_EVERY === 0 || (!hadVerdict && verdict) || (!hadFinish && finishedAt !== null) || (!hadTimeout && timedOutAt !== null)) {
-            tele.push(0, runner.time, Math.max(0, body.data.qpos[0]), s.upright);
-          }
-          if (!hadVerdict && verdict) tele.end(0, verdict.time, "fell");
-          else if (!hadFinish && !verdict && finishedAt !== null) tele.end(0, finishedAt, "done");
-          else if (!hadTimeout && timedOutAt !== null) tele.end(0, timedOutAt, "fell");
-          if (script && !script.regression && script.matched === null) {
-            if (verdict) script.matched = verdict.reason === script.record.reason && Math.abs(verdict.time - script.record.time) < 0.05;
-            else if (finishedAt !== null || runner.time > script.record.time + 3) script.matched = false;
-          }
-          if ((verdict && (stopOnFail || script)) || finishedAt !== null || timedOutAt !== null || (script && script.matched !== null)) {
-            setRunning(false);
-            body.data.xfrc_applied.fill(0);
-          }
-        }
-        body.redraw();
-        syncScan();
-        updateGhostBtn();
-      } catch (e) {
-        setRunning(false);
-        $("status").textContent = `ERROR: ${e}`;
-        document.title = "ERROR";
-      } finally {
-        busy = false;
-      }
-    }
-
     warmAi();
     const link = parseShare(shell.routeSearch());
     const linkedPolicy = manifest.versions.find((v) => v.id === link?.policy);
@@ -1026,7 +1033,11 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     if (disposed) return cleanup;
 
     policySel.value = startPolicy.id;
-    stage.setView("angle");
+    client.setView("angle");
+    document
+      .querySelectorAll("#viewGrp button")
+      .forEach((b) => b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.v === "angle")));
+
     const linkNotes =
       link?.policy && !linkedPolicy
         ? [`this link asks for policy "${link.policy}", which is not in this app, so ${startPolicy.label} is used`]
@@ -1048,8 +1059,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
     if (disposed) return cleanup;
 
     (window as unknown as { __app: unknown }).__app = {
-      get runner() { return runner; },
-      get body() { return body; },
+      get runner() { return { time: snap.time }; },
+      get body() { return { data: { qpos: latestQpos } }; },
       get challenge() { return challenge; },
       get activeCourse() { return activeCourse; },
       get activeCourseWorld() { return activeCourseWorld; },
@@ -1058,16 +1069,15 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       get finishedAt() { return finishedAt; },
       get timedOutAt() { return timedOutAt; },
       get timeLimit() { return timeLimit; },
-      get detector() { return detector; },
       get goalX() { return goalX; },
       get policy() { return currentPolicy; },
       get crashes() { return shell.crashes.list(); },
       get script() { return script; },
       get replay() { return replay; },
+      get workerInfo() { return { shared: client?.shared, offscreen: client?.offscreen, backend: client?.backend }; },
       loadCourse,
       watchCrash: crashUi.watchCrash,
       rerunCrash: crashUi.rerunCrash,
-      addCrash,
       exportText: () => shell.crashes.exportText(),
     };
 
@@ -1085,41 +1095,27 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         if (roomActive) {
           setRunning(false);
           replay = null;
+          client?.setReplay(null);
+        } else if (client?.backend) {
+          shell.setInferenceBadge({
+            backend: client.backend,
+            shared: client.shared,
+            offscreen: client.offscreen,
+          });
         }
       },
       { signal: ac.signal },
     );
 
-    let last = performance.now();
-    stage.renderer.setAnimationLoop((now) => {
-      if (disposed || !body) return;
-      const dt = (now - last) / 1000;
-      last = now;
+    const uiLoop = (now: number) => {
+      if (disposed || !client) return;
+      rafId = requestAnimationFrame(uiLoop);
       if (roomActive) return;
-      if (running && !busy) {
-        const k = regressionRunning ? REGRESSION_RATE : rate;
-        owed = Math.min(owed + dt * k, 0.1 * k);
-        void catchUp();
-      }
-      if (replay) {
-        const first = replay.frames[0].t;
-        const elapsed = first + ((now - replay.startedAt) / 1000) * replay.rate;
-        let k = 0;
-        while (k < replay.frames.length - 1 && replay.frames[k + 1].t <= elapsed) k++;
-        body.data.qpos.set(replay.frames[k].q);
-        body.data.qvel.fill(0);
-        body.mujoco.mj_forward(body.model, body.data);
-        body.redraw();
-      }
-      if (activeGhost && pinnedGhost?.frames.length && !replay) {
-        const frames = pinnedGhost.frames;
-        let k = 0;
-        while (k < frames.length - 1 && frames[k + 1].t <= runner.time) k++;
-        activeGhost.setPose(frames[k].q);
-      }
+      client.tickCamera(now);
+      drainWorkerRing();
+      updateGhostBtn();
       telemetry.paintUi({
-        body,
-        runner,
+        sim: snap,
         challenge,
         activeCourse,
         activeCourseWorld,
@@ -1140,8 +1136,8 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
         runLabel: runLabel(),
       });
       tele.draw();
-      stage.renderFrame(now, body.data.qpos);
-    });
+    };
+    rafId = requestAnimationFrame(uiLoop);
 
     finishBoot();
     document.documentElement.dataset.ready = "1";

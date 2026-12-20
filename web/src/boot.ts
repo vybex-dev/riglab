@@ -62,6 +62,17 @@ export function markPartCached(part: Part) {
   paint();
 }
 
+/** Update progress for a part loaded inside a Web Worker. */
+export function reportPartProgress(part: Part, loadedBytes: number, totalBytes: number, isDone: boolean) {
+  started.add(part);
+  if (totalBytes > PARTS[part].total) PARTS[part].total = totalBytes;
+  loaded[part] = loadedBytes;
+  done[part] = isDone;
+  partState(part, isDone ? "ok" : "on");
+  if (!isDone) say("Loading " + PARTS[part].label);
+  paint();
+}
+
 /** Download one runtime/policy binary and count its bytes toward the walk. */
 export async function loadBinary(part: Part, url: string): Promise<Uint8Array> {
   started.add(part);

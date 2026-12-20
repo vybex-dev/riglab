@@ -10,7 +10,7 @@ import {
 import { copyText } from "./shareLink.ts";
 import { AiError, askAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
-import { VIEW_NAMES, type ViewName } from "./compareStage.ts";
+import { CAMERA_VIEW_NAMES, type CameraViewName } from "./orbitCamera.ts";
 import { $, type Lane } from "./compareLane.ts";
 import type { ShortcutOptions } from "./shell.ts";
 
@@ -226,7 +226,7 @@ export function initCompareControls(deps: CompareControlsDeps) {
     deps.setSpeed(s);
     deps.getChallenge().speed_mps = s;
     syncSpeed();
-    deps.lanes.forEach((l) => l.runner && (l.runner.command[0] = s));
+    deps.lanes.forEach((l) => l.setSpeed(s));
     $<HTMLTextAreaElement>("json").value = JSON.stringify(deps.getChallenge());
   };
 
@@ -331,7 +331,7 @@ export function initCompareControls(deps: CompareControlsDeps) {
     .querySelectorAll<HTMLButtonElement>("#rateGrp button")
     .forEach((b) => (b.onclick = () => deps.setRate(Number(b.dataset.r))));
 
-  function setView(v: ViewName) {
+  function setView(v: CameraViewName) {
     document
       .querySelectorAll("#viewGrp button")
       .forEach((x) =>
@@ -341,19 +341,15 @@ export function initCompareControls(deps: CompareControlsDeps) {
   }
   document
     .querySelectorAll<HTMLButtonElement>("#viewGrp button")
-    .forEach((b) => (b.onclick = () => setView(b.dataset.v as ViewName)));
+    .forEach((b) => (b.onclick = () => setView(b.dataset.v as CameraViewName)));
   $("link").onclick = () => deps.setLinked(!deps.getLinked());
   $<HTMLInputElement>("showScan").onchange = () => {
-    deps.setShowScan($<HTMLInputElement>("showScan").checked);
-    deps.lanes.forEach((l) => l.syncScan());
+    const show = $<HTMLInputElement>("showScan").checked;
+    deps.setShowScan(show);
+    deps.lanes.forEach((l) => l.setShowScan(show));
   };
 
-  const zoom = (d: number) =>
-    deps.lanes.forEach((l) =>
-      l.renderer.domElement.dispatchEvent(
-        new WheelEvent("wheel", { deltaY: d * 240, bubbles: true, cancelable: true }),
-      ),
-    );
+  const zoom = (d: number) => deps.lanes.forEach((l) => l.zoom(d));
   for (const [id, d] of [
     ["zoomIn", -1],
     ["zoomOut", 1],
@@ -379,7 +375,7 @@ export function initCompareControls(deps: CompareControlsDeps) {
     else if (k === "l") deps.setLinked(!deps.getLinked());
     else if (k === "+" || k === "=") zoom(-1);
     else if (k === "-") zoom(1);
-    else if (/^[1-5]$/.test(k)) setView(VIEW_NAMES[Number(k) - 1]);
+    else if (/^[1-5]$/.test(k)) setView(CAMERA_VIEW_NAMES[Number(k) - 1]);
   });
 
   return { showChallenge, setView };

@@ -9,13 +9,10 @@ import {
 import { MAX_SHARE_URL, copyText, queryFor } from "./shareLink.ts";
 import type { Course } from "./course.ts";
 import type { CourseBuilder } from "./courseBuilder.ts";
-import type { PhysicsBody } from "./physicsBody.ts";
-import type { PolicyRunner } from "./policyRunner.ts";
 import type { SensorPreset } from "./sensorModel.ts";
 import { AiError, askAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
-import { VIEW_NAMES, type ViewName } from "./compareStage.ts";
-import type { ChallengeStage } from "./challengeStage.ts";
+import { CAMERA_VIEW_NAMES, type CameraViewName } from "./orbitCamera.ts";
 import type { ShortcutOptions } from "./shell.ts";
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -46,12 +43,12 @@ export const paintRange = (input: HTMLInputElement) => {
 };
 
 export type ChallengeControlsDeps = {
-  stage: ChallengeStage;
+  setView: (v: CameraViewName) => void;
+  zoom: (d: number) => void;
+  setCommand: (cmd: { speed?: number; turnRate?: number }) => void;
   courseBuilder: CourseBuilder;
   getChallenge: () => Challenge;
   getActiveCourse: () => Course | null;
-  getBody: () => PhysicsBody | undefined;
-  getRunner: () => PolicyRunner | undefined;
   getUnclamped: () => boolean;
   getPolicyId: () => string;
   setUnclamped: (v: boolean) => void;
@@ -134,8 +131,7 @@ export function initChallengeControls(deps: ChallengeControlsDeps) {
       deps.courseBuilder.setSpeed(v);
     }
     syncSpeed();
-    const runner = deps.getRunner();
-    if (runner) runner.command[0] = v;
+    deps.setCommand({ speed: v });
     deps.onSpeedChanged(v);
     $<HTMLTextAreaElement>("json").value = JSON.stringify(course ?? challenge);
   };
@@ -152,8 +148,7 @@ export function initChallengeControls(deps: ChallengeControlsDeps) {
     const tr = Number(turnInput.value);
     deps.setTurnRate(tr);
     syncTurn();
-    const runner = deps.getRunner();
-    if (runner) runner.command[2] = tr;
+    deps.setCommand({ turnRate: tr });
   };
 
   const presetSel = $<HTMLSelectElement>("preset");
@@ -388,14 +383,14 @@ export function initChallengeControls(deps: ChallengeControlsDeps) {
 
   $("ghostBtn").onclick = () => deps.toggleGhost();
   document.querySelectorAll<HTMLButtonElement>("#rateGrp button").forEach((b) => (b.onclick = () => deps.setRate(Number(b.dataset.r))));
-  document.querySelectorAll<HTMLButtonElement>("#viewGrp button").forEach((b) => (b.onclick = () => deps.stage.setView(b.dataset.v as ViewName)));
+  document.querySelectorAll<HTMLButtonElement>("#viewGrp button").forEach((b) => (b.onclick = () => deps.setView(b.dataset.v as CameraViewName)));
   for (const [id, d] of [["zoomIn", -1], ["zoomOut", 1]] as const) {
     let t: number;
     const b = $(id);
     b.onpointerdown = (e) => {
       e.preventDefault();
-      deps.stage.zoom(d);
-      t = window.setInterval(() => deps.stage.zoom(d), 70);
+      deps.zoom(d);
+      t = window.setInterval(() => deps.zoom(d), 70);
     };
     ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => clearInterval(t)));
   }
@@ -437,8 +432,7 @@ export function initChallengeControls(deps: ChallengeControlsDeps) {
           const nextTurn = phrase.includes("left") ? 0.4 : phrase.includes("right") ? -0.4 : 0;
           deps.setTurnRate(nextTurn);
           syncTurn();
-          const runner = deps.getRunner();
-          if (runner) runner.command[2] = nextTurn;
+          deps.setCommand({ turnRate: nextTurn });
         } else if (phrase.includes("shove") || phrase.includes("push")) {
           $("shove").click();
         } else if (phrase.includes("reset")) {
@@ -471,17 +465,16 @@ export function initChallengeControls(deps: ChallengeControlsDeps) {
         const next = Math.max(-0.5, Math.min(0.5, Number((deps.getTurnRate() + delta).toFixed(1))));
         deps.setTurnRate(next);
         syncTurn();
-        const runner = deps.getRunner();
-        if (runner) runner.command[2] = next;
+        deps.setCommand({ turnRate: next });
       } else if (k === "arrowup" || k === "arrowdown") {
         e.preventDefault();
         const c = deps.getChallenge();
         const delta = k === "arrowup" ? 0.1 : -0.1;
         c.speed_mps = Math.max(0, Math.min(Number(speedInput.max), Number((c.speed_mps + delta).toFixed(1))));
         speedInput.dispatchEvent(new Event("input"));
-      } else if (k === "+" || k === "=") deps.stage.zoom(-1);
-      else if (k === "-") deps.stage.zoom(1);
-      else if (/^[1-5]$/.test(k)) deps.stage.setView(VIEW_NAMES[Number(k) - 1]);
+      } else if (k === "+" || k === "=") deps.zoom(-1);
+      else if (k === "-") deps.zoom(1);
+      else if (/^[1-5]$/.test(k)) deps.setView(CAMERA_VIEW_NAMES[Number(k) - 1]);
     },
     { shouldIgnore: () => deps.isRoomActive() },
   );

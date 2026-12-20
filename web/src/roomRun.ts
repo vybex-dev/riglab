@@ -2,8 +2,9 @@
 // for the tab switch and loads the real tab (roomApp.ts, with three.js, MuJoCo and the policy) the first
 // time it is opened. Leaving the tab closes it completely; opening it again starts fresh.
 import type { RoomApp } from "./roomApp.ts";
+import type { OrtBackend } from "./ortEp.ts";
 
-export function mountRoomTab(): () => Promise<void> {
+export function mountRoomTab(onEp?: (info: { backend: OrtBackend }) => void): () => Promise<void> {
   let app: RoomApp | null = null;
   let chain: Promise<void> = Promise.resolve(); // open/close one at a time, in order
   let current = "single";
@@ -16,7 +17,7 @@ export function mountRoomTab(): () => Promise<void> {
           const { startRoomApp } = await import("./roomApp.ts");
           // The person may have left the tab or route while it was loading: check before showing anything.
           if (disposed || current !== "room") return;
-          app = await startRoomApp();
+          app = await startRoomApp(onEp);
           if (disposed || current !== "room") {
             const a = app;
             app = null;
