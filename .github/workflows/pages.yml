@@ -46,6 +46,7 @@ jobs:
           # Optional. The riglab-og worker's address (repo Settings > Variables > SHARE_ORIGIN).
           # When set, "Copy link" copies a link that unfolds into a preview card in chat apps.
           VITE_SHARE_ORIGIN: ${{ vars.SHARE_ORIGIN }}
+          VITE_TURNSTILE_SITEKEY: ${{ vars.TURNSTILE_SITEKEY }}
         run: npm run build
       - name: Install docs
         working-directory: docs
