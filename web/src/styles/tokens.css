@@ -1,0 +1,49 @@
+/* ------------------------------------------------------------------
+   riglab design tokens — single source of truth across landing & tools.
+   Paper/ink/oxide/draft-green palette plus tool-surface accents.
+   ------------------------------------------------------------------ */
+:root {
+  /* Paper & Ink (editorial surface) */
+  --paper: #eef0f1;
+  --lift: #f8f9f9;
+  --ink: #0d1013;
+  --slate: #1b2128;
+  --graphite: #566069;
+  --mist: #aab3bb;
+  --rule: #c9cfd3;
+
+  /* Tool surface */
+  --bg: #eceff2;
+  --panel: #fbfcfd;
+  --raise: #fff;
+  --ink-tool: #0b1117;
+  --ink2: #2a323b;
+  --steel: #5d6874;
+  --mist-tool: #8b95a0;
+  --line: #d8dde2;
+  --line2: #e6eaed;
+
+  /* Semantic signal & lane colours */
+  --scan: #2f6fe4;
+  --signal: #f2600c; /* oxide */
+  --a: #0b1117;
+  --b: #2f6fe4;
+  --ok: #14804a; /* draft green */
+  --fall: #c0281d;
+  --adjust: #8f5600;
+
+  /* Layout & typography */
+  --gutter: clamp(20px, 4vw, 56px);
+  --max: 1320px;
+  --nav: 64px;
+  --rail: 316px;
+  --log-rail: 296px;
+  --bar: 54px;
+  --foot: 32px;
+  --r: 4px;
+  --r-tool: 10px;
+  --rs: 7px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --font: "Archivo", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --num: "Archivo", -apple-system, "Segoe UI", sans-serif;
+}

@@ -81,13 +81,36 @@ function entryFiles(html) {
   return [...out];
 }
 
-function measureRoute(name) {
-  const htmlRel = `${name}.html`;
+function mapDepsForChunk(indexJsText, chunkName) {
+  const m = /__vite__mapDeps=\(i,m=__vite__mapDeps,d=\(m\.f\|\|\(m\.f=(\[[^\]]+\])\)\)\)=>/.exec(indexJsText);
+  if (!m) return [];
+  const table = JSON.parse(m[1]);
+  const escaped = chunkName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const callRe = new RegExp(`import\\(["'\`]\\./${escaped}["'\`]\\),__vite__mapDeps\\((\\[[^\\]]+\\])\\)`);
+  const call = callRe.exec(indexJsText);
+  if (!call) return [];
+  const indices = JSON.parse(call[1]);
+  return indices.map((idx) => table[idx]).filter(Boolean);
+}
+
+function measureRoute(name, cfg) {
+  const htmlRel = cfg.entry_chunk ? "index.html" : `${name}.html`;
   const html = read(htmlRel);
   const counted = new Map(); // file -> gz bytes
   counted.set(htmlRel, html.gz);
   const lazy = new Map();
   const queue = entryFiles(html.text);
+  const indexEntryJs = queue.find((r) => r.endsWith(".js"));
+  if (cfg.entry_chunk) {
+    const assetsDir = join(distDir, "assets");
+    const prefix = `${cfg.entry_chunk}-`;
+    const entryJs = readdirSync(assetsDir).find((f) => f.startsWith(prefix) && f.endsWith(".js"));
+    if (!entryJs) throw new Error(`No lazy chunk starting with ${prefix} found in dist/assets/`);
+    queue.push(`assets/${entryJs}`);
+    if (indexEntryJs) {
+      for (const dep of mapDepsForChunk(read(indexEntryJs).text, entryJs)) queue.push(dep);
+    }
+  }
   while (queue.length) {
     const rel = queue.shift();
     if (counted.has(rel)) continue;
@@ -98,6 +121,7 @@ function measureRoute(name) {
   }
   for (const rel of counted.keys()) {
     if (!rel.endsWith(".js")) continue;
+    if (cfg.entry_chunk && rel === indexEntryJs) continue; // shell loader imports the other routes lazily
     for (const m of read(rel).text.matchAll(DYNAMIC_IMPORT)) {
       const lz = `assets/${m[1]}`;
       if (!counted.has(lz) && existsSync(join(distDir, lz))) lazy.set(lz, read(lz).gz);
@@ -114,11 +138,12 @@ const rows = [];
 const report = { unit: "gzip bytes", routes: {} };
 
 for (const [name, cfg] of Object.entries(budget.routes)) {
-  if (!existsSync(join(distDir, `${name}.html`))) {
-    failures.push(`${name}: dist/${name}.html does not exist (route removed? update bundle-budget.json)`);
+  const htmlFile = cfg.entry_chunk ? "index.html" : `${name}.html`;
+  if (!existsSync(join(distDir, htmlFile))) {
+    failures.push(`${name}: dist/${htmlFile} does not exist (route removed? update bundle-budget.json)`);
     continue;
   }
-  const r = measureRoute(name);
+  const r = measureRoute(name, cfg);
   const notes = [];
   let status = "ok";
 

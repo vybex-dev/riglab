@@ -4,9 +4,9 @@
       "staticDistDir": "./dist",
       "url": [
         "http://localhost/index.html",
-        "http://localhost/challenge.html",
-        "http://localhost/compare.html",
-        "http://localhost/agent.html"
+        "http://localhost/index.html#/challenge",
+        "http://localhost/index.html#/compare",
+        "http://localhost/index.html#/agent"
       ],
       "numberOfRuns": 3,
       "settings": {
@@ -26,7 +26,7 @@
     "assert": {
       "assertMatrix": [
         {
-          "matchingUrlPattern": ".*/(index|challenge|compare|agent)\\.html$",
+          "matchingUrlPattern": ".*/index\\.html(#/(challenge|compare|agent))?$",
           "aggregationMethod": "median",
           "assertions": {
             "categories:accessibility": [
@@ -74,7 +74,7 @@
           }
         },
         {
-          "matchingUrlPattern": ".*/(challenge|compare|agent)\\.html$",
+          "matchingUrlPattern": ".*/index\\.html#/(challenge|compare|agent)$",
           "aggregationMethod": "median",
           "assertions": {
             "categories:performance": [

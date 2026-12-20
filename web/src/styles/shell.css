@@ -1,0 +1,425 @@
+/* Shared app shell layout, typography, header, footer, and tool-chrome primitives. */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 2px solid var(--scan);
+  outline-offset: 2px;
+}
+
+/* ---- Route body modes ---- */
+body[data-route="landing"] {
+  height: auto;
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 17px/1.6 var(--font);
+  font-stretch: 100%;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body.route-tool {
+  display: grid;
+  grid-template-rows: var(--bar) minmax(0, 1fr) var(--foot);
+  background: var(--bg);
+  color: var(--ink-tool);
+  font: 400 13.5px/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  --r: var(--r-tool);
+  --ink: var(--ink-tool);
+}
+
+body.route-tool #app {
+  display: contents;
+}
+
+body.route-tool button,
+body.route-tool select,
+body.route-tool input,
+body.route-tool textarea {
+  font: inherit;
+  color: inherit;
+}
+
+/* ---- Tool top bar ---- */
+.route-tool .bar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.route-tool .bar .tool {
+  color: var(--steel);
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+  font-weight: 500;
+}
+
+.route-tool .bar .sp {
+  flex: 1;
+}
+
+.route-tool .bar a.l {
+  color: var(--steel);
+  text-decoration: none;
+}
+
+.route-tool .bar a.l:hover,
+.route-tool .bar a.l[aria-current="page"] {
+  color: var(--ink);
+}
+
+.route-tool .bar a.l[aria-current="page"] {
+  font-weight: 600;
+}
+
+.route-tool .brand {
+  display: block;
+  line-height: 0;
+  flex: none;
+}
+
+/* ---- Shared tool controls ---- */
+.route-tool .btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.route-tool .btn:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.route-tool .btn.solid {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.route-tool .btn.solid:hover:not(:disabled) {
+  background: #2a3138;
+}
+
+.route-tool .btn.sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+.route-tool a.btn {
+  text-decoration: none;
+}
+
+.route-tool button:disabled,
+.route-tool select:disabled,
+.route-tool input:disabled,
+.route-tool textarea:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.route-tool select,
+.route-tool textarea,
+.route-tool input[type="number"],
+.route-tool input[type="text"] {
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+}
+
+.route-tool select {
+  height: 34px;
+  padding: 0 30px 0 10px;
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%235d6874' stroke-width='1.6'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  cursor: pointer;
+}
+
+.route-tool select:hover:not(:disabled) {
+  border-color: var(--mist-tool);
+}
+
+.route-tool textarea {
+  width: 100%;
+  padding: 8px 10px;
+  resize: vertical;
+  min-height: 58px;
+  line-height: 1.4;
+}
+
+.route-tool input[type="number"],
+.route-tool input[type="text"] {
+  height: 30px;
+  padding: 0 9px;
+  width: 100%;
+}
+
+.route-tool input::placeholder,
+.route-tool textarea::placeholder {
+  color: var(--mist-tool);
+}
+
+.route-tool input[type="checkbox"] {
+  accent-color: var(--ink);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+}
+
+/* segmented choice chips */
+.route-tool .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.route-tool .chips button {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.route-tool .chips.tight {
+  gap: 4px;
+}
+
+.route-tool .chips.tight button {
+  padding: 0 7px;
+  font-size: 12.5px;
+}
+
+.route-tool .chips button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.route-tool .btn.tog[aria-pressed="true"],
+.route-tool .chips button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* sliders */
+.route-tool input[type="range"] {
+  --p: 50%;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.route-tool input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--ink) var(--p), var(--line) var(--p));
+}
+
+.route-tool input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--ink);
+  box-shadow: 0 1px 3px rgba(11, 17, 23, 0.25);
+}
+
+.route-tool input[type="range"]::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.route-tool input[type="range"]::-moz-range-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.route-tool input[type="range"]::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--ink);
+}
+
+.route-tool input[type="range"]:disabled {
+  cursor: default;
+}
+
+/* ---- Tool keyboard bar & footer ---- */
+.route-tool .keys {
+  margin: 0;
+  padding: 11px 20px;
+  border-top: 1px solid var(--line2);
+  font-size: 12px;
+  color: var(--steel);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.route-tool kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--raise);
+  font: 600 11px/16px var(--num);
+  text-align: center;
+  color: var(--ink);
+}
+
+.route-tool .foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12.5px;
+  color: var(--steel);
+}
+
+.route-tool .foot .fr {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+}
+
+.route-tool .foot a {
+  text-decoration: none;
+}
+
+.powered-by-vybex {
+  text-decoration: none;
+  color: var(--steel);
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.powered-by-vybex:hover {
+  color: var(--ink);
+}
+
+.pbv-wordmark {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #6d4aff;
+}
+
+@keyframes vybex-holo-shift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@supports (color: oklch(0.5 0.1 100)) {
+  .pbv-wordmark {
+    background-image: linear-gradient(
+      135deg,
+      oklch(0.65 0.22 295) 0%,
+      oklch(0.72 0.22 340) 30%,
+      oklch(0.85 0.16 200) 60%,
+      oklch(0.88 0.18 130) 100%
+    );
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: vybex-holo-shift 8s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-tool * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media (max-width: 980px) {
+  body.route-tool {
+    height: auto;
+    display: block;
+    overflow: auto;
+  }
+  .route-tool .bar {
+    height: var(--bar);
+  }
+  .route-tool .foot > span:first-child {
+    display: none;
+  }
+  .route-tool .foot {
+    justify-content: flex-end;
+    height: 44px;
+  }
+}

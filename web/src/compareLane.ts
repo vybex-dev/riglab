@@ -69,6 +69,7 @@ export class Lane {
     null;
   private readonly el = new Map<string, HTMLElement>();
   private readonly ctx: LaneContext;
+  private readonly ro: ResizeObserver;
 
   constructor(view: HTMLElement, key: string, idx: number, ctx: LaneContext) {
     this.view = view;
@@ -107,7 +108,8 @@ export class Lane {
       this.tween = null; // the person takes over the camera
       this.ctx.onLeaderChange(this.idx); // and this lane leads when the cameras are linked
     });
-    new ResizeObserver(() => this.fit()).observe(view);
+    this.ro = new ResizeObserver(() => this.fit());
+    this.ro.observe(view);
     this.fit();
     for (const id of [
       "state",
@@ -326,6 +328,15 @@ export class Lane {
     this.sun.position.copy(target).add(new THREE.Vector3(2.4, 5, 3));
     this.renderer.render(this.scene, this.camera);
     return this.offset();
+  }
+
+  dispose() {
+    this.ro.disconnect();
+    this.body?.dispose();
+    this.body = undefined;
+    this.controls.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
   }
 }
 

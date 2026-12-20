@@ -12,6 +12,7 @@ import { AiError, askAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import { VIEW_NAMES, type ViewName } from "./compareStage.ts";
 import { $, type Lane } from "./compareLane.ts";
+import type { ShortcutOptions } from "./shell.ts";
 
 type Slider = {
   key: keyof Challenge;
@@ -60,6 +61,8 @@ export type CompareControlsDeps = {
   onRunClick: () => void;
   onResetClick: () => void;
   onShoveClick: () => void;
+  routeHref: (search?: string) => string;
+  registerShortcuts: (handler: (e: KeyboardEvent) => void, opts?: ShortcutOptions) => () => void;
 };
 
 export function initCompareControls(deps: CompareControlsDeps) {
@@ -314,7 +317,7 @@ export function initCompareControls(deps: CompareControlsDeps) {
     const query = challengeToQuery(deps.getChallenge(), deps.getUnclamped(), {
       policies: [pick("selA"), pick("selB")],
     });
-    const url = `${location.origin}${location.pathname}${query}`;
+    const url = `${location.origin}${deps.routeHref(query)}`;
     const ok = await copyText(url);
     $("shareNote").textContent = ok
       ? "Share link copied. It includes the challenge and both selected policies."
@@ -366,15 +369,8 @@ export function initCompareControls(deps: CompareControlsDeps) {
       b.addEventListener(ev, () => clearInterval(t)),
     );
   }
-  addEventListener("keydown", (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || $("results").hasAttribute("open"))
-      return;
-    const tag = document.activeElement?.tagName ?? "";
+  deps.registerShortcuts((e) => {
     const k = e.key.toLowerCase();
-    if (tag === "TEXTAREA" || tag === "SELECT") return;
-    if (tag === "INPUT" && (document.activeElement as HTMLInputElement).type !== "range")
-      return;
-    if (tag === "BUTTON" && (k === " " || k === "enter")) return;
     if (k === " ") {
       e.preventDefault();
       $("run").click();

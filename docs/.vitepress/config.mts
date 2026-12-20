@@ -20,7 +20,7 @@ export default defineConfig({
     siteTitle: false,
     search: { provider: "local" },
     nav: [
-      { text: "Live demo", link: "https://vybex-dev.github.io/riglab/challenge.html" },
+      { text: "Live demo", link: "https://vybex-dev.github.io/riglab/#/challenge" },
       { text: "Getting started", link: "/getting-started" },
       { text: "Share links", link: "/share-links" },
       { text: "Results", link: "/results" },

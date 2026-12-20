@@ -1,9 +1,9 @@
 {
   "_about": "Written by `npm run budget:baseline`. Gzip bytes per route at the last accepted build. Commit it with the change that moved it.",
   "routes": {
-    "index": 13607,
-    "challenge": 276353,
-    "compare": 255818,
-    "agent": 258794
+    "index": 23988,
+    "challenge": 264762,
+    "compare": 245326,
+    "agent": 249316
   }
 }

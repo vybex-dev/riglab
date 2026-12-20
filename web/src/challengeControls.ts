@@ -16,6 +16,7 @@ import { AiError, askAi } from "./askAi.ts";
 import { challengeFromAnswer, type AiAnswer } from "./aiChallenge.ts";
 import { VIEW_NAMES, type ViewName } from "./compareStage.ts";
 import type { ChallengeStage } from "./challengeStage.ts";
+import type { ShortcutOptions } from "./shell.ts";
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -67,6 +68,8 @@ export type ChallengeControlsDeps = {
   isRoomActive: () => boolean;
   isRunning: () => boolean;
   toggleGhost: () => void;
+  routeHref: (search?: string) => string;
+  registerShortcuts: (handler: (e: KeyboardEvent) => void, opts?: ShortcutOptions) => () => void;
 };
 
 export function initChallengeControls(deps: ChallengeControlsDeps) {
@@ -315,12 +318,14 @@ export function initChallengeControls(deps: ChallengeControlsDeps) {
   // One link for everything on screen: the course if one is loaded (otherwise the challenge),
   // plus the policy that is selected. Both "Share link" buttons use it.
   const shareUrl = () =>
-    `${location.origin}${location.pathname}${queryFor({
-      course: deps.getActiveCourse(),
-      challenge: deps.getChallenge(),
-      unclamped: deps.getUnclamped(),
-      policy: deps.getPolicyId(),
-    })}`;
+    `${location.origin}${deps.routeHref(
+      queryFor({
+        course: deps.getActiveCourse(),
+        challenge: deps.getChallenge(),
+        unclamped: deps.getUnclamped(),
+        policy: deps.getPolicyId(),
+      }),
+    )}`;
   let flashTimer = 0;
   const copyShareLink = async (btn: HTMLButtonElement) => {
     const url = shareUrl();
@@ -452,37 +457,34 @@ export function initChallengeControls(deps: ChallengeControlsDeps) {
     };
   }
 
-  addEventListener("keydown", (e) => {
-    if (deps.isRoomActive()) return;
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const tag = document.activeElement?.tagName ?? "";
-    const k = e.key.toLowerCase();
-    if (tag === "TEXTAREA" || tag === "SELECT") return;
-    if (tag === "INPUT" && (document.activeElement as HTMLInputElement).type !== "range") return;
-    if (tag === "BUTTON" && (k === " " || k === "enter")) return;
-    if (k === " ") {
-      e.preventDefault();
-      $("run").click();
-    } else if (k === "r") $("reset").click();
-    else if (k === "s") $("shove").click();
-    else if (k === "arrowleft" || k === "arrowright") {
-      e.preventDefault();
-      const delta = k === "arrowleft" ? 0.1 : -0.1;
-      const next = Math.max(-0.5, Math.min(0.5, Number((deps.getTurnRate() + delta).toFixed(1))));
-      deps.setTurnRate(next);
-      syncTurn();
-      const runner = deps.getRunner();
-      if (runner) runner.command[2] = next;
-    } else if (k === "arrowup" || k === "arrowdown") {
-      e.preventDefault();
-      const c = deps.getChallenge();
-      const delta = k === "arrowup" ? 0.1 : -0.1;
-      c.speed_mps = Math.max(0, Math.min(Number(speedInput.max), Number((c.speed_mps + delta).toFixed(1))));
-      speedInput.dispatchEvent(new Event("input"));
-    } else if (k === "+" || k === "=") deps.stage.zoom(-1);
-    else if (k === "-") deps.stage.zoom(1);
-    else if (/^[1-5]$/.test(k)) deps.stage.setView(VIEW_NAMES[Number(k) - 1]);
-  });
+  deps.registerShortcuts(
+    (e) => {
+      const k = e.key.toLowerCase();
+      if (k === " ") {
+        e.preventDefault();
+        $("run").click();
+      } else if (k === "r") $("reset").click();
+      else if (k === "s") $("shove").click();
+      else if (k === "arrowleft" || k === "arrowright") {
+        e.preventDefault();
+        const delta = k === "arrowleft" ? 0.1 : -0.1;
+        const next = Math.max(-0.5, Math.min(0.5, Number((deps.getTurnRate() + delta).toFixed(1))));
+        deps.setTurnRate(next);
+        syncTurn();
+        const runner = deps.getRunner();
+        if (runner) runner.command[2] = next;
+      } else if (k === "arrowup" || k === "arrowdown") {
+        e.preventDefault();
+        const c = deps.getChallenge();
+        const delta = k === "arrowup" ? 0.1 : -0.1;
+        c.speed_mps = Math.max(0, Math.min(Number(speedInput.max), Number((c.speed_mps + delta).toFixed(1))));
+        speedInput.dispatchEvent(new Event("input"));
+      } else if (k === "+" || k === "=") deps.stage.zoom(-1);
+      else if (k === "-") deps.stage.zoom(1);
+      else if (/^[1-5]$/.test(k)) deps.stage.setView(VIEW_NAMES[Number(k) - 1]);
+    },
+    { shouldIgnore: () => deps.isRoomActive() },
+  );
 
   function setCourseModeUi(on: boolean) {
     presetSel.disabled = on;

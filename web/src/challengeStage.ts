@@ -13,6 +13,7 @@ export class ChallengeStage {
   readonly sun = new THREE.DirectionalLight(0xffffff, 2.1);
   private readonly stageEl: HTMLElement;
   private readonly reduceMotion: boolean;
+  private readonly ro: ResizeObserver;
   private tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null = null;
 
   constructor(stageEl: HTMLElement, reduceMotion: boolean) {
@@ -55,8 +56,17 @@ export class ChallengeStage {
       this.tween = null;
     });
 
-    new ResizeObserver(() => this.fit()).observe(stageEl);
+    this.ro = new ResizeObserver(() => this.fit());
+    this.ro.observe(stageEl);
     this.fit();
+  }
+
+  dispose() {
+    this.renderer.setAnimationLoop(null);
+    this.ro.disconnect();
+    this.controls.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
   }
 
   fit() {

@@ -7,9 +7,6 @@ import {
   describeCrash,
   describeRecord,
   downloadText,
-  exportText,
-  parseImport,
-  saveCrashes,
   type CrashRecord,
   type Frame,
 } from "./crashLog.ts";
@@ -23,6 +20,7 @@ import {
 import { mountCloudTrain } from "./cloudTrain.ts";
 import { $ } from "./challengeControls.ts";
 import { buildQuery, copyText } from "./shareLink.ts";
+import type { CrashStore } from "./shell.ts";
 
 export type PolicyVersion = { id: string; label: string; file: string; card?: string };
 export type ReplayState = { frames: Frame[]; startedAt: number; rate: number; label: string };
@@ -37,8 +35,9 @@ export type ScriptState = {
 export type CrashUiDeps = {
   versions: PolicyVersion[];
   policySel: HTMLSelectElement;
-  getCrashes: () => CrashRecord[];
-  setCrashes: (next: CrashRecord[]) => void;
+  crashes: CrashStore;
+  routeHref: (search?: string) => string;
+  onOpenCompare: () => void;
   getCurrentPolicy: () => PolicyVersion;
   loadPolicy: (v: PolicyVersion) => Promise<void>;
   getChallenge: () => Challenge;
@@ -70,21 +69,22 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
   const crashList = $<HTMLSelectElement>("crashList");
   let lastRegression: RegressionReport | null = null;
 
-  const selectedCrash = () => deps.getCrashes().find((c) => c.id === crashList.value) ?? null;
+  const selectedCrash = () => deps.crashes.list().find((c) => c.id === crashList.value) ?? null;
 
   const cloudTrain = mountCloudTrain({
-    report: () => ({ crashes: deps.getCrashes() }),
+    report: () => ({ crashes: deps.crashes.list() }),
     removeSent: (sent) => {
       const gone = new Set(sent.map((c) => c.id));
-      deps.setCrashes(saveCrashes(deps.getCrashes().filter((c) => !gone.has(c.id))));
+      deps.crashes.save(deps.crashes.list().filter((c) => !gone.has(c.id)));
       renderCrashList();
     },
     restore: (records) => {
-      const current = deps.getCrashes();
+      const current = deps.crashes.list();
       const have = new Set(current.map((c) => c.id));
-      deps.setCrashes(saveCrashes([...records.filter((r) => !have.has(r.id)), ...current]));
+      deps.crashes.save([...records.filter((r) => !have.has(r.id)), ...current]);
       renderCrashList();
     },
+    onOpenCompare: deps.onOpenCompare,
   });
 
   function showCrashInfo() {
@@ -108,7 +108,7 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
   }
 
   function renderCrashList(select?: string) {
-    const crashes = deps.getCrashes();
+    const crashes = deps.crashes.list();
     const keep = select ?? crashList.value;
     crashList.replaceChildren();
     crashes.forEach((c, i) =>
@@ -188,7 +188,7 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
     const query = c.course
       ? buildQuery({ course: c.course, policy: knownPolicy ? c.policy.id : undefined })
       : buildQuery({ challenge: c.challenge, unclamped: true, policy: knownPolicy ? c.policy.id : undefined });
-    const ok = await copyText(`${location.origin}${location.pathname}${query}`);
+    const ok = await copyText(`${location.origin}${deps.routeHref(query)}`);
     $("crashInfo").textContent = ok
       ? "Link copied. It opens the same ground and policy; the shoves are not in the link."
       : "Your browser blocked copying.";
@@ -201,7 +201,7 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
   $("rerunCrash").onclick = () => void rerunCrash();
   $("rerunCourseCrashes").onclick = async () => {
     if (deps.isRegressionRunning()) return;
-    const crashes = deps.getCrashes();
+    const crashes = deps.crashes.list();
     if (!crashes.some((c) => Boolean(c.course))) {
       $("regressionStatus").textContent = "There are no course crashes saved.";
       $("regressionPanel").hidden = true;
@@ -260,19 +260,19 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
   };
   $("deleteCrash").onclick = () => {
     const id = crashList.value;
-    deps.setCrashes(saveCrashes(deps.getCrashes().filter((c) => c.id !== id)));
+    deps.crashes.save(deps.crashes.list().filter((c) => c.id !== id));
     renderCrashList();
   };
   $("clearCrashes").onclick = () => {
-    const crashes = deps.getCrashes();
+    const crashes = deps.crashes.list();
     if (crashes.length && confirm(`Delete all ${crashes.length} saved crashes from this device?`)) {
-      deps.setCrashes(saveCrashes([]));
+      deps.crashes.clear();
       renderCrashList();
     }
   };
   $("exportCrashes").onclick = () => {
-    const crashes = deps.getCrashes();
-    if (crashes.length) downloadText("riglab_crashes.json", exportText(crashes));
+    const crashes = deps.crashes.list();
+    if (crashes.length) downloadText("riglab_crashes.json", deps.crashes.exportText());
   };
   const importFile = $<HTMLInputElement>("importFile");
   $("importCrashes").onclick = () => importFile.click();
@@ -280,11 +280,11 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
     const file = importFile.files?.[0];
     if (!file) return;
     try {
-      const { records, skipped } = parseImport(await file.text());
-      const crashes = deps.getCrashes();
+      const { records, skipped } = deps.crashes.parseImport(await file.text());
+      const crashes = deps.crashes.list();
       const have = new Set(crashes.map((c) => c.id));
       const fresh = records.filter((r) => !have.has(r.id));
-      deps.setCrashes(saveCrashes([...fresh, ...crashes]));
+      deps.crashes.save([...fresh, ...crashes]);
       renderCrashList();
       $("crashInfo").textContent =
         `Imported ${fresh.length} crash(es)` + (skipped ? `, skipped ${skipped} that were not valid` : "") + ".";
@@ -295,5 +295,5 @@ export function initChallengeCrashUi(deps: CrashUiDeps) {
   };
 
   renderCrashList();
-  return { renderCrashList, watchCrash, rerunCrash };
+  return { renderCrashList, watchCrash, rerunCrash, dispose: () => cloudTrain.dispose?.() };
 }

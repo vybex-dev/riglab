@@ -14,6 +14,7 @@ export class AgentStage {
   readonly controls: OrbitControls | null = null;
   readonly sun = new THREE.DirectionalLight(0xffffff, 2.1);
   readonly idleGrid = new THREE.Group();
+  private readonly ro: ResizeObserver;
   private tween: { from: THREE.Spherical; to: THREE.Spherical; t0: number } | null = null;
   private readonly reduceMotion: boolean;
   private renderCost = 0;
@@ -81,7 +82,8 @@ export class AgentStage {
     );
     this.scene.add(this.idleGrid);
 
-    new ResizeObserver(() => this.fit()).observe(stageEl);
+    this.ro = new ResizeObserver(() => this.fit());
+    this.ro.observe(stageEl);
     this.fit();
 
     this.renderer?.setAnimationLoop((now) => {
@@ -185,5 +187,13 @@ export class AgentStage {
 
   showIdleGrid() {
     this.idleGrid.visible = true;
+  }
+
+  dispose() {
+    this.renderer?.setAnimationLoop(null);
+    this.ro.disconnect();
+    this.controls?.dispose();
+    this.renderer?.dispose();
+    this.renderer?.domElement.remove();
   }
 }

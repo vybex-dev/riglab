@@ -4,9 +4,9 @@ The site has three tools (plus a landing page with a 3D showcase). They share th
 
 | Mode | Page | What it is for |
 |---|---|---|
-| **Simulator** | [`challenge.html`](https://vybex-dev.github.io/riglab/challenge.html) | Three tabs: a **single challenge** (by hand, from a sentence or from a photo), a **custom course** you chain together, and **room safety** (furniture and walking people). Watch the robot, shove it, replay falls. |
-| **Compare** | [`compare.html`](https://vybex-dev.github.io/riglab/compare.html) | Run two policies side by side on the same ground, speed and shoves, and see which one lasts. |
-| **Auto agent** | [`agent.html`](https://vybex-dev.github.io/riglab/agent.html) | Upload a policy and let an agent run it on every ground, grip, speed and shove, then export one JSON file to train from. |
+| **Simulator** | [`#/challenge`](https://vybex-dev.github.io/riglab/#/challenge) | Three tabs: a **single challenge** (by hand, from a sentence or from a photo), a **custom course** you chain together, and **room safety** (furniture and walking people). Watch the robot, shove it, replay falls. |
+| **Compare** | [`#/compare`](https://vybex-dev.github.io/riglab/#/compare) | Run two policies side by side on the same ground, speed and shoves, and see which one lasts. |
+| **Auto agent** | [`#/agent`](https://vybex-dev.github.io/riglab/#/agent) | Upload a policy and let an agent run it on every ground, grip, speed and shove, then export one JSON file to train from. |
 
 ## Simulator
 

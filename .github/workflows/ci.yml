@@ -47,9 +47,13 @@ jobs:
           name: bundle-report
           path: web/bundle-report.json
           if-no-files-found: ignore
-      - name: Check the policy files are in the build
+      - name: Check the policy files and route chunks are in the build
         run: |
-          test -f web/dist/challenge.html
+          test -f web/dist/index.html
+          ls web/dist/assets/landing-*.js
+          ls web/dist/assets/challengeRoute-*.js
+          ls web/dist/assets/compareRoute-*.js
+          ls web/dist/assets/agentRoute-*.js
           test -f web/dist/models/policies.json
           ls web/dist/models/policies/*.onnx
       - name: Node behavior tests (ONNX parity, policy sim, sim2real, course limits, share links, room safety)
@@ -60,6 +64,7 @@ jobs:
           npm run test:sim2real
           npm run test:course
           npm run test:share
+          npm run test:shell
           node tools/room_check.mjs --nav 2
 
   docs:

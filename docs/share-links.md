@@ -25,7 +25,7 @@ Every challenge and every custom course can be turned into a link. Open the link
 An example, which opens six stairs going up:
 
 ```
-https://vybex-dev.github.io/riglab/challenge.html?c=eyJncm91bmQiOiJzdGFpcnMi...&p=rough-8250
+https://vybex-dev.github.io/riglab/?c=eyJncm91bmQiOiJzdGFpcnMi...&p=rough-8250#/challenge
 ```
 
 Links made before `course` and `p` existed (`?c=...&u=1`) still open exactly as before.

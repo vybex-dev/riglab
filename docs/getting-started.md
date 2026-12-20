@@ -2,9 +2,9 @@
 
 ## Use the web app
 
-Open the **[live demo](https://vybex-dev.github.io/riglab/challenge.html)**, pick a preset or describe some terrain, and press run.
+Open the **[live demo](https://vybex-dev.github.io/riglab/#/challenge)**, pick a preset or describe some terrain, and press run.
 
-To go further, open **[Compare](https://vybex-dev.github.io/riglab/compare.html)** to race two policies on the same ground, or **[Auto agent](https://vybex-dev.github.io/riglab/agent.html)** to test your own `.onnx` model on every ground.
+To go further, open **[Compare](https://vybex-dev.github.io/riglab/#/compare)** to race two policies on the same ground, or **[Auto agent](https://vybex-dev.github.io/riglab/#/agent)** to test your own `.onnx` model on every ground.
 
 ## Run the web app locally
 

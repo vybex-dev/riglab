@@ -10,7 +10,7 @@
 
 <img src="docs/demo.gif" alt="The riglab humanoid climbing six stairs, taking a shove and reaching the finish line, all running in the browser" width="720">
 
-<sub>Recorded from the live Simulator: stairs, a shove, a finish. [Try it yourself](https://vybex-dev.github.io/riglab/challenge.html).</sub>
+<sub>Recorded from the live Simulator: stairs, a shove, a finish. [Try it yourself](https://vybex-dev.github.io/riglab/#/challenge).</sub>
 
 [![CI](https://github.com/vybex-dev/riglab/actions/workflows/ci.yml/badge.svg)](https://github.com/vybex-dev/riglab/actions/workflows/ci.yml)
 [![Publish site](https://github.com/vybex-dev/riglab/actions/workflows/pages.yml/badge.svg)](https://github.com/vybex-dev/riglab/actions/workflows/pages.yml)
@@ -19,7 +19,7 @@
 ![MuJoCo](https://img.shields.io/badge/MuJoCo-3.11.0-orange)
 ![mjlab](https://img.shields.io/badge/mjlab-1.6.1-black)
 
-[**Live demo**](https://vybex-dev.github.io/riglab/challenge.html) · [**Docs**](https://vybex-dev.github.io/riglab/docs/) · [Results](https://vybex-dev.github.io/riglab/docs/results) · [Failure ledger](https://vybex-dev.github.io/riglab/docs/failure-ledger) · [Contributing](https://vybex-dev.github.io/riglab/docs/contributing)
+[**Live demo**](https://vybex-dev.github.io/riglab/#/challenge) · [**Docs**](https://vybex-dev.github.io/riglab/docs/) · [Results](https://vybex-dev.github.io/riglab/docs/results) · [Failure ledger](https://vybex-dev.github.io/riglab/docs/failure-ledger) · [Contributing](https://vybex-dev.github.io/riglab/docs/contributing)
 
 </div>
 

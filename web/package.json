@@ -19,9 +19,10 @@
     "test:sim2real": "node tools/sim2real_check.mjs",
     "test:course": "node ../tests/course_limits.mjs",
     "test:share": "node tools/share_check.mjs",
+    "test:shell": "node tools/shell_check.mjs",
     "test:budget": "node tools/bundle_budget.mjs",
     "budget:baseline": "node tools/bundle_budget.mjs --write-baseline",
-    "test": "npm run build && npm run test:onnx && npm run test:sim && npm run test:sim2real && npm run test:course && npm run test:share && npm run test:budget && node tools/room_check.mjs --nav 2"
+    "test": "npm run build && npm run test:onnx && npm run test:sim && npm run test:sim2real && npm run test:course && npm run test:share && npm run test:shell && npm run test:budget && node tools/room_check.mjs --nav 2"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

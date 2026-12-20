@@ -63,6 +63,8 @@ type Source = {
   removeSent?: (sent: readonly CrashRecord[]) => void;
   /** Simulator page only: put falls back in the saved log (the run failed, so they were never trained on). */
   restore?: (records: CrashRecord[]) => void;
+  /** Optional SPA navigation callback when opening Compare. */
+  onOpenCompare?: () => void;
 };
 export type CloudTrain = {
   /** Auto agent page: a run started, the card waits for it. */
@@ -73,6 +75,8 @@ export type CloudTrain = {
   setFalls: (falls: number) => void;
   /** Hold the Start button back with a reason shown in the card ("" lets it go again). */
   setBlocked: (reason: string) => void;
+  /** Clean up active timers when leaving the route. */
+  dispose?: () => void;
 };
 
 class TrainError extends Error {
@@ -640,7 +644,8 @@ export function mountCloudTrain(src: Source): CloudTrain {
       render();
       return;
     }
-    location.assign(openLink.href);
+    if (src.onOpenCompare) src.onOpenCompare();
+    else location.assign(openLink.href);
   };
 
   // A run started before a reload is still going on Kaggle: say so, and look again if the password is at hand.
@@ -676,6 +681,10 @@ export function mountCloudTrain(src: Source): CloudTrain {
     setBlocked(reason: string) {
       blocked = reason;
       render();
+    },
+    dispose() {
+      clearTimeout(pollTimer);
+      clearInterval(tickTimer);
     },
   };
 }

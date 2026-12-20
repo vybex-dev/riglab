@@ -1,5 +1,5 @@
 {
-  "_about": "Bundle budget enforced in CI by tools/bundle_budget.mjs. Sizes are gzip kB of everything a page loads before it can run: its HTML (with inline CSS and JS), its module script, every chunk it statically imports or modulepreloads, and its stylesheets. Models (.onnx, .glb, .json) and .wasm binaries are excluded: they are fetched lazily and are tracked separately under 'excluded'. Lazy chunks (dynamic import) are listed but not counted.",
+  "_about": "Bundle budget enforced in CI by tools/bundle_budget.mjs. Sizes are gzip kB of everything a route loads before it can run: the single-entry index.html shell, its static chunks/stylesheets, and that route's lazy chunk graph. Models (.onnx, .glb, .json) and .wasm binaries are excluded: they are fetched lazily and are tracked separately under 'excluded'. Lazy sub-chunks (such as Room safety) are listed but not counted.",
   "defaults": {
     "max_growth_pct": 10,
     "min_growth_kb": 2
@@ -7,6 +7,7 @@
   "routes": {
     "index": {
       "title": "Landing",
+      "entry_chunk": "landing",
       "cap_gz_kb": 250,
       "forbid": [
         "onnxruntime-web",
@@ -16,14 +17,17 @@
     },
     "challenge": {
       "title": "Simulator",
+      "entry_chunk": "challengeRoute",
       "cap_gz_kb": 320
     },
     "compare": {
       "title": "Compare",
+      "entry_chunk": "compareRoute",
       "cap_gz_kb": 300
     },
     "agent": {
       "title": "Auto agent",
+      "entry_chunk": "agentRoute",
       "cap_gz_kb": 300
     }
   },

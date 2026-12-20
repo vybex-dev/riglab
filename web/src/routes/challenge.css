@@ -1,0 +1,535 @@
+/* Simulator route styles */
+
+body[data-route="challenge"] .app {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr) var(--log-rail);
+  min-height: 0;
+}
+
+body[data-route="challenge"] .rail .btn {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  text-align: center;
+}
+
+body[data-route="challenge"] .rail .btn.sm {
+  min-height: 28px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+body[data-route="challenge"] .feel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(11, 17, 23, 0.08);
+  font-size: 11px;
+  color: var(--steel);
+}
+
+body[data-route="challenge"] .feel-row {
+  display: grid;
+  gap: 3px;
+}
+
+body[data-route="challenge"] .feel-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+body[data-route="challenge"] .slip-tag {
+  color: var(--fall);
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+body[data-route="challenge"] .slip-tag.on {
+  opacity: 1;
+}
+
+body[data-route="challenge"] .feel-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line2);
+  overflow: hidden;
+}
+
+body[data-route="challenge"] .feel-bar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--b);
+  transition: width 0.06s linear;
+}
+
+/* ---- left panel: mode switch, numbered groups, tidy sub-sections */
+body[data-route="challenge"] .modebar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin: 0 -20px;
+  padding: 14px 20px 10px;
+  background: var(--panel);
+}
+
+body[data-route="challenge"] .modebar button {
+  height: 32px;
+  border: 1px solid var(--line);
+  background: var(--raise);
+  color: var(--steel);
+  font: inherit;
+  font-weight: 600;
+  font-size: 12.5px;
+  cursor: pointer;
+  border-radius: var(--rs);
+}
+
+body[data-route="challenge"] .modebar button:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+body[data-route="challenge"] .modebar button:hover {
+  color: var(--ink);
+}
+
+body[data-route="challenge"] .modebar button[aria-selected="true"] {
+  background: var(--a);
+  border-color: var(--a);
+  color: #fff;
+}
+
+body[data-route="challenge"] .modebar button:focus-visible {
+  outline: 2px solid var(--b);
+  outline-offset: 2px;
+}
+
+body[data-route="challenge"] .lead {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--steel);
+}
+
+body[data-route="challenge"] .rail .grp {
+  padding: 18px 0 6px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+body[data-route="challenge"] .grp-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+
+body[data-route="challenge"] .grp-label .n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--a);
+  color: #fff;
+  font: 700 11.5px/1 var(--num);
+}
+
+body[data-route="challenge"] .grp-label .n.dim {
+  background: var(--line);
+  color: var(--steel);
+}
+
+body[data-route="challenge"] .rail .grp section {
+  padding: 0 0 16px;
+  border-top: 0;
+}
+
+body[data-route="challenge"] .rail .grp section.adv {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+
+body[data-route="challenge"] .rail .grp h2 {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--steel);
+}
+
+body[data-route="challenge"] .rail .grp h2.gap {
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line2);
+}
+
+body[data-route="challenge"] .rail details.sub {
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+  padding: 9px 12px;
+}
+
+body[data-route="challenge"] .rail details.sub summary {
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+body[data-route="challenge"] .rail details.sub[open] {
+  padding-bottom: 12px;
+}
+
+body[data-route="challenge"] .rail details.sub textarea {
+  margin-top: 0;
+}
+
+body[data-route="challenge"] .who select {
+  width: min(360px, 100%);
+}
+
+/* ---- crash log rail */
+body[data-route="challenge"] #crashList {
+  width: 100%;
+  height: auto;
+  padding: 4px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background-image: none;
+  cursor: pointer;
+}
+
+body[data-route="challenge"] #crashList option {
+  padding: 7px 8px;
+  border-radius: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+}
+
+body[data-route="challenge"] #crashList option:checked {
+  background: var(--ink) linear-gradient(var(--ink), var(--ink));
+  color: #fff;
+  font-weight: 600;
+}
+
+body[data-route="challenge"] .crash-card {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink2);
+  white-space: pre-wrap;
+}
+
+body[data-route="challenge"] .crash-card:empty {
+  display: none;
+}
+
+body[data-route="challenge"] .ct-card .chk {
+  align-items: flex-start;
+  line-height: 1.35;
+}
+
+body[data-route="challenge"] .ct-card .chk input {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* ---- custom course builder */
+body[data-route="challenge"] .course-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(47, 111, 228, 0.35);
+  border-radius: var(--rs);
+  background: rgba(47, 111, 228, 0.08);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+body[data-route="challenge"] .course-card {
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+body[data-route="challenge"] .course-card-hd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+body[data-route="challenge"] .course-card-hd select {
+  height: 28px;
+  padding: 0 24px 0 8px;
+  font-size: 12.5px;
+  flex: 1 1 72px;
+  min-width: 0;
+}
+
+body[data-route="challenge"] .course-idx {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--steel);
+  min-width: 18px;
+}
+
+body[data-route="challenge"] .course-mini-btns {
+  display: flex;
+  gap: 3px;
+  flex: none;
+  margin-left: auto;
+}
+
+body[data-route="challenge"] .course-mini-btns .btn.sm {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+body[data-route="challenge"] .course-patch-grid {
+  display: flex;
+  align-items: end;
+  gap: 6px;
+  min-width: 0;
+}
+
+body[data-route="challenge"] .course-mini-lbl {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--steel);
+}
+
+body[data-route="challenge"] .f label.outside {
+  color: var(--adjust);
+  font-weight: 600;
+}
+
+body[data-route="challenge"] .course-badge {
+  padding: 5px 8px;
+  border-radius: var(--rs);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+body[data-route="challenge"] .course-badge.ok {
+  background: rgba(20, 128, 74, 0.12);
+  color: var(--ok);
+}
+
+body[data-route="challenge"] .course-badge.warn {
+  background: rgba(143, 86, 0, 0.12);
+  color: var(--adjust);
+}
+
+body[data-route="challenge"] #coursePreview {
+  width: 100%;
+  height: 80px;
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+  display: block;
+}
+
+body[data-route="challenge"] .reg-wrap {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--rs);
+  background: var(--raise);
+}
+
+body[data-route="challenge"] .reg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+body[data-route="challenge"] .reg-table th,
+body[data-route="challenge"] .reg-table td {
+  padding: 5px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--line2);
+  vertical-align: top;
+}
+
+body[data-route="challenge"] .reg-table th {
+  font-weight: 650;
+  color: var(--steel);
+  background: var(--panel);
+  position: sticky;
+  top: 0;
+}
+
+body[data-route="challenge"] .reg-pass {
+  color: var(--ok);
+  font-weight: 650;
+}
+
+body[data-route="challenge"] .reg-fail {
+  color: var(--fall);
+  font-weight: 650;
+}
+
+@media (max-width: 1320px), (max-height: 820px) {
+  body[data-route="challenge"] .hud {
+    width: 202px;
+    padding: 10px 12px;
+  }
+  body[data-route="challenge"] .clock {
+    font-size: 36px;
+    margin: 6px 0 10px;
+  }
+  body[data-route="challenge"] .mg {
+    gap: 6px 12px;
+  }
+  body[data-route="challenge"] .prog {
+    margin-top: 9px;
+  }
+}
+
+@media (max-width: 1200px) {
+  body[data-route="challenge"] {
+    --rail: 276px;
+    --log-rail: 264px;
+  }
+}
+
+@media (max-height: 700px) and (min-width: 981px) {
+  body[data-route="challenge"] .lh {
+    min-height: 48px;
+    padding: 6px 14px;
+  }
+  body[data-route="challenge"] .hud {
+    width: 184px;
+    padding: 8px 10px;
+    top: 10px;
+    left: 10px;
+  }
+  body[data-route="challenge"] .clock {
+    font-size: 28px;
+    margin: 4px 0 6px;
+  }
+  body[data-route="challenge"] .mg {
+    gap: 4px 10px;
+  }
+  body[data-route="challenge"] .feel {
+    margin-top: 5px;
+    padding-top: 5px;
+  }
+  body[data-route="challenge"] .prog {
+    margin-top: 6px;
+  }
+  body[data-route="challenge"] .dock {
+    bottom: 10px;
+    padding: 4px;
+  }
+  body[data-route="challenge"] .dock button {
+    height: 30px;
+    padding: 0 10px;
+  }
+  body[data-route="challenge"] .tele {
+    height: 158px;
+    padding: 10px 20px 8px;
+  }
+}
+
+@media (max-width: 980px) {
+  body[data-route="challenge"] .app {
+    display: flex;
+    flex-direction: column;
+  }
+  body[data-route="challenge"] .stage {
+    order: 1;
+  }
+  body[data-route="challenge"] .rail.setup {
+    order: 2;
+    border-right: 0;
+    border-top: 1px solid var(--line);
+  }
+  body[data-route="challenge"] .rail.log {
+    order: 3;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  body[data-route="challenge"] .rail-scroll {
+    overflow: visible;
+  }
+  body[data-route="challenge"] .view {
+    height: 44vh;
+    min-height: 260px;
+  }
+  body[data-route="challenge"] .hud {
+    width: 176px;
+    padding: 9px 11px;
+  }
+  body[data-route="challenge"] .clock {
+    font-size: 30px;
+    margin: 5px 0 8px;
+  }
+  body[data-route="challenge"] .mg span {
+    font-size: 11px;
+  }
+  body[data-route="challenge"] .mg b {
+    font-size: 14px;
+  }
+  body[data-route="challenge"] .arena {
+    display: block;
+  }
+  body[data-route="challenge"] .dock {
+    position: static;
+    margin: 10px auto;
+  }
+  body[data-route="challenge"] .tele {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  body[data-route="challenge"] .verdict {
+    grid-row: auto;
+  }
+  body[data-route="challenge"] .trk {
+    grid-column: 1;
+    margin-bottom: 8px;
+  }
+  body[data-route="challenge"] .chart {
+    height: 140px;
+  }
+}

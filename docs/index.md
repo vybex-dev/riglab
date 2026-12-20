@@ -8,7 +8,7 @@ hero:
   actions:
     - theme: brand
       text: Open the live demo
-      link: https://vybex-dev.github.io/riglab/challenge.html
+      link: https://vybex-dev.github.io/riglab/#/challenge
     - theme: alt
       text: Getting started
       link: /getting-started
