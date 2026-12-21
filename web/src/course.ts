@@ -28,7 +28,20 @@ export type Patch = {
   label?: string;
 };
 
+/** A free-form box, for scenes the pieces cannot express. x = start, y = centre, z = underside (m). */
+export type Block = { x: number; y: number; z: number; length: number; width: number; height: number; tilt_deg: number };
+const BLOCK_RANGE: Record<keyof Block, [number, number]> = {
+  x: [1, 16], y: [-3, 3], z: [0, 3], length: [0.03, 8], width: [0.03, 6], height: [0.02, 3], tilt_deg: [-30, 30],
+};
+export const cleanBlocks = (v: unknown): Block[] =>
+  (Array.isArray(v) ? v : []).slice(0, 80).map((raw) =>
+    Object.fromEntries(Object.entries(BLOCK_RANGE).map(([k, [lo, hi]]) => {
+      const n = Number(raw?.[k]);
+      return [k, Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : 0))];
+    })) as Block);
+
 export type Course = {
+  blocks?: Block[];
   schema: 1;
   name: string;
   speed_mps: number;
@@ -354,8 +367,11 @@ export function cleanCourse(input: unknown): { course: Course; changes: string[]
     prevEnd = end;
   }
 
+  const blocks = cleanBlocks(raw.blocks);
+  if (blocks.length) outside.push("custom design (outside the training range)");
+
   return {
-    course: { schema: 1, name, speed_mps, grip, seed, note, pieces, patches },
+    course: { schema: 1, name, speed_mps, grip, seed, note, pieces, patches, ...(blocks.length ? { blocks } : {}) },
     changes,
     outside,
     limitHit,
@@ -382,6 +398,7 @@ export function describePiece(p: Piece): string {
 
 /** One-line summary of a course, e.g. "slope up 8 deg, flat 3 m, stairs down 5 cm x 6, wet patch 7.5 to 9.9 m". */
 export function describeCourse(course: Course): string {
+  if (course.blocks?.length) return `${course.name}: custom design, outside the training range, asked ${course.speed_mps} m/s`;
   const parts = course.pieces.map(describePiece);
   for (const patch of course.patches) {
     const prefix = patch.label ? `${patch.label} ` : "";

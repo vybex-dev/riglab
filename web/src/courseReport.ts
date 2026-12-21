@@ -159,6 +159,7 @@ export function buildCourseReport(input: BuildCourseReportInput): CourseReport {
     distanceFromStartM: distanceFromStart,
     onPatch: gInfo.onPatch,
     distanceSincePatchM: distanceSincePatch,
+    design: !!course.blocks?.length,
   });
 
   const causeLine = buildCauseLine({

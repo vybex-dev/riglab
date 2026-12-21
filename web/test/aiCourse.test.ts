@@ -15,4 +15,11 @@ describe("courseFromAnswer", () => {
     expect(course.patches[0].start_m).toBeGreaterThan(1);
     expect(changes.length).toBeGreaterThan(0);
   });
+
+  it("keeps a free design and clamps its blocks", () => {
+    const blocks = [{ x: 2, y: 0, z: 0.2, length: 1, width: 1, height: 0.1, tilt_deg: 90 }];
+    const { course } = courseFromAnswer({ ...answer, pieces: [], blocks }, "a broken bridge");
+    expect(course.blocks).toEqual([{ ...blocks[0], tilt_deg: 30 }]);
+    expect(course.pieces).toEqual([{ type: "flat", length_m: 2.5 }]);
+  });
 });

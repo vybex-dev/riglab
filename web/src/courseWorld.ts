@@ -74,6 +74,14 @@ export function buildCourseWorld(baseXml: string, course: Course): CourseWorld {
     throw new Error("riglab.xml has no <asset> or <worldbody>");
   }
 
+  for (const [i, b] of (course.blocks ?? []).entries()) {
+    const half = (-b.tilt_deg * Math.PI) / 360; // positive tilt rises going forward
+    geoms +=
+      `<geom name="design${i}" type="box" pos="${f(b.x + b.length / 2)} ${f(b.y)} ${f(b.z + b.height / 2)}" ` +
+      `quat="${f(Math.cos(half))} 0 ${f(Math.sin(half))} 0" size="${f(b.length / 2)} ${f(b.width / 2)} ${f(b.height / 2)}" ` +
+      `rgba="0.55 0.45 0.36 1" ${COLLIDE}/>`;
+  }
+
   let xml = baseXml.replace(
     '<geom name="floor" type="plane"',
     `<geom name="floor" type="plane" pos="0 0 ${f(safetyZ)}" priority="2"`,

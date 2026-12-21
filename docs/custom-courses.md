@@ -23,4 +23,4 @@ uv run python tests/score_courses.py <model.onnx|checkpoint.pt> <export.json>  #
 
 ## Build from a sentence
 
-Type a route under **Describe a course**. The AI picks pieces (flat, stairs, slope, mountain, rough) and wet or icy patches. Values are scaled to the robot and clamped to the trained range, and anything approximated or not built is listed. This needs the relay Worker redeployed (`cd worker && npx wrangler deploy`) for its `POST /course` route.
+Type a route under **Describe a course**. Anything the pieces cannot express is designed from free boxes, marked as outside the training range (not yet used in Python training). The AI picks pieces (flat, stairs, slope, mountain, rough) and wet or icy patches. Values are scaled to the robot and clamped to the trained range, and anything approximated or not built is listed. This needs the relay Worker redeployed (`cd worker && npx wrangler deploy`) for its `POST /course` route.

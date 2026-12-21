@@ -101,10 +101,12 @@ export type TriageInput = {
   distanceFromStartM: number;
   onPatch: boolean;
   distanceSincePatchM: number | null;
+  design?: boolean;
 };
 
 /** Classify a course crash into one of the four fixed triage kinds. */
 export function triageCourseCrash(input: TriageInput): TriageResult {
+  if (input.design) return { kind: "stretch", why: "Custom design, outside the training range." };
   const twoPieces = input.previousPiece ? [input.failingPiece, input.previousPiece] : [input.failingPiece];
 
   for (const p of twoPieces) {

@@ -1,12 +1,12 @@
 // Sentence -> Course. The AI only picks pieces; scaling and limits are plain code here.
 import { ROBOT_SCALE } from "./aiChallenge.ts";
 import { AI_URL } from "./askAi.ts";
-import { COURSE_TRAINED, cleanCourse, type Course } from "./course.ts";
+import { COURSE_TRAINED, cleanBlocks, cleanCourse, type Course } from "./course.ts";
 import { layoutCourse } from "./courseGround.ts";
 import { forgetRelayToken, relayHeaders } from "./relayToken.ts";
 
 type AiPiece = { type: string; direction?: string } & Record<string, unknown>;
-export type CourseAnswer = { pieces: AiPiece[]; speed_mps: number | null; size_basis: string; approximated: string[]; unsupported: string[] };
+export type CourseAnswer = { pieces: AiPiece[]; speed_mps: number | null; size_basis: string; approximated: string[]; unsupported: string[]; blocks?: unknown[] };
 
 export function courseFromAnswer(a: CourseAnswer, sentence: string) {
   const changes: string[] = [];
@@ -19,6 +19,15 @@ export function courseFromAnswer(a: CourseAnswer, sentence: string) {
     return out;
   };
   const t = COURSE_TRAINED;
+  const name = sentence.length > 60 ? sentence.slice(0, 59) + "\u2026" : sentence;
+  const blocks = cleanBlocks(a.blocks);
+  if (blocks.length) {
+    // A free design sits on flat ground that reaches just past its last block; that is the finish.
+    const end = Math.max(...blocks.map((b) => b.x + b.length));
+    const length_m = Math.min(15, Math.max(1, end - 0.5));
+    const design = cleanCourse({ name, note: sentence.slice(0, 200), speed_mps: 0.5, pieces: [{ type: "flat", length_m }], blocks });
+    return { course: design.course, changes: design.changes };
+  }
   const pieces = a.pieces.map((p) => {
     const direction = p.direction === "down" ? "down" : "up";
     if (p.type === "stairs")
@@ -31,7 +40,7 @@ export function courseFromAnswer(a: CourseAnswer, sentence: string) {
       return { type: "rough", length_m: p.length_m ?? 4, rough_cm: fit("bumps (cm)", p.rough_cm, t.rough_cm, 3, k) };
     return { type: "flat", length_m: p.length_m ?? 2 };
   });
-  const base = { name: sentence.length > 60 ? sentence.slice(0, 59) + "\u2026" : sentence, note: sentence.slice(0, 200), speed_mps: fit("speed (m/s)", a.speed_mps, t.speed_mps, 0.5), pieces };
+  const base = { name, note: sentence.slice(0, 200), speed_mps: fit("speed (m/s)", a.speed_mps, t.speed_mps, 0.5), pieces };
   // Wet or icy pieces become floor patches, placed where cleaning actually put each piece.
   const patches = layoutCourse(cleanCourse(base).course).spans.flatMap((s) => {
     const grip = a.pieces[s.index]?.grip;
