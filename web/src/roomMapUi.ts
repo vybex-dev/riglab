@@ -1,5 +1,5 @@
 // Upload a house plan or maze picture, correct the detected walls, then send it to the robot.
-import { cellPt, distances, explore, MAP_CELL, shortestPath, walkable, withoutLoops, type MapKind, type MapPlan, type Trial } from "./roomMap.ts";
+import { cellPt, distances, MAP_CELL, shortestPath, walkable, type MapKind, type MapPlan } from "./roomMap.ts";
 
 export async function readPicture(file: File, kind: MapKind, longSide: number): Promise<MapPlan> {
   const img = await createImageBitmap(file);
@@ -80,20 +80,22 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
       <label>Long side (m) <input type="number" min="8" max="24" value="22" style="width:5em"></label></div>
     <input type="file" accept="image/*" aria-label="Map picture">
     <div hidden><div class="room-row"><select aria-label="Click action"><option value="wall">Click adds or removes wall</option><option value="start">Click sets start</option><option value="goal">Click sets goal</option></select></div>
+      <div class="room-row" role="radiogroup" aria-label="How the robot finds the way">
+        <label class="chk"><input type="radio" name="mapWalk" value="explore"> Robot explores by itself</label>
+        <label class="chk"><input type="radio" name="mapWalk" value="path"> Give it the shortest path</label></div>
       <canvas style="width:100%;cursor:crosshair;image-rendering:pixelated"></canvas>
       <div class="room-row"><button type="button" class="btn solid"></button></div></div>
     <p class="note" aria-live="polite"></p>`;
   const [kindSel, clickSel] = el.querySelectorAll("select");
-  const [sizeIn, fileIn] = el.querySelectorAll("input");
+  const [sizeIn, fileIn, exploreIn, pathIn] = el.querySelectorAll("input");
   const canvas = el.querySelector("canvas")!;
   const go = el.querySelector("button")!;
   const editor = canvas.parentElement!;
   const note = el.querySelectorAll("p")[1];
   const S = 8; // canvas pixels per cell
   let m: MapPlan | null = null;
-  let timer = 0;
 
-  const draw = (trail: number[] = []) => {
+  const draw = () => {
     if (!m) return;
     canvas.width = m.nx * S;
     canvas.height = m.ny * S;
@@ -105,15 +107,12 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
     g.fillStyle = "#e9e1cc";
     g.fillRect(0, 0, canvas.width, canvas.height);
     m.wall.forEach((w, i) => w && box(i, "#3d4a3f"));
-    trail.forEach((i) => box(i, "#2f7fd0", -2));
     box(m.start, "#1c9a5b", 3);
     box(m.goal, "#d0432f", 3);
   };
   const reset = () => {
-    clearTimeout(timer);
-    if (m) m.route = undefined;
-    go.textContent = m?.kind === "maze" ? "Let the robot explore" : "Find shortest path and build";
-    go.disabled = false;
+    go.textContent = "Build in 3D";
+    note.textContent = "";
     draw();
   };
 
@@ -124,13 +123,17 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
       const long = Math.min(24, Math.max(8, Number(sizeIn.value) || 22));
       m = await readPicture(file, kindSel.value as MapKind, long);
       editor.hidden = false;
-      note.textContent = `Read as ${m.nx * MAP_CELL > 0 ? (m.nx * MAP_CELL).toFixed(1) : long} × ${(m.ny * MAP_CELL).toFixed(1)} m.`;
+      // a maze starts on exploring, a house on the ready path
+      (m.kind === "maze" ? exploreIn : pathIn).checked = true;
       reset();
+      note.textContent = `Read as ${m.nx * MAP_CELL > 0 ? (m.nx * MAP_CELL).toFixed(1) : long} × ${(m.ny * MAP_CELL).toFixed(1)} m.`;
     } catch (e) {
       note.textContent = e instanceof Error ? e.message : "That picture could not be read.";
     }
   };
   kindSel.onchange = () => fileIn.onchange?.(new Event("change"));
+
+  exploreIn.onchange = pathIn.onchange = reset;
 
   canvas.onclick = (e) => {
     if (!m) return;
@@ -149,45 +152,17 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
 
   go.onclick = () => {
     if (!m) return;
-    const map = m;
-    const w = walkable(map);
-    if (!w) {
+    if (!walkable(m)) {
       note.textContent = "No way through that the robot fits. Widen a doorway, move start or goal, or use a longer side.";
       return;
     }
-    const send = () => onUse({ ...map, wall: map.wall.slice() });
-    if (map.kind === "house" || map.route) {
-      if (!map.route) {
-        const path = shortestPath(map);
-        const len = path?.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - path[i].x, p.y - path[i].y), 0) ?? 0;
-        note.textContent = `Shortest path: ${len.toFixed(1)} m. Press Run to watch the robot walk it.`;
-      }
-      return send();
+    if (exploreIn.checked) note.textContent = "Press Run. The robot will explore until it finds the exit (red).";
+    else {
+      const path = shortestPath(m);
+      const len = path?.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - path[i].x, p.y - path[i].y), 0) ?? 0;
+      note.textContent = `Shortest path: ${len.toFixed(1)} m. Press Run to watch the robot walk it.`;
     }
-    go.disabled = true;
-    const trials = explore(map, w.open);
-    const next = () => {
-      let t: Trial | void = trials.next().value;
-      // show the first tries one by one, then skip ahead
-      for (let skip = 0; t && !t.final && t.n > 8 && skip < 49; skip++) t = trials.next().value ?? t;
-      if (!t) {
-        note.textContent = "Gave up: no stable route after 20000 tries.";
-        go.disabled = false;
-        return;
-      }
-      const trail = t.final ? withoutLoops(t.cells) : t.cells;
-      draw(trail);
-      note.textContent = `Try ${t.n}: ${t.solved ? "found the way out" : "ran out of steps"} after ${((t.cells.length - 1) * MAP_CELL).toFixed(0)} m.`;
-      if (!t.final) {
-        timer = window.setTimeout(next, 350);
-        return;
-      }
-      map.route = trail.map((i) => cellPt(map, i));
-      note.textContent = `Learned the way out in ${t.n} tries: ${((trail.length - 1) * MAP_CELL).toFixed(1)} m. Press the button to build it in 3D.`;
-      go.textContent = "Build maze in 3D";
-      go.disabled = false;
-    };
-    next();
+    onUse({ ...m, wall: m.wall.slice(), explore: exploreIn.checked });
   };
   return el;
 }

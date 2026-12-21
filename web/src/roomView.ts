@@ -245,6 +245,13 @@ export class RoomView {
     const sim = this.sim;
     if (!sim) return;
     this.meshView?.sync();
+    // when exploring, the blue line is where the robot has really been
+    const trail = sim.explorer?.trail;
+    if (trail && this.pathLine && trail.length !== this.pathLine.geometry.getAttribute("position")?.count) {
+      this.pathLine.geometry.dispose();
+      this.pathLine.geometry = new THREE.BufferGeometry().setFromPoints(trail.map((p) => new THREE.Vector3(p.x, p.y, 0.03)));
+      this.pathLine.frustumCulled = false;
+    }
     this.syncScan();
     if (this.view === "chase") {
       const q = sim.rb.body.data.qpos;

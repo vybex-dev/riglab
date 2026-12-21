@@ -220,7 +220,7 @@ export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => voi
       .filter(([, n]) => n > 0)
       .map(([k, n]) => `${n} ${n > 1 ? plural(k as FurnitureKind) : k}`)
       .join(", ");
-    info.append(h("p", {}, `Placed: ${placed || "no furniture"}; ${sim.crowd.people.length} ${sim.crowd.people.length === 1 ? "person" : "people"} walking. Free path ${sim.path.length.toFixed(1)} m. Time limit ${sim.timeLimit.toFixed(0)} s.`));
+    info.append(h("p", {}, `Placed: ${placed || "no furniture"}; ${sim.crowd.people.length} ${sim.crowd.people.length === 1 ? "person" : "people"} walking. ${sim.explorer ? "The robot does not know the way out." : `Free path ${sim.path.length.toFixed(1)} m.`} Time limit ${sim.timeLimit.toFixed(0)} s.`));
     for (const n of l.notes) info.append(h("p", { class: "note warn" }, n));
     if (sim.crowd.people.length < l.spec.people) info.append(h("p", { class: "note warn" }, `Only ${sim.crowd.people.length} of ${l.spec.people} people fit in this room.`));
     if (l.floors) {
@@ -406,7 +406,7 @@ export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => voi
     kv.furn.textContent = `${oth.length} (${oth.filter((c) => c.moving).length} moving)`;
     kv.gap.textContent = Number.isFinite(s.monitor.minGap) ? `${s.monitor.minGap.toFixed(2)} m` : s.crowd.people.length ? "-" : "no people";
     if (s.outcome === "running") {
-      setTone(running ? "run" : "idle", running ? "Walking to the goal" : s.time > 0 ? "Paused" : "Ready");
+      setTone(running ? "run" : "idle", running ? (s.explorer ? `Exploring: ${Math.round(100 * s.explorer.explored)}% seen` : "Walking to the goal") : s.time > 0 ? "Paused" : "Ready");
       whyEl.textContent = "";
     } else if (s.outcome === "arrived") {
       const gf = s.layout.goalFloor === 0 ? "ground" : s.layout.goalFloor === 1 ? "second" : "third";

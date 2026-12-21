@@ -201,8 +201,19 @@ function mapLayout(spec: RoomSpec, map: MapPlan, seed: number): RoomLayout {
   const w = walkable(map);
   const start = cellPt(map, map.start);
   const goal = cellPt(map, map.goal);
-  const raw = map.route ?? shortestPath(map) ?? [start, goal];
-  const path = w ? smoothPath(w.grid, raw, w.radius) : raw;
+  let path: Pt[];
+  if (map.explore) {
+    // no route is worked out when the robot explores: the robot just starts facing the longest free direction
+    const reach = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([dx, dy]) => {
+      let d = 0.3;
+      while (d < 6 && (w?.grid.clearanceAt({ x: start.x + dx * d, y: start.y + dy * d }) ?? 0) >= 0.3) d += 0.1;
+      return { d, p: { x: start.x + dx * d, y: start.y + dy * d } };
+    });
+    path = [start, reach.sort((a, b) => b.d - a.d)[0].p];
+  } else {
+    const raw = shortestPath(map) ?? [start, goal];
+    path = w ? smoothPath(w.grid, raw, w.radius) : raw;
+  }
   const ahead = new Path(path).at(Math.min(1, new Path(path).length));
   return {
     seed, length: L, width: W, items: [], start, goal, goalFloor: 0, path, pathZ: path.map(() => 0),

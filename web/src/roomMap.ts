@@ -4,7 +4,7 @@ import { NavGrid, planCells, type Pt, type Rect } from "./roomPlan.ts";
 export const MAP_CELL = 0.3;
 export type MapKind = "house" | "maze";
 /** Cells are [iy * nx + ix], x along the room length, y from -width/2 upwards. */
-export type MapPlan = { kind: MapKind; nx: number; ny: number; wall: Uint8Array; start: number; goal: number; route?: Pt[] };
+export type MapPlan = { kind: MapKind; nx: number; ny: number; wall: Uint8Array; start: number; goal: number; /** true: the robot is not given a path and has to find it. */ explore?: boolean };
 
 export const mapSize = (m: MapPlan) => ({ L: m.nx * MAP_CELL, W: m.ny * MAP_CELL });
 export const cellPt = (m: MapPlan, i: number): Pt => ({ x: ((i % m.nx) + 0.5) * MAP_CELL, y: (Math.floor(i / m.nx) + 0.5 - m.ny / 2) * MAP_CELL });
@@ -59,46 +59,3 @@ export function shortestPath(m: MapPlan): Pt[] | null {
   return planCells(w.grid, cellPt(m, m.start), cellPt(m, m.goal), { hard: w.radius, soft: w.radius, softWeight: 0 });
 }
 
-export type Trial = { n: number; cells: number[]; solved: boolean; final: boolean };
-
-/**
- * Learning real-time A*: the robot knows nothing about the way out. It sees only the neighbouring cells,
- * and remembers how costly each visited cell turned out to be. Trial after trial the route gets shorter.
- */
-export function* explore(m: MapPlan, open: Uint8Array, maxTrials = 20000): Generator<Trial> {
-  const cost = new Float64Array(open.length);
-  const budget = 3 * open.reduce((a, b) => a + b, 0);
-  for (let n = 1; n <= maxTrials; n++) {
-    let at = m.start;
-    let learned = false;
-    const cells = [at];
-    while (at !== m.goal && cells.length < budget) {
-      let best = Infinity;
-      let ties: number[] = [];
-      for (const k of near(m, at)) {
-        if (!open[k]) continue;
-        if (cost[k] + 1 < best) [best, ties] = [cost[k] + 1, [k]];
-        else if (cost[k] + 1 === best) ties.push(k);
-      }
-      if (!ties.length) return;
-      if (best > cost[at]) [cost[at], learned] = [best, true];
-      at = ties[Math.floor(Math.random() * ties.length)];
-      cells.push(at);
-    }
-    const solved = at === m.goal;
-    const final = solved && !learned;
-    yield { n, cells, solved, final };
-    if (final) return;
-  }
-}
-
-/** Cut the loops out of a walked trail. */
-export function withoutLoops(cells: number[]): number[] {
-  const out: number[] = [];
-  for (const c of cells) {
-    const i = out.indexOf(c);
-    if (i >= 0) out.length = i;
-    out.push(c);
-  }
-  return out;
-}

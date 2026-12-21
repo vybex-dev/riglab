@@ -1,3 +1,4 @@
+import { Explorer } from "./roomExplorer.ts";
 // Room safety, step 7: one run of the robot in one room.
 import { FallDetector, type Verdict } from "./fallDetector.ts";
 import { PolicyRunner, type Infer, type PolicySpec } from "./policyRunner.ts";
@@ -37,7 +38,9 @@ export class RoomSim {
   crowd: Crowd;
   monitor: RoomMonitor;
   readonly detector: FallDetector;
-  readonly pilot: PathPilot;
+  readonly pilot: PathPilot | Explorer;
+  /** Set in a maze: the robot explores instead of following a known path. */
+  readonly explorer: Explorer | null;
   readonly path: Path;
   readonly timeLimit: number;
   readonly nPeople: number;
@@ -71,9 +74,11 @@ export class RoomSim {
     this.monitor = new RoomMonitor(rb);
     this.detector = new FallDetector(rb.body.mujoco, rb.body.model, rb.body.data);
     this.path = new Path(layout.path);
-    this.pilot = new PathPilot(this.path, layout.goal, layout.climbs);
+    const map = layout.spec.map;
+    this.explorer = map?.explore ? new Explorer(map) : null;
+    this.pilot = this.explorer ?? new PathPilot(this.path, layout.goal, layout.climbs);
     this.targetTopFloor = layout.route.reduce((a, b) => (b > a ? b : a), 0 as FloorIndex);
-    this.timeLimit = 30 + (3.5 * this.path.length) / PILOT.cruise;
+    this.timeLimit = this.explorer ? 900 : 30 + (3.5 * this.path.length) / PILOT.cruise;
   }
 
   static async create(o: RoomSimOptions): Promise<RoomSim> {
