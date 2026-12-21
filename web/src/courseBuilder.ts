@@ -27,6 +27,7 @@ import {
   layoutCourse,
 } from "./courseGround.ts";
 import type { Challenge } from "./challenge.ts";
+import { askCourseAi, courseFromAnswer } from "./aiCourse.ts";
 import { downloadText } from "./crashLog.ts";
 
 export type CourseBuilderOptions = {
@@ -155,6 +156,7 @@ export class CourseBuilder {
     this.opts = opts;
     for (const opt of PIECE_OPTIONS) this.addPieceTypeEl.add(new Option(opt.label, opt.value));
     this.bindStaticEvents();
+    $("courseAiBuild").onclick = () => void this.buildFromSentence();
     this.refreshSelect();
     this.renderAll();
   }
@@ -360,6 +362,33 @@ export class CourseBuilder {
     } finally {
       this.applying = false;
       this.pendingChanges = [];
+    }
+  }
+
+  private async buildFromSentence() {
+    const text = $<HTMLTextAreaElement>("courseAiText").value.trim();
+    const button = $<HTMLButtonElement>("courseAiBuild");
+    const out = $("courseAiResult");
+    if (!text) return void (out.textContent = "Type a sentence first.");
+    button.disabled = true;
+    out.textContent = "Building\u2026";
+    try {
+      const answer = await askCourseAi(text);
+      const lines = [
+        ...answer.approximated.map((s) => `Approximated: ${s}`),
+        ...answer.unsupported.map((s) => `Not built: ${s}`),
+      ];
+      if (answer.pieces.length) {
+        const { course, changes } = courseFromAnswer(answer, text);
+        await this.applyAndLoad(course);
+        lines.unshift(`Built: ${course.pieces.map((p) => p.type).join(" \u2192 ")}`);
+        lines.push(...changes);
+      } else lines.unshift("Nothing here can be built yet. The course is unchanged.");
+      out.textContent = lines.join("\n");
+    } catch (err) {
+      out.textContent = err instanceof Error ? err.message : "Could not reach the AI service.";
+    } finally {
+      button.disabled = false;
     }
   }
 

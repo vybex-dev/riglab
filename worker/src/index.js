@@ -12,6 +12,7 @@
 // real-world units with size_basis; the website scales and clamps them (steps 3 and 4).
 
 import { handleRoom } from "./room.js";
+import { handleCourse } from "./course.js";
 import { issueToken, tokenRequired, turnstileRequired, verifyToken, verifyTurnstile } from "./guard.js";
 
 const MAX_TEXT_CHARS = 500;
@@ -130,6 +131,7 @@ export default {
     }
     // Room safety has its own route and its own fixed job (see room.js). Everything above still applies to it.
     if (new URL(request.url).pathname === "/room") return handleRoom(input, env, cors);
+    if (new URL(request.url).pathname === "/course") return handleCourse(input, env, cors);
 
     const text = typeof input.text === "string" ? input.text.trim().slice(0, MAX_TEXT_CHARS) : "";
     const image = input.image && typeof input.image === "object" ? input.image : null;

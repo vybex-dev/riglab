@@ -22,7 +22,7 @@
     "test:course": "node ../tests/course_limits.mjs && node tools/course_schema.mjs --check",
     "test:share": "node tools/share_check.mjs",
     "test:shell": "node tools/shell_check.mjs",
-    "test:worker": "node tools/worker_ep_check.mjs && node ../worker/test/guard_check.mjs",
+    "test:worker": "node tools/worker_ep_check.mjs && node ../worker/test/guard_check.mjs && node ../worker/test/course_check.mjs",
     "test:budget": "node tools/bundle_budget.mjs",
     "budget:baseline": "node tools/bundle_budget.mjs --write-baseline",
     "test": "npm run lint && npm run test:unit && npm run build && npm run test:onnx && npm run test:sim && npm run test:sim2real && npm run test:course && npm run test:share && npm run test:shell && npm run test:worker && npm run test:budget && node tools/room_check.mjs --nav 2",

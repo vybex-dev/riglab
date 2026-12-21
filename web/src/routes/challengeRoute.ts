@@ -99,7 +99,12 @@ function challengeHtml(shell: Shell): string {
                     <button id="courseExit" class="btn sm" type="button">Back to single challenge</button>
                   </div>
 
-                  <h2>Start from</h2>
+                  <h2>Describe a course</h2>
+                  <textarea id="courseAiText" rows="2" maxlength="500" placeholder="Stairs up, then a gravel path, then a wet ramp down" aria-label="Describe a course"></textarea>
+                  <button id="courseAiBuild" class="btn sm solid" type="button">Build from sentence</button>
+                  <p class="note" id="courseAiResult" aria-live="polite" style="white-space: pre-line"></p>
+
+                  <h2 class="gap">Start from</h2>
                   <select id="courseSelect" aria-label="Saved or preset courses"></select>
                   <div class="row2">
                     <button id="courseLoad" class="btn sm solid" type="button">Load</button>

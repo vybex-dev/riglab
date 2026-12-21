@@ -20,3 +20,7 @@ uv run python tests/build_practice_set.py <export.json> --include-stretch   # al
 uv run python training/check_practice.py training/practice_set.json         # sub-terrain shares sum to 1.0
 uv run python tests/score_courses.py <model.onnx|checkpoint.pt> <export.json>  # how many saved failed courses now pass
 ```
+
+## Build from a sentence
+
+Type a route under **Describe a course**. The AI picks pieces (flat, stairs, slope, mountain, rough) and wet or icy patches. Values are scaled to the robot and clamped to the trained range, and anything approximated or not built is listed. This needs the relay Worker redeployed (`cd worker && npx wrangler deploy`) for its `POST /course` route.
