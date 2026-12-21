@@ -1,3 +1,4 @@
+import { cellPt, mapSize, shortestPath, walkable, wallRects, type MapPlan } from "./roomMap.ts";
 // Room safety, step 2: a RoomSpec becomes a room. CODE decides every position, never the AI.
 //
 // Rules the layout always keeps:
@@ -65,6 +66,8 @@ export type RoomLayout = {
   /** Flight segments along `path` (both ascending and descending). */
   climbs: ClimbSegment[];
   spec: RoomSpec;
+  /** Inside walls (ground floor). */
+  walls?: Rect[];
   /** One line per thing the person should know: pieces that did not fit, height adjustments, etc. */
   notes: string[];
   placed: Record<FurnitureKind, number>;
@@ -192,7 +195,26 @@ type RouteSegment =
   | { kind: "walk"; floor: FloorIndex; from: Pt; to: Pt }
   | { kind: "transition"; tr: Transition; dir: "up" | "down" };
 
+function mapLayout(spec: RoomSpec, map: MapPlan, seed: number): RoomLayout {
+  const { L, W } = mapSize(map);
+  const walls = wallRects(map);
+  const w = walkable(map);
+  const start = cellPt(map, map.start);
+  const goal = cellPt(map, map.goal);
+  const raw = map.route ?? shortestPath(map) ?? [start, goal];
+  const path = w ? smoothPath(w.grid, raw, w.radius) : raw;
+  const ahead = new Path(path).at(Math.min(1, new Path(path).length));
+  return {
+    seed, length: L, width: W, items: [], start, goal, goalFloor: 0, path, pathZ: path.map(() => 0),
+    startYaw: Math.atan2(ahead.y - start.y, ahead.x - start.x),
+    floors: null, route: [0], blocks: { 0: walls, 1: [], 2: [] }, climbs: [], spec, walls,
+    notes: w ? [] : ["The robot does not fit between these walls."],
+    placed: { table: 0, chair: 0, sofa: 0, shelf: 0, plant: 0, box: 0 },
+  };
+}
+
 export function buildLayout(spec: RoomSpec, seed: number): RoomLayout {
+  if (spec.map) return mapLayout(spec, spec.map, seed);
   const rng = makeRng(seed * 7919 + 13);
   const L = Math.max(spec.size_a_m, spec.size_b_m);
   const W = Math.min(spec.size_a_m, spec.size_b_m);
@@ -225,6 +247,18 @@ export function buildLayout(spec: RoomSpec, seed: number): RoomLayout {
     1: new NavGrid(L, W, blocks[1]),
     2: new NavGrid(L, W, blocks[2]),
   };
+
+  // Two partitions, each with a 1.8 m doorway, placed before the furniture so it stays clear of them.
+  const walls: Rect[] = [];
+  if (spec.walls && !plan && L >= 6 && W >= 4) {
+    for (const x of [L / 3, (2 * L) / 3]) {
+      const door = rng.range(-W / 2 + 1.5, W / 2 - 1.5);
+      for (const [a, b] of [[-W / 2, door - 0.9], [door + 0.9, W / 2]]) {
+        if (b - a > 0.2) walls.push({ x, y: (a + b) / 2, hx: 0.075, hy: (b - a) / 2 });
+      }
+    }
+    blocks[0].push(...walls);
+  }
 
   const route = normalizeRoute(spec.route, maxFloor);
   const goalFloor = route[route.length - 1];
@@ -485,6 +519,7 @@ export function buildLayout(spec: RoomSpec, seed: number): RoomLayout {
     blocks,
     climbs,
     spec,
+    walls,
     notes,
     placed,
   };

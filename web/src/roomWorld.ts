@@ -62,6 +62,9 @@ export function roomXml(baseXml: string, layout: RoomLayout, nPeople: number): s
     for (const b of railBoxes(plan, W)) s += geomOf(b, null);
     for (const b of pillarBoxes(plan)) s += geomOf(b, null);
   }
+  (layout.walls ?? []).forEach((r, i) => {
+    s += geomOf({ name: `wall_in_${i}`, x: r.x, y: r.y, z: WALL_HEIGHT / 2, hx: r.hx, hy: r.hy, hz: WALL_HEIGHT / 2 }, null);
+  });
   s += `</body>\n`;
   layout.items.forEach((it, i) => {
     s += `<body name="furn_${i}" pos="${f(it.x)} ${f(it.y)} ${f(it.z0)}">`;
@@ -125,6 +128,9 @@ export async function buildRoomBody(baseXml: string, layout: RoomLayout, nPeople
   for (const name of ["wall_south", "wall_north", "wall_west", "wall_east"]) {
     targets.set(mujoco.mj_name2id(model, geomType, name), { kind: "wall", index: 0, label: name.replace("_", " ") });
   }
+  (layout.walls ?? []).forEach((_, i) => {
+    targets.set(mujoco.mj_name2id(model, geomType, `wall_in_${i}`), { kind: "wall", index: 0, label: "inside wall" });
+  });
   if (layout.floors) {
     for (const b of railBoxes(layout.floors, layout.width)) {
       const label = b.name.includes("_w") ? "stair wall" : "railing";

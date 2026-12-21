@@ -6,6 +6,8 @@
 // The AI (or the rule-based reader below) never decides WHERE anything goes; roomLayout.ts does.
 // Pure code: no DOM, no physics, so it also runs under Node for the checks in tools/room_check.mjs.
 
+import type { MapPlan } from "./roomMap.ts";
+
 export const FURNITURE = ["table", "chair", "sofa", "shelf", "plant", "box"] as const;
 export type FurnitureKind = (typeof FURNITURE)[number];
 export type Counts = Record<FurnitureKind, number>;
@@ -38,6 +40,10 @@ export type RoomSpec = {
   /** Sequence of floor indices the robot visits from start to goal (starts at 0). */
   route: FloorIndex[];
   note: string;
+  /** Add inside walls to a plain one-floor room. */
+  walls?: boolean;
+  /** A room read from an uploaded picture; replaces size, furniture and floors. */
+  map?: MapPlan;
 };
 
 export const ROOM_LIMITS = {

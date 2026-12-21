@@ -1,3 +1,4 @@
+import { mapPanel } from "./roomMapUi.ts";
 // Room safety tab: type a sentence, get a room with people walking in it, watch the v1 humanoid walk to
 // the goal with the NAIVE or the CAREFUL pilot, run 20 seeded variations with both, read the report and
 // replay the worst run. This file builds the tab's panels, loads the policy, runs the loop, and
@@ -45,7 +46,7 @@ export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => voi
   let running = false;
   let rate = 1;
   let owed = 0;
-  let spec: RoomSpec = parseRoomSentence(EXAMPLE_SENTENCE).spec;
+  let spec: RoomSpec = { ...parseRoomSentence(EXAMPLE_SENTENCE).spec, walls: true };
   let seed = 1;
   let read: RoomRead | null = null;
   let builtSentence = EXAMPLE_SENTENCE;
@@ -82,6 +83,11 @@ export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => voi
   const batchNote = h("p", { class: "note", "aria-live": "polite" });
   const pathChk = h("input", { type: "checkbox", checked: "" });
   const scanChk = h("input", { type: "checkbox", checked: "" });
+  const wallsChk = h("input", { type: "checkbox", checked: "" });
+  wallsChk.onchange = () => {
+    spec = { ...spec, walls: wallsChk.checked };
+    void rebuild();
+  };
   const f2WidthIn = h("input", { id: "roomF2W", type: "number", min: "2", max: "24", step: "0.1", placeholder: "auto", "aria-label": "2nd floor width (m)" });
   const f3WidthIn = h("input", { id: "roomF3W", type: "number", min: "2", max: "24", step: "0.1", placeholder: "auto", "aria-label": "3rd floor width (m)" });
   const f2WidthRow = h("div", { class: "room-row", hidden: "" }, h("label", { for: "roomF2W" }, "2nd floor width (m)"), f2WidthIn);
@@ -106,7 +112,15 @@ export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => voi
       h("p", { class: "note" }, "The same sentence and seed always make the same room, with the people walking the same way."),
       h("div", { class: "room-row" }, h("label", { class: "chk" }, pathChk, "Show free path")),
       h("div", { class: "room-row" }, h("label", { class: "chk" }, scanChk, "Show height scan")),
+      h("div", { class: "room-row" }, h("label", { class: "chk" }, wallsChk, "Inside walls")),
     ),
+    mapPanel((map) => {
+      if (batchBusy) return;
+      // house plans keep the people; a maze is the robot alone
+      spec = { ...spec, map, floors: [], route: [0], people: map.kind === "maze" ? 0 : spec.people, peopleByFloor: [null, null, null], countsByFloor: null, size_a_m: map.nx * 0.3, size_b_m: map.ny * 0.3, counts: { table: 0, chair: 0, sofa: 0, shelf: 0, plant: 0, box: 0 } };
+      syncFloorWidthUi();
+      void rebuild();
+    }),
     h(
       "section",
       {},
@@ -332,7 +346,7 @@ export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => voi
       if (disposed) return;
       example = false;
       builtSentence = t;
-      spec = read.spec;
+      spec = { ...read.spec, walls: wallsChk.checked };
       syncFloorWidthUi();
       renderReader();
       await rebuild();

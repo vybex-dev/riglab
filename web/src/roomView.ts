@@ -124,6 +124,14 @@ export class RoomView {
     wall(-t / 2, 0, t, W);
     wall(L + t / 2, 0, t, W);
 
+    const inner = own(new THREE.MeshStandardMaterial({ color: layout.spec.map?.kind === "maze" ? 0x4f8a45 : 0x8d9299, roughness: 0.9 }));
+    for (const r of layout.walls ?? []) {
+      const m = new THREE.Mesh(own(new THREE.BoxGeometry(2 * r.hx, 2 * r.hy, WALL_HEIGHT)), inner);
+      m.position.set(r.x, r.y, WALL_HEIGHT / 2);
+      m.castShadow = true;
+      this.extras.add(m);
+    }
+
     const edge = own(new THREE.LineBasicMaterial({ color: 0x2a323b, transparent: true, opacity: 0.45 }));
     for (const it of layout.items) {
       const [r, g, b] = KIND_COLOR[it.kind].split(" ").map(Number);
