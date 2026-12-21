@@ -74,24 +74,32 @@ function autoEnds(m: MapPlan) {
 
 export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
   const el = document.createElement("section");
+  const seg = (name: string, label: string, options: [string, string][]) =>
+    `<div class="seg" role="radiogroup" aria-label="${label}">${options.map(([v, t], i) => `<label><input type="radio" name="${name}" value="${v}" ${i ? "" : "checked"}><span>${t}</span></label>`).join("")}</div>`;
+  el.className = "map-panel";
   el.innerHTML = `<h2>Upload a map</h2>
-    <p class="note">Use a top-down house plan (grey walls) or a hedge maze (green walls). Check the walls below and click to fix mistakes.</p>
-    <div class="room-row"><select aria-label="Picture type"><option value="house">House plan</option><option value="maze">Maze</option></select>
-      <label>Long side (m) <input type="number" min="8" max="24" value="22" style="width:5em"></label></div>
-    <input type="file" accept="image/*" aria-label="Map picture">
-    <div hidden><div class="room-row"><select aria-label="Click action"><option value="wall">Click adds or removes wall</option><option value="start">Click sets start</option><option value="goal">Click sets goal</option></select></div>
-      <div class="room-row" role="radiogroup" aria-label="How the robot finds the way">
-        <label class="chk"><input type="radio" name="mapWalk" value="explore"> Robot explores by itself</label>
-        <label class="chk"><input type="radio" name="mapWalk" value="path"> Give it the shortest path</label></div>
-      <canvas style="width:100%;cursor:crosshair;image-rendering:pixelated"></canvas>
-      <div class="room-row"><button type="button" class="btn solid"></button></div></div>
+    ${seg("mapKind", "Picture type", [["house", "House plan"], ["maze", "Maze"]])}
+    <label class="drop"><input type="file" accept="image/*" aria-label="Map picture"><b>Choose a picture</b><span>or drop it here. Top view; grey house walls or green hedges.</span></label>
+    <label class="side">Longest side <input type="number" min="8" max="24" value="22"> m</label>
+    <div hidden>
+      <h3>Check the walls</h3>
+      ${seg("mapTool", "What a click does", [["wall", "Edit walls"], ["start", "Set start"], ["goal", "Set exit"]])}
+      <canvas></canvas>
+      <p class="legend"><i class="s"></i>Start <i class="g"></i>Exit <i class="w"></i>Wall</p>
+      <h3>How should the robot go?</h3>
+      ${seg("mapWalk", "How the robot finds the way", [["explore", "Explore itself"], ["path", "Shortest path"]])}
+      <button type="button" class="btn solid wide">Build in 3D</button></div>
     <p class="note" aria-live="polite"></p>`;
-  const [kindSel, clickSel] = el.querySelectorAll("select");
-  const [sizeIn, fileIn, exploreIn, pathIn] = el.querySelectorAll("input");
+  const radios = (name: string) => [...el.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)];
+  const [houseIn, mazeIn] = radios("mapKind");
+  const [exploreIn, pathIn] = radios("mapWalk");
+  const fileIn = el.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const sizeIn = el.querySelector<HTMLInputElement>('input[type="number"]')!;
   const canvas = el.querySelector("canvas")!;
   const go = el.querySelector("button")!;
   const editor = canvas.parentElement!;
-  const note = el.querySelectorAll("p")[1];
+  const note = el.querySelector("p.note")!;
+  const fileName = el.querySelector(".drop b")!;
   const S = 8; // canvas pixels per cell
   let m: MapPlan | null = null;
 
@@ -121,8 +129,9 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
     if (!file) return;
     try {
       const long = Math.min(24, Math.max(8, Number(sizeIn.value) || 22));
-      m = await readPicture(file, kindSel.value as MapKind, long);
+      m = await readPicture(file, (mazeIn.checked ? "maze" : "house") as MapKind, long);
       editor.hidden = false;
+      fileName.textContent = file.name;
       // a maze starts on exploring, a house on the ready path
       (m.kind === "maze" ? exploreIn : pathIn).checked = true;
       reset();
@@ -131,9 +140,11 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
       note.textContent = e instanceof Error ? e.message : "That picture could not be read.";
     }
   };
-  kindSel.onchange = () => fileIn.onchange?.(new Event("change"));
+  houseIn.onchange = mazeIn.onchange = () => fileIn.onchange?.(new Event("change"));
 
   exploreIn.onchange = pathIn.onchange = reset;
+
+  const tool = () => radios("mapTool").find((r) => r.checked)?.value;
 
   canvas.onclick = (e) => {
     if (!m) return;
@@ -141,8 +152,8 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
     const ix = Math.min(m.nx - 1, Math.floor(((e.clientX - r.left) / r.width) * m.nx));
     const iy = m.ny - 1 - Math.min(m.ny - 1, Math.floor(((e.clientY - r.top) / r.height) * m.ny));
     const i = iy * m.nx + ix;
-    if (clickSel.value === "start") m.start = i;
-    else if (clickSel.value === "goal") m.goal = i;
+    if (tool() === "start") m.start = i;
+    else if (tool() === "goal") m.goal = i;
     else {
       const to = m.wall[i] ? 0 : 1; // a 2×2 brush
       for (const a of [0, 1]) for (const b of [0, 1]) if (ix + a < m.nx && iy + b < m.ny) m.wall[i + a + b * m.nx] = to;

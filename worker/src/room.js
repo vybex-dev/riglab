@@ -6,8 +6,8 @@
 // fixed here, so this route cannot be used as a general Gemini proxy either.
 // It is called from index.js after the origin check, the rate limit and the size checks.
 
+import { generate } from "./llm.js";
 const MAX_TEXT_CHARS = 500;
-const GEMINI_TIMEOUT_MS = 20_000;
 
 const INSTRUCTION = `You read a short description of a room and return its size, contents, floors, and robot route as JSON, using exactly the fields of the schema.
 Rules:
@@ -84,28 +84,13 @@ export async function handleRoom(input, env, cors, fetchImpl = fetch) {
   const text = typeof input.text === "string" ? input.text.trim().slice(0, MAX_TEXT_CHARS) : "";
   if (!text) return reply(400, { error: "Send a sentence." }, cors);
 
-  let res;
-  try {
-    res = await fetchImpl(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL || "gemini-3.5-flash-lite")}:generateContent`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: INSTRUCTION }] },
-          contents: [{ role: "user", parts: [{ text }] }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 400, responseMimeType: "application/json", responseSchema: SCHEMA },
-        }),
-        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-      },
-    );
-  } catch {
-    return reply(504, { error: "The AI service did not answer in time." }, cors);
+  const r = await generate(env, { system: INSTRUCTION, parts: [{ text }], schema: SCHEMA, temperature: 0.1, maxTokens: 400, ms: 14_000, firstMs: 8_000 }, fetchImpl);
+  if (!r.text) {
+    if (r.empty) return reply(502, { error: "The AI service returned nothing." }, cors);
+    if (r.status === 504) return reply(504, { error: "The AI service did not answer in time." }, cors);
+    return reply(502, { error: "The AI service refused the request.", status: r.status }, cors);
   }
-  if (!res.ok) return reply(502, { error: "The AI service refused the request.", status: res.status }, cors); // never pass Google's text on
-  const data = await res.json().catch(() => null);
-  const out = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") ?? "";
-  if (!out) return reply(502, { error: "The AI service returned nothing." }, cors);
+  const out = r.text;
   const room = cleanRoomAnswer(out);
   if (!room) return reply(502, { error: "The AI service gave an answer that could not be used." }, cors);
   return reply(200, { room }, cors);

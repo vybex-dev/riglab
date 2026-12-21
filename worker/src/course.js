@@ -1,4 +1,5 @@
 // POST /course: a sentence -> an ordered list of ground pieces, plus what was approximated or left out.
+import { generate } from "./llm.js";
 const INSTRUCTION = `Turn a sentence into a walking course for a small humanoid robot, as JSON matching the schema.
 Pieces are laid end to end in the order described. The ONLY piece types are flat, stairs, slope, mountain (long rocky climb, up only) and rough (rocks, gravel, rubble). grip belongs to one piece: wet 0.55, icy 0.35, otherwise null.
 Give real-world sizes (house step rise_cm 17, tread_cm 30; gravel rough_cm 2.5, rocky 5.5) and null when there is no clue. size_basis is "robot" only if the text says so.
@@ -56,20 +57,9 @@ export async function handleCourse(input, env, cors) {
   const text = typeof input.text === "string" ? input.text.trim().slice(0, 500) : "";
   if (!text) return json(400, { error: "Send a sentence." });
   try {
-    const model = encodeURIComponent(env.GEMINI_MODEL || "gemini-3.5-flash-lite");
-    const reply = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: INSTRUCTION }] },
-        contents: [{ role: "user", parts: [{ text }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 6000, responseMimeType: "application/json", responseSchema: SCHEMA },
-      }),
-      signal: AbortSignal.timeout(28_000),
-    });
-    if (!reply.ok) return json(502, { error: "The AI service refused the request." });
-    const data = await reply.json();
-    const course = cleanCourseAnswer(data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") ?? "");
+    const r = await generate(env, { system: INSTRUCTION, parts: [{ text }], schema: SCHEMA, temperature: 0.2, maxTokens: 6000, ms: 28_000, firstMs: 16_000 });
+    if (!r.text) return r.status === 504 ? json(504, { error: "The AI service did not answer." }) : json(502, { error: "The AI service refused the request." });
+    const course = cleanCourseAnswer(r.text);
     return course ? json(200, { course }) : json(502, { error: "The AI answer could not be used." });
   } catch {
     return json(504, { error: "The AI service did not answer." });

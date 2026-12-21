@@ -1,3 +1,5 @@
+import { parseRoomLink, roomQuery } from "./roomShare.ts";
+import { copyText } from "./shareLink.ts";
 import { mapPanel } from "./roomMapUi.ts";
 // Room safety tab: type a sentence, get a room with people walking in it, watch the v1 humanoid walk to
 // the goal with the NAIVE or the CAREFUL pilot, run 20 seeded variations with both, read the report and
@@ -33,7 +35,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   return e;
 }
 
-export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => void): Promise<RoomApp> {
+export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => void, search = ""): Promise<RoomApp> {
   const mount = document.getElementById("paneRoom") as El;
   const setupRail = document.querySelector(".rail.setup") as El;
   const stageMain = document.querySelector("main.stage") as El;
@@ -157,6 +159,20 @@ export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => voi
     ),
   );
 
+  const shared = parseRoomLink(search);
+  if (shared) {
+    ({ spec, seed } = shared);
+    example = false;
+    builtSentence = shared.sentence;
+    text.value = shared.sentence;
+    seedInput.value = String(seed);
+    wallsChk.checked = !!spec.walls;
+    livePolicy = shared.careful ? "careful" : "naive";
+    (shared.careful ? polCareful : polNaive).checked = true;
+    syncFloorWidthUi();
+    readerNote.textContent = "Opened from a shared link.";
+  }
+
   // ---------------------------------------------------------------- centre
   const root = h("div", { class: "room-root" });
   const stageEl = h("div", { class: "view", id: "roomView" });
@@ -189,7 +205,16 @@ export async function startRoomApp(onEp?: (info: { backend: OrtBackend }) => voi
   const viewBtns = ROOM_VIEWS.map((v) => h("button", { type: "button", "data-v": v, "aria-pressed": String(v === "room") }, VIEW_LABEL[v]));
   const scrub = h("input", { type: "range", class: "room-scrub", min: "0", max: "1", step: "1", value: "0", "aria-label": "Replay position", hidden: "" });
   const exitReplayBtn = h("button", { type: "button", hidden: "" }, "Back to live");
-  const dock = h("div", { class: "dock", role: "toolbar", "aria-label": "Room run controls" }, runBtn, resetBtn, scrub, exitReplayBtn, h("span", { class: "sep" }), ...rateBtns, h("span", { class: "sep" }), ...viewBtns);
+  const linkBtn = h("button", { type: "button", title: "Copy a link to this room, layout and pilot" }, "Copy link");
+  linkBtn.onclick = async () => {
+    const q = roomQuery({ spec, seed, careful: livePolicy === "careful", sentence: builtSentence });
+    const url = `${location.origin}${base}${q}#/challenge`;
+    const ok = await copyText(url);
+    linkBtn.textContent = ok ? "Link copied" : "Copy failed";
+    if (!ok) readerNote.textContent = `Copy this link by hand: ${url}`;
+    window.setTimeout(() => (linkBtn.textContent = "Copy link"), 1800);
+  };
+  const dock = h("div", { class: "dock", role: "toolbar", "aria-label": "Room run controls" }, runBtn, resetBtn, scrub, exitReplayBtn, h("span", { class: "sep" }), ...rateBtns, h("span", { class: "sep" }), ...viewBtns, h("span", { class: "sep" }), linkBtn);
   stageEl.append(hud, dock);
 
   const info = h("div", { class: "room-info" });

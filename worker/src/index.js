@@ -11,6 +11,7 @@
 // Step 2: Gemini fills fixed fields only (no free text goes to the robot). The sizes come back in
 // real-world units with size_basis; the website scales and clamps them (steps 3 and 4).
 
+import { generate } from "./llm.js";
 import { handleRoom } from "./room.js";
 import { handleCourse } from "./course.js";
 import { issueToken, tokenRequired, turnstileRequired, verifyToken, verifyTurnstile } from "./guard.js";
@@ -19,7 +20,6 @@ const MAX_TEXT_CHARS = 500;
 const MAX_IMAGE_BASE64_CHARS = 1_400_000; // about 1 MB of image after the browser shrinks it
 const MAX_BODY_CHARS = MAX_IMAGE_BASE64_CHARS + 5_000;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const GEMINI_TIMEOUT_MS = 20_000;
 
 const INSTRUCTION = `You turn a short description or a photo of ground into a walking challenge for a small humanoid robot.
 Reply with JSON only, using exactly the fields of the schema. Rules:
@@ -93,7 +93,7 @@ export default {
     if (!ok) return json(403, { error: "This site is not allowed to use the service." }, cors);
     if (request.method === "GET" || request.method === "HEAD") return json(200, { ok: true, warm: true }, cors);
     if (request.method !== "POST") return json(405, { error: "Use POST." }, cors);
-    if (!env.GEMINI_API_KEY) return json(500, { error: "The service is not set up yet (no key)." }, cors);
+    if (!env.GEMINI_API_KEY && !env.GROQ_API_KEY) return json(500, { error: "The service is not set up yet (no key)." }, cors);
 
     // Hardening (guard.js, both parts opt-in): POST /token hands out a short-lived signed token,
     // after a Turnstile check when TURNSTILE_SECRET is set. Everything else then needs that token.
@@ -144,31 +144,13 @@ export default {
     if (text) parts.push({ text });
     if (image) parts.push({ inline_data: { mime_type: image.mime, data: image.data } });
 
-    let reply;
-    try {
-      reply = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL || "gemini-3.5-flash-lite")}:generateContent`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: INSTRUCTION }] },
-            contents: [{ role: "user", parts }],
-            generationConfig: { temperature: 0.2, maxOutputTokens: 400, responseMimeType: "application/json", responseSchema: SCHEMA },
-          }),
-          signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-        },
-      );
-    } catch {
-      return json(504, { error: "The AI service did not answer in time." }, cors);
+    const r = await generate(env, { system: INSTRUCTION, parts, schema: SCHEMA, temperature: 0.2, maxTokens: 400, ms: 28_000, firstMs: 16_000 });
+    if (!r.text) {
+      if (r.empty) return json(502, { error: "The AI service returned nothing." }, cors);
+      if (r.status === 504) return json(504, { error: "The AI service did not answer in time." }, cors);
+      return json(502, { error: "The AI service refused the request.", status: r.status }, cors);
     }
-    if (!reply.ok) {
-      // Never pass Google's error text on: it can name the project or the key.
-      return json(502, { error: "The AI service refused the request.", status: reply.status }, cors);
-    }
-    const data = await reply.json().catch(() => null);
-    const out = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") ?? "";
-    if (!out) return json(502, { error: "The AI service returned nothing." }, cors);
+    const out = r.text;
     const challenge = cleanAnswer(out);
     if (!challenge) return json(502, { error: "The AI service gave an answer that could not be used." }, cors);
     return json(200, { challenge }, cors);

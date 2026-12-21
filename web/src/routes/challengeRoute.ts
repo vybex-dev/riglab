@@ -1120,6 +1120,9 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       { signal: ac.signal },
     );
 
+    // a shared room link opens the Room safety tab
+    if (new URLSearchParams(shell.routeSearch()).has("room")) $("modeRoom").click();
+
     const uiLoop = (now: number) => {
       if (disposed || !client) return;
       rafId = requestAnimationFrame(uiLoop);

@@ -9,6 +9,8 @@ export function mountRoomTab(onEp?: (info: { backend: OrtBackend }) => void): ()
   let chain: Promise<void> = Promise.resolve(); // open/close one at a time, in order
   let current = "single";
   let disposed = false;
+  // read now: the Simulator rewrites the address bar once its own challenge has loaded
+  let link: string | null = location.search;
 
   function setMode(mode: string) {
     chain = chain
@@ -17,7 +19,8 @@ export function mountRoomTab(onEp?: (info: { backend: OrtBackend }) => void): ()
           const { startRoomApp } = await import("./roomApp.ts");
           // The person may have left the tab or route while it was loading: check before showing anything.
           if (disposed || current !== "room") return;
-          app = await startRoomApp(onEp);
+          app = await startRoomApp(onEp, link ?? "");
+          link = null; // a shared room opens once
           if (disposed || current !== "room") {
             const a = app;
             app = null;
