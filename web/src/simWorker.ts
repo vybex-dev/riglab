@@ -5,6 +5,7 @@ import type { Challenge } from "./challenge.ts";
 import { cleanChallenge, DEFAULT_CHALLENGE, LIMITS } from "./challenge.ts";
 import type { Course } from "./course.ts";
 import { buildCourseWorld } from "./courseWorld.ts";
+import { designPilot, steer } from "./designPilot.ts";
 import { FootSlipTracker } from "./courseReport.ts";
 import type { CrashRecord, Frame } from "./crashLog.ts";
 import { FallDetector, type Verdict } from "./fallDetector.ts";
@@ -157,6 +158,7 @@ let torsoId = 0;
 let activeChallenge: Challenge | null = null;
 let activeCourse: Course | null = null;
 let goalX: number | null = null;
+let pilot: ReturnType<typeof designPilot> = null;
 let timeLimit: number | null = null;
 let maxSim: number | null = null;
 let initialSpeed = 0.5;
@@ -410,6 +412,7 @@ function resetSimulation(speedOverride?: number) {
   runner.reset();
   slipTracker?.reset(core.data);
   runner.command[0] = initialSpeed;
+  pilot?.reset();
   if (activeGhost && ghostFrames?.length) activeGhost.setPose(ghostFrames[0].q);
   syncVisuals();
   pushRingFrame();
@@ -456,6 +459,11 @@ async function stepCatchUp() {
       if (shoveLeft > 0) shoveLeft--;
 
       slipTracker?.capturePrev(core.data);
+      if (pilot) {
+        const c = steer(pilot, core.data.qpos);
+        runner.command[0] = c.speed;
+        runner.command[2] = c.turn;
+      }
       await runner.decide();
       if (disposed || !core || !runner) return;
       slipTracker?.recordStep(core.model, core.data, runner.time, POLICY_DT);
@@ -473,7 +481,7 @@ async function stepCatchUp() {
 
       if (!verdict) {
         const cmdSpeed = activeChallenge?.speed_mps ?? runner.command[0];
-        verdict = detector.check(runner.time, st.upright, st.height, cmdSpeed);
+        verdict = detector.check(runner.time, st.upright, st.height, pilot ? Math.min(cmdSpeed, 0.2) : cmdSpeed);
       }
       if (goalX !== null && finishedAt === null && core.data.qpos[0] >= goalX) {
         finishedAt = runner.time;
@@ -1095,9 +1103,11 @@ async function handleRequest(msg: WorkerRequest) {
         worldGoalX = cw.goalX;
         spawnLift = cw.spawnLift;
         finishZ = cw.pieces[cw.pieces.length - 1]?.z1 ?? 0;
+        pilot = msg.course.blocks ? designPilot(msg.course.blocks, cw.goalX ?? cw.xEnd) : null;
       } else {
         const w = buildWorld(baseXml, msg.challenge);
         activeCourse = null;
+        pilot = null;
         activeChallenge = { ...msg.challenge };
         xml = w.xml;
         finish = w.finish;

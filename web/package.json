@@ -17,7 +17,7 @@
     "preview": "vite preview",
     "test:room": "node tools/room_check.mjs",
     "test:onnx": "node tools/onnx_parity.mjs",
-    "test:sim": "node tools/policy_sim_check.mjs",
+    "test:sim": "node tools/policy_sim_check.mjs && node tools/design_check.mjs",
     "test:sim2real": "node tools/sim2real_check.mjs",
     "test:course": "node ../tests/course_limits.mjs && node tools/course_schema.mjs --check",
     "test:share": "node tools/share_check.mjs",

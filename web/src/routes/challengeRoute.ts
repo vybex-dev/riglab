@@ -716,7 +716,7 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       shoves = [];
       speedChanges = [];
       initialSpeed = challenge.speed_mps;
-      timeLimit = activeCourse && goalX !== null && initialSpeed >= 0.2 ? goalX / (0.5 * initialSpeed) + 3 : null;
+      timeLimit = activeCourse && goalX !== null && initialSpeed >= 0.2 ? (goalX / (0.5 * initialSpeed)) * (activeCourse.blocks ? 2 : 1) + 3 : null;
       client.reset(challenge.speed_mps);
       client.setCommand({ speed: challenge.speed_mps, turnRate });
       client.setSensorDelay(sensorDelaySteps);

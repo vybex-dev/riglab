@@ -382,7 +382,7 @@ export class CourseBuilder {
         const { course, changes } = courseFromAnswer(answer, text);
         await this.applyAndLoad(course);
         lines.unshift(course.blocks
-          ? `Built a custom design (${course.blocks.length} blocks). Outside the training range, so the robot may fall.`
+          ? `Built a custom design (${course.blocks.length} blocks). Outside the training range, so the robot may fall. Tall obstacles are steered around.`
           : `Built: ${course.pieces.map((p) => p.type).join(" \u2192 ")}`);
         lines.push(...changes);
       } else lines.unshift("Nothing here can be built yet. The course is unchanged.");

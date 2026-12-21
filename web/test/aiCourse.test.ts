@@ -17,7 +17,7 @@ describe("courseFromAnswer", () => {
   });
 
   it("keeps a free design and clamps its blocks", () => {
-    const blocks = [{ x: 2, y: 0, z: 0.2, length: 1, width: 1, height: 0.1, tilt_deg: 90 }];
+    const blocks = [{ x: 2, y: 0, z: 0.2, length: 1, width: 1, height: 0.1, tilt_deg: 90, avoid: 0 }];
     const { course } = courseFromAnswer({ ...answer, pieces: [], blocks }, "a broken bridge");
     expect(course.blocks).toEqual([{ ...blocks[0], tilt_deg: 30 }]);
     expect(course.pieces).toEqual([{ type: "flat", length_m: 2.5 }]);
