@@ -1,3 +1,4 @@
+import type { Run } from "./coach.ts";
 // Benchmark runner ("Run all scenarios") and results modal for Compare mode.
 import { PRESETS, type Challenge } from "./challenge.ts";
 import { downloadText } from "./crashLog.ts";
@@ -110,8 +111,9 @@ export function initCompareBench(deps: BenchDeps) {
     if (!dlg.open) dlg.showModal();
   }
 
-  async function runSuite() {
-    if (suite) return;
+  async function runSuite(shoveEvery?: number): Promise<[Run[], Run[]] | null> {
+    const coached: [Run[], Run[]] = [[], []];
+    if (suite) return null;
     const saved = {
       challenge: { ...deps.getChallenge(), speed_mps: deps.getSpeed() },
       rate: deps.getRate(),
@@ -122,12 +124,18 @@ export function initCompareBench(deps: BenchDeps) {
     deps.applyLock(true);
     const rows: Row[] = [];
     const names = Object.keys(PRESETS);
+    // the coach runs every scenario twice: calm, then with regular shoves
+    const passes = shoveEvery === undefined ? [null] : [0, shoveEvery];
+    if (shoveEvery !== undefined) deps.setRate(4);
     try {
-      for (let i = 0; i < names.length && !run.cancel; i++) {
-        $("suiteStep").textContent = `${i + 1} of ${names.length}: ${names[i]}`;
-        $("suiteFill").style.width = `${(i / names.length) * 100}%`;
+      for (let k = 0; k < names.length * passes.length && !run.cancel; k++) {
+        const i = k % names.length;
+        const every = passes[Math.floor(k / names.length)];
+        $("suiteStep").textContent = `${k + 1} of ${names.length * passes.length}: ${names[i]}${every ? ", with shoves" : ""}`;
+        $("suiteFill").style.width = `${(k / (names.length * passes.length)) * 100}%`;
         await deps.setChallenge(PRESETS[names[i]]);
         deps.setMaxSim(deps.lanes[0].goalX === null ? SUITE_OPEN_CAP_S : SUITE_CAP_S);
+        if (every !== null) deps.lanes.forEach((l) => l.setAutoShove(every, deps.getShoveN()));
         deps.setRunning(true);
         while (deps.isRunning() && !run.cancel)
           await new Promise((r) => setTimeout(r, 40));
@@ -135,6 +143,7 @@ export function initCompareBench(deps: BenchDeps) {
         await deps.idle();
         if (run.cancel) break;
         const [a, b] = deps.lanes.map(resOf);
+        deps.lanes.forEach((l, j) => coached[j].push({ scenario: names[i], shoved: !!every, fell: [a, b][j].kind === "fell", speed: deps.getSpeed(), stats: { ...l.stats } }));
         rows.push({
           name: names[i],
           challenge: { ...deps.getChallenge() },
@@ -151,6 +160,7 @@ export function initCompareBench(deps: BenchDeps) {
       deps.setRate(saved.rate);
       deps.applyLock(false);
     }
+    if (shoveEvery !== undefined) return run.cancel ? null : coached;
     if (!run.cancel && rows.length) {
       lastSuite = {
         created: new Date().toISOString(),
@@ -164,6 +174,7 @@ export function initCompareBench(deps: BenchDeps) {
       $("suiteLast").hidden = false;
       showResults();
     }
+    return null;
   }
 
   const suiteJson = () =>
@@ -181,5 +192,5 @@ export function initCompareBench(deps: BenchDeps) {
   $("resDownload").onclick = () =>
     downloadText(`riglab-benchmark-${Date.now().toString(36)}.json`, suiteJson());
 
-  return { isActive: () => !!suite };
+  return { isActive: () => !!suite, measure: () => runSuite(3) };
 }

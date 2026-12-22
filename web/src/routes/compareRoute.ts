@@ -1,3 +1,4 @@
+import { askHabits, showReport } from "../coachUi.ts";
 // Compare route: two robots, same ground, same speed, same shoves.
 import "../boot.css";
 import "../styles/tool-chrome.css";
@@ -92,6 +93,7 @@ function compareHtml(shell: Shell): string {
               <p class="note">Runs both models through every ready-made scenario and scores each one. Shoves follow the settings above.</p>
               <button id="suiteBtn" class="btn solid" type="button">Run all scenarios</button>
               <button id="suiteLast" class="btn" type="button" hidden>Show last results</button>
+              <button id="coachBtn" class="btn" type="button" title="Test your model against ours and see what to improve">How to improve</button>
             </div>
           </section>
           <section>
@@ -612,6 +614,28 @@ export async function mount(root: HTMLElement, shell: Shell): Promise<RouteDispo
       },
       modelLabel,
     });
+
+    $("coachBtn").onclick = async () => {
+      const mine = sel.findIndex((s) => s.value === "upload");
+      const note = $("aiStatus");
+      if (mine < 0) {
+        note.textContent = "Load your .onnx on robot A or B first, then press How to improve.";
+        return;
+      }
+      if (bench.isActive()) return;
+      const host = $("coachBtn").closest<HTMLElement>(".app")!;
+      const habits = await askHabits(host, shortName(mine));
+      if (!habits || disposed) return;
+      // always compare against our current default model
+      const ours = 1 - mine;
+      if (sel[ours].value !== manifest.default) {
+        sel[ours].value = manifest.default;
+        await rebuild([ours]);
+      }
+      const runs = await bench.measure();
+      if (!runs || disposed) return;
+      showReport(host, [shortName(0), shortName(1)], runs[0], runs[1], mine === 0 ? [habits, null] : [null, habits]);
+    };
 
     const controls = initCompareControls({
       lanes,

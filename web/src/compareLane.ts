@@ -1,3 +1,4 @@
+import { emptyStats } from "./coach.ts";
 // Per-lane worker simulation, OffscreenCanvas 3D stage, telemetry ring, and outcome scoring for Compare mode.
 import type { Challenge } from "./challenge.ts";
 import type { Verdict } from "./fallDetector.ts";
@@ -57,6 +58,7 @@ export class Lane {
   vx = 0;
   upright = 1;
   height = 0.36;
+  stats = emptyStats();
 
   private readonly el = new Map<string, HTMLElement>();
   private readonly ctx: LaneContext;
@@ -167,6 +169,7 @@ export class Lane {
     this.vx = 0;
     this.upright = 1;
     this.height = 0.36;
+    this.stats = emptyStats();
     this.client.reset(spd);
     this.client.setCommand({ speed: spd });
     this.client.setShowScan(this.ctx.getShowScan());
@@ -227,6 +230,15 @@ export class Lane {
       this.upright = f.upright;
       this.height = f.height;
       const isDone = (f.flags & FLAG_DONE) !== 0;
+      // skip the first second, while the robot is still getting going
+      if (!isDone && f.time > 1) {
+        const s = this.stats;
+        s.n++;
+        s.vx += f.vx;
+        s.h += f.height;
+        s.h2 += f.height ** 2;
+        s.tilt += 1 - f.upright;
+      }
       if (f.steps > 0 && (f.steps % 5 === 0 || isDone)) {
         this.ctx.onTelemetrySample?.(this.idx, f.time, Math.max(0, f.x), f.upright);
       }

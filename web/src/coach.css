@@ -1,0 +1,7 @@
+.coach { width: min(560px, 92vw); max-height: 85vh; overflow: auto; padding: 20px; border: 1px solid var(--line); border-radius: var(--rs); background: var(--raise); color: var(--ink); }
+.coach h3 { margin: 14px 0 4px; font-size: 14px; }
+.coach label { display: flex; justify-content: space-between; gap: 10px; margin: 8px 0; }
+.coach table { width: 100%; border-collapse: collapse; }
+.coach th, .coach td { padding: 4px 6px; border-bottom: 1px solid var(--line2); text-align: left; font-size: 13px; }
+.coach button { margin: 8px 8px 0 0; }
+.coach .fine { font-size: 12px; color: var(--ink2); }

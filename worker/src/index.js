@@ -12,6 +12,7 @@
 // real-world units with size_basis; the website scales and clamps them (steps 3 and 4).
 
 import { generate } from "./llm.js";
+import { handleCoach } from "./coach.js";
 import { handleRoom } from "./room.js";
 import { handleCourse } from "./course.js";
 import { issueToken, tokenRequired, turnstileRequired, verifyToken, verifyTurnstile } from "./guard.js";
@@ -130,6 +131,7 @@ export default {
       return json(200, { required: true, ...(await issueToken(env, origin)) }, cors);
     }
     // Room safety has its own route and its own fixed job (see room.js). Everything above still applies to it.
+    if (new URL(request.url).pathname === "/coach") return handleCoach(input, env, cors);
     if (new URL(request.url).pathname === "/room") return handleRoom(input, env, cors);
     if (new URL(request.url).pathname === "/course") return handleCourse(input, env, cors);
 
