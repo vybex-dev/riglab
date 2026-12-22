@@ -59,3 +59,18 @@ export function shortestPath(m: MapPlan): Pt[] | null {
   return planCells(w.grid, cellPt(m, m.start), cellPt(m, m.goal), { hard: w.radius, soft: w.radius, softWeight: 0 });
 }
 
+
+/**
+ * Widen the passages: shave one cell off each side of a thick wall. A cell is only removed when two more
+ * wall cells lie behind it, so no wall is ever broken through, however narrow the picture drew the passage.
+ */
+export function widen(m: MapPlan): void {
+  const before = m.wall.slice();
+  const wallAt = (x: number, y: number) => x < 0 || y < 0 || x >= m.nx || y >= m.ny || before[y * m.nx + x] === 1;
+  for (let y = 0; y < m.ny; y++)
+    for (let x = 0; x < m.nx; x++) {
+      if (!before[y * m.nx + x]) continue;
+      const shave = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !wallAt(x - dx, y - dy) && wallAt(x + dx, y + dy) && wallAt(x + 2 * dx, y + 2 * dy));
+      if (shave) m.wall[y * m.nx + x] = 0;
+    }
+}

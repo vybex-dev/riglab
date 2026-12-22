@@ -1,0 +1,81 @@
+diff --git a/web/src/roomMap.ts b/web/src/roomMap.ts
+index fea834e..b0280ad 100644
+--- a/web/src/roomMap.ts
++++ b/web/src/roomMap.ts
+@@ -59,3 +59,18 @@ export function shortestPath(m: MapPlan): Pt[] | null {
+   return planCells(w.grid, cellPt(m, m.start), cellPt(m, m.goal), { hard: w.radius, soft: w.radius, softWeight: 0 });
+ }
+ 
++
++/**
++ * Widen the passages: shave one cell off each side of a thick wall. A cell is only removed when two more
++ * wall cells lie behind it, so no wall is ever broken through, however narrow the picture drew the passage.
++ */
++export function widen(m: MapPlan): void {
++  const before = m.wall.slice();
++  const wallAt = (x: number, y: number) => x < 0 || y < 0 || x >= m.nx || y >= m.ny || before[y * m.nx + x] === 1;
++  for (let y = 0; y < m.ny; y++)
++    for (let x = 0; x < m.nx; x++) {
++      if (!before[y * m.nx + x]) continue;
++      const shave = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !wallAt(x - dx, y - dy) && wallAt(x + dx, y + dy) && wallAt(x + 2 * dx, y + 2 * dy));
++      if (shave) m.wall[y * m.nx + x] = 0;
++    }
++}
+diff --git a/web/src/roomMapUi.ts b/web/src/roomMapUi.ts
+index e1bf8b1..0f4263d 100644
+--- a/web/src/roomMapUi.ts
++++ b/web/src/roomMapUi.ts
+@@ -1,6 +1,6 @@
+ import { NavGrid } from "./roomPlan.ts";
+ // Upload a house plan or maze picture, correct the detected walls, then send it to the robot.
+-import { cellPt, distances, MAP_CELL, shortestPath, walkable, mapSize, wallRects, type MapKind, type MapPlan } from "./roomMap.ts";
++import { cellPt, distances, MAP_CELL, shortestPath, walkable, mapSize, wallRects, widen, type MapKind, type MapPlan } from "./roomMap.ts";
+ 
+ export async function readPicture(file: File, kind: MapKind, longSide: number): Promise<MapPlan> {
+   const img = await createImageBitmap(file);
+@@ -70,7 +70,7 @@ function nearestFit(m: MapPlan, i: number): number {
+ }
+ 
+ /** Start near the middle (maze) or an end (house); goal = the farthest cell the robot can reach. */
+-function autoEnds(m: MapPlan) {
++export function autoEnds(m: MapPlan) {
+   const open = Uint8Array.from(m.wall, (w, i) => {
+     const x = i % m.nx;
+     const y = Math.floor(i / m.nx);
+@@ -147,9 +147,21 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
+       const kind: MapKind = mazeIn.checked ? "maze" : "house";
+       // if a passage is too tight for the robot at this size, enlarge until there is a way through
+       let used = long;
+-      m = await readPicture(file, kind, used);
+-      while (!walkable(m) && used < 40) m = await readPicture(file, kind, (used = Math.min(40, used + 4)));
+-      if (!walkable(m)) m = await readPicture(file, kind, (used = long));
++      // passages are built wider than drawn; only if that is still too tight is the whole map enlarged
++      const load = async () => {
++        const map = await readPicture(file, kind, used);
++        for (let pass = 0; pass < (kind === "maze" ? 2 : 1); pass++) {
++          if (pass === 0 ? kind !== "maze" : walkable(map)) continue;
++          widen(map);
++          autoEnds(map);
++        }
++        return map;
++      };
++      m = await load();
++      while (!walkable(m) && used < 40) {
++        used = Math.min(40, used + 4);
++        m = await load();
++      }
+       sizeIn.value = String(used);
+       editor.hidden = false;
+       fileName.textContent = file.name;
+@@ -186,6 +198,11 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
+ 
+   go.onclick = () => {
+     if (!m) return;
++    // edited or hand-placed ends can leave a tight spot: widen once more before giving up
++    if (!walkable(m)) {
++      widen(m);
++      draw();
++    }
+     if (!walkable(m)) {
+       note.textContent = "No way through that the robot fits. Widen a doorway, move start or goal, or use a longer side.";
+       return;
