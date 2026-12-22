@@ -78,7 +78,7 @@ export class RoomSim {
     this.explorer = map?.explore ? new Explorer(map) : null;
     this.pilot = this.explorer ?? new PathPilot(this.path, layout.goal, layout.climbs);
     this.targetTopFloor = layout.route.reduce((a, b) => (b > a ? b : a), 0 as FloorIndex);
-    this.timeLimit = this.explorer ? 900 : 30 + (3.5 * this.path.length) / PILOT.cruise;
+    this.timeLimit = this.explorer ? Math.max(900, (map!.nx * map!.ny) / 6) : 30 + (3.5 * this.path.length) / PILOT.cruise;
   }
 
   static async create(o: RoomSimOptions): Promise<RoomSim> {

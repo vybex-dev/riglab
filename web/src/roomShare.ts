@@ -30,8 +30,8 @@ export function parseRoomLink(search: string): RoomLink | null {
         if (!Number.isInteger(v) || (v as number) < lo || (v as number) > hi) throw new Error("bad map");
         return v as number;
       };
-      const nx = int(m.nx, 8, 80);
-      const ny = int(m.ny, 8, 80);
+      const nx = int(m.nx, 8, 134);
+      const ny = int(m.ny, 8, 134);
       const bits = atob(String(m.bits));
       const wall = Uint8Array.from({ length: nx * ny }, (_, i) => (bits.charCodeAt(i >> 3) >> (i & 7)) & 1);
       spec.map = { kind: m.kind === "maze" ? "maze" : "house", nx, ny, wall, start: int(m.start, 0, nx * ny - 1), goal: int(m.goal, 0, nx * ny - 1), explore: m.explore === true } satisfies MapPlan;

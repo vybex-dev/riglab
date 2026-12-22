@@ -1,5 +1,6 @@
+import { NavGrid } from "./roomPlan.ts";
 // Upload a house plan or maze picture, correct the detected walls, then send it to the robot.
-import { cellPt, distances, MAP_CELL, shortestPath, walkable, type MapKind, type MapPlan } from "./roomMap.ts";
+import { cellPt, distances, MAP_CELL, shortestPath, walkable, mapSize, wallRects, type MapKind, type MapPlan } from "./roomMap.ts";
 
 export async function readPicture(file: File, kind: MapKind, longSide: number): Promise<MapPlan> {
   const img = await createImageBitmap(file);
@@ -54,6 +55,20 @@ export async function readPicture(file: File, kind: MapKind, longSide: number): 
   return m;
 }
 
+/** The closest cell to the click where the robot can actually stand. */
+function nearestFit(m: MapPlan, i: number): number {
+  const { L, W } = mapSize(m);
+  const grid = new NavGrid(L, W, wallRects(m));
+  const to = cellPt(m, i);
+  let best = i;
+  let gap = Infinity;
+  for (let k = 0; k < m.wall.length; k++) {
+    const d = Math.hypot(cellPt(m, k).x - to.x, cellPt(m, k).y - to.y);
+    if (d < gap && grid.clearanceAt(cellPt(m, k)) >= 0.42) [best, gap] = [k, d];
+  }
+  return best;
+}
+
 /** Start near the middle (maze) or an end (house); goal = the farthest cell the robot can reach. */
 function autoEnds(m: MapPlan) {
   const open = Uint8Array.from(m.wall, (w, i) => {
@@ -80,7 +95,7 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
   el.innerHTML = `<h2>Upload a map</h2>
     ${seg("mapKind", "Picture type", [["house", "House plan"], ["maze", "Maze"]])}
     <label class="drop"><input type="file" accept="image/*" aria-label="Map picture"><b>Choose a picture</b><span>or drop it here. Top view; grey house walls or green hedges.</span></label>
-    <label class="side">Longest side <input type="number" min="8" max="24" value="22"> m</label>
+    <label class="side">Longest side <input type="number" min="8" max="40" value="24"> m</label>
     <div hidden>
       <h3>Check the walls</h3>
       ${seg("mapTool", "What a click does", [["wall", "Edit walls"], ["start", "Set start"], ["goal", "Set exit"]])}
@@ -128,19 +143,25 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
     const file = fileIn.files?.[0];
     if (!file) return;
     try {
-      const long = Math.min(24, Math.max(8, Number(sizeIn.value) || 22));
-      m = await readPicture(file, (mazeIn.checked ? "maze" : "house") as MapKind, long);
+      const long = Math.min(40, Math.max(8, Number(sizeIn.value) || 24));
+      const kind: MapKind = mazeIn.checked ? "maze" : "house";
+      // if a passage is too tight for the robot at this size, enlarge until there is a way through
+      let used = long;
+      m = await readPicture(file, kind, used);
+      while (!walkable(m) && used < 40) m = await readPicture(file, kind, (used = Math.min(40, used + 4)));
+      if (!walkable(m)) m = await readPicture(file, kind, (used = long));
+      sizeIn.value = String(used);
       editor.hidden = false;
       fileName.textContent = file.name;
       // a maze starts on exploring, a house on the ready path
       (m.kind === "maze" ? exploreIn : pathIn).checked = true;
       reset();
-      note.textContent = `Read as ${m.nx * MAP_CELL > 0 ? (m.nx * MAP_CELL).toFixed(1) : long} × ${(m.ny * MAP_CELL).toFixed(1)} m.`;
+      note.textContent = `Read as ${(m.nx * MAP_CELL).toFixed(1)} × ${(m.ny * MAP_CELL).toFixed(1)} m.${used > long ? " Made larger than you asked, so the robot fits through." : ""}${walkable(m) ? "" : " There is still no way through: open up the blocked passage with Edit walls."}`;
     } catch (e) {
       note.textContent = e instanceof Error ? e.message : "That picture could not be read.";
     }
   };
-  houseIn.onchange = mazeIn.onchange = () => fileIn.onchange?.(new Event("change"));
+  houseIn.onchange = mazeIn.onchange = sizeIn.onchange = () => fileIn.onchange?.(new Event("change"));
 
   exploreIn.onchange = pathIn.onchange = reset;
 
@@ -152,9 +173,11 @@ export function mapPanel(onUse: (m: MapPlan) => void): HTMLElement {
     const ix = Math.min(m.nx - 1, Math.floor(((e.clientX - r.left) / r.width) * m.nx));
     const iy = m.ny - 1 - Math.min(m.ny - 1, Math.floor(((e.clientY - r.top) / r.height) * m.ny));
     const i = iy * m.nx + ix;
-    if (tool() === "start") m.start = i;
-    else if (tool() === "goal") m.goal = i;
-    else {
+    if (tool() === "start" || tool() === "goal") {
+      const at = nearestFit(m, i);
+      if (tool() === "start") m.start = at;
+      else m.goal = at;
+    } else {
       const to = m.wall[i] ? 0 : 1; // a 2×2 brush
       for (const a of [0, 1]) for (const b of [0, 1]) if (ix + a < m.nx && iy + b < m.ny) m.wall[i + a + b * m.nx] = to;
     }
